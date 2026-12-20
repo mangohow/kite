@@ -15,9 +15,14 @@ func registerLLMRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/llm/config", func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
-			writeJSON(w, http.StatusOK, loadConfig().LLM)
+			writeJSON(w, http.StatusOK, llmPublicView(loadConfig().LLM))
 		case http.MethodPost:
-			var in LLMConfig
+			var in struct {
+				BaseURL  string `json:"baseUrl"`
+				APIKey   string `json:"apiKey"`
+				Model    string `json:"model"`
+				ClearKey bool   `json:"clearKey"`
+			}
 			if err := decodeBody(r, &in); err != nil {
 				writeErr(w, http.StatusBadRequest, err)
 				return
@@ -25,16 +30,34 @@ func registerLLMRoutes(mux *http.ServeMux) {
 			in.BaseURL = strings.TrimSpace(in.BaseURL)
 			in.APIKey = strings.TrimSpace(in.APIKey)
 			in.Model = strings.TrimSpace(in.Model)
-			saved, err := updateConfig(func(c *AppConfig) { c.LLM = in })
+			saved, err := updateConfig(func(c *AppConfig) {
+				c.LLM.BaseURL = in.BaseURL
+				c.LLM.Model = in.Model
+				// API Key 留空表示保持已保存的 Key 不变；clearKey=true 才会清除。
+				if in.ClearKey {
+					c.LLM.APIKey = ""
+				} else if in.APIKey != "" {
+					c.LLM.APIKey = in.APIKey
+				}
+			})
 			if err != nil {
 				writeErr(w, http.StatusInternalServerError, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, saved.LLM)
+			writeJSON(w, http.StatusOK, llmPublicView(saved.LLM))
 		default:
 			writeErr(w, http.StatusMethodNotAllowed, errors.New("不支持的请求方法"))
 		}
 	})
+}
+
+// llmPublicView 是返回给前端的模型配置视图：永不回显 API Key，只告知是否已保存。
+func llmPublicView(c LLMConfig) map[string]any {
+	return map[string]any{
+		"baseUrl": c.BaseURL,
+		"model":   c.Model,
+		"hasKey":  c.APIKey != "",
+	}
 }
 
 type chatMessage struct {

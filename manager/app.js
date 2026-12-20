@@ -1,4 +1,4 @@
-const TOKEN = new URLSearchParams(location.search).get("token") || "";
+const TOKEN = new URLSearchParams(location.hash.slice(1) || location.search.slice(1)).get("token") || "";
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -59,6 +59,14 @@ function renderInstalled() {
       const look = pluginLook(p.id);
       const perms = (p.permissions || []).join(" · ") || "无";
       const off = !!p.disabled;
+      const consent = p.consent || "approved";
+      const consentTag =
+        consent === "pending"
+          ? `<span class="tag consent">待授权</span>`
+          : consent === "denied"
+            ? `<span class="tag denied">已拒绝</span>`
+            : "";
+      const openLabel = consent === "approved" ? "打开" : consent === "denied" ? "重新授权" : "授权并打开";
       return `
     <div class="plugin-card${off ? " is-off" : ""}">
       <span class="plug-icon ${look.cls}${off ? " off" : ""}">${look.icon}</span>
@@ -67,7 +75,7 @@ function renderInstalled() {
           <b>${esc(p.name || p.id)}</b>
           <span class="ver">v${esc(p.version || "0.0.0")}</span>
           <span class="pid">${esc(p.id)}</span>
-          ${off ? `<span class="tag off">已禁用</span>` : ""}
+          ${off ? `<span class="tag off">已禁用</span>` : consentTag}
         </div>
         <div class="plug-desc">${esc(p.description || "")}</div>
         <div class="plug-meta">
@@ -77,7 +85,7 @@ function renderInstalled() {
         </div>
       </div>
       <div class="plug-actions">
-        <button class="btn small" data-open="${esc(p.id)}" ${off ? "disabled" : ""}>打开</button>
+        <button class="btn small" data-open="${esc(p.id)}" ${off ? "disabled" : ""}>${openLabel}</button>
         <button class="btn small" data-toggle="${esc(p.id)}" data-disabled="${off ? "1" : "0"}">${off ? "启用" : "禁用"}</button>
         <button class="btn small danger" data-uninstall="${esc(p.id)}">卸载</button>
       </div>
@@ -159,7 +167,7 @@ async function installMarketPlugin(id) {
   if (btn) btn.disabled = true;
   try {
     const r = await api("/api/market/install", { id: m.id, downloadUrl: m.downloadUrl, sha256: m.sha256 || "" });
-    toast(`已安装 ${m.name || r.installed} v${r.version || ""}`);
+    toast(`已安装 ${m.name || r.installed} v${r.version || ""}，首次打开需确认权限`);
     await loadInstalled();
   } catch (e) {
     toast(e.message, true);
@@ -180,7 +188,7 @@ async function uploadZip(file) {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "安装失败");
-    toast(`已安装 ${data.installed} v${data.version || ""}`);
+    toast(`已安装 ${data.installed} v${data.version || ""}，首次打开需确认权限`);
     await loadInstalled();
   } catch (err) {
     toast(err.message, true);
@@ -191,7 +199,8 @@ $("#installedList").addEventListener("click", async (e) => {
   const openBtn = e.target.closest("[data-open]");
   if (openBtn) {
     try {
-      await api("/api/plugins/open", { id: openBtn.dataset.open });
+      const r = await api("/api/plugins/open", { id: openBtn.dataset.open });
+      if (r && r.consentRequired) toast("请在弹出的窗口中确认插件权限");
     } catch (err) {
       toast(err.message, true);
     }
@@ -252,8 +261,13 @@ $("#btnReset").addEventListener("click", async () => {
 
 $("#btnSaveMarket").addEventListener("click", async () => {
   try {
-    await api("/api/market/config", { marketUrl: $("#marketUrl").value.trim() });
-    toast("已保存市场地址");
+    const keys = $("#marketKeys").value
+      .split(/[\s,，]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const r = await api("/api/market/config", { marketUrl: $("#marketUrl").value.trim(), trustedKeys: keys });
+    $("#marketKeys").value = (r.trustedKeys || []).join(", ");
+    toast("已保存市场设置");
     if ($("#marketUrl").value.trim()) refreshMarket();
   } catch (e) {
     toast(e.message, true);
@@ -290,6 +304,7 @@ async function init() {
   try {
     const cfg = await api("/api/market/config");
     $("#marketUrl").value = cfg.marketUrl || "";
+    $("#marketKeys").value = (cfg.trustedKeys || []).join(", ");
   } catch {}
   await loadInstalled();
   if ($("#marketUrl").value.trim()) refreshMarket();

@@ -1,6 +1,6 @@
 # Kite
 
-类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。
+类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.3.0**（P0 安全加固版）。
 
 ## 运行
 
@@ -28,7 +28,9 @@ kite.exe --serve
 
 ## 启动器
 
-- 全局快捷键唤起 / 收起：按 `Alt+Shift+Space`、`Ctrl+Alt+Space`、`Alt+Space`、`Ctrl+Shift+Space` 顺序尝试注册，失败自动回退（本机实际生效的是 `Ctrl+Alt+Space`）
+- 全局快捷键唤起 / 收起：优先使用设置里保存的自定义组合；未自定义时按 `Alt+Shift+Space`、`Ctrl+Alt+Space`、`Alt+Space`、`Ctrl+Shift+Space` 顺序尝试注册，失败自动回退（本机实际生效的是 `Ctrl+Alt+Space`）
+- 快捷键冲突提示与设置：发生回退时启动后发一条静音系统通知；启动器右上角的按键提示可点击 → 打开「设置」窗口（录制 / 手动输入 / 保存生效 / 恢复自动选择）；也可在启动器输入 `设置` 或 `settings` 进入
+- 托盘图标：打开启动器 / 插件管理 / 快捷键设置 / 退出 Kite（可正常退出，不再依赖任务管理器）
 - 无边框、置顶、不占任务栏的 Panel，显示在光标所在显示器从上往下 1/3 处
 - 失焦自动隐藏（开发调试可设 `KITE_KEEP_OPEN=1` 保持窗口）
 - 输入即过滤：内置命令（含「插件管理」）+ 插件命令 + 本机已安装应用，结果按 **最近使用 / 命令 / 插件 / 应用 / 网页** 分组展示，命中文字高亮；应用项显示系统真实图标（`Shell.FileIcon`，按应用缓存 PNG data URL）；回车 / 点击执行
@@ -51,7 +53,10 @@ kite.exe --serve
 - **启用 / 禁用**：插件管理页可禁用插件（写入 config 的 `disabledPlugins`）；禁用后从启动器隐藏、已打开窗口被关闭，数据保留。
 - **插件 KV 存储**：`/api/kv/<key>` 对任意插件 token 默认开放，数据按插件隔离在 `%APPDATA%\kite\plugin-data\<id>\kv.json`；详见 `docs/PLUGIN_DEV.md`。
 - **权限隔离**：每个插件有独立的 API token。`plugin.json` 的 `permissions` 声明可访问的 API scope（如 `mysql`、`llm`、`redis`），访问 `/api/<scope>/*` 时校验所属插件是否声明了该 scope，越权返回 403；`/api/plugins/*` 与 `/api/market/*` 只允许宿主页面（插件管理页）的 token 调用。
-- 插件页面由本地 HTTP 服务提供：`http://127.0.0.1:<随机端口>/plugins/<id>/index.html?token=<插件 token>`，页面用 `X-Kite-Token` 请求业务 API。
+- **权限知情同意**：声明了 `permissions` 的插件首次打开（或权限清单变化）时，先弹出独立授权窗口，逐项说明用途；允许后才写入 `approvedPlugins`，拒绝记为 `deny`。未获允许（或已拒绝）的插件，其 token 调用任何 `/api/*` 都返回 403；管理页显示「待授权 / 已拒绝」标记，按钮变为「授权并打开 / 重新授权」。没有声明权限的插件不需要授权。
+- 插件页面由本地 HTTP 服务提供：`http://127.0.0.1:<随机端口>/plugins/<id>/index.html#token=<插件 token>`（token 放在 URL fragment，不发送到服务器、不进 Referer），页面用 `X-Kite-Token` 请求业务 API。
+- **页面安全**：所有插件页 / 管理页 / 授权页 / 设置页响应带严格 CSP（`default-src 'none'`、仅同源脚本与 API、`connect-src 'self'`、禁内联脚本）、`Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff`；静态文件 `Cache-Control: no-cache`。
+- **出错兜底**：HTTP handler 统一 `recover`（panic → 500 JSON + 堆栈日志）；插件渲染进程崩溃 / 页面加载失败时显示兜底页（可一键重新加载），不影响宿主与其他插件窗口；启动器命令执行 panic 转成错误提示。
 - 运行时新增能力：写一个 `/api/<scope>/...` 的 handler 并在插件 `plugin.json` 的 `permissions` 里声明同样名字即可。
 
 ### plugin.json
@@ -60,7 +65,7 @@ kite.exe --serve
 {
   "id": "mysql",
   "name": "MySQL",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "管理 MySQL 连接，浏览库表、执行 SQL，支持用自然语言生成 SQL",
   "author": "Kite",
   "permissions": ["mysql", "llm"],
@@ -73,7 +78,7 @@ kite.exe --serve
 ## 插件市场
 
 - 管理入口：启动器搜 `plugin` 或 `插件` → 「插件管理」。
-- 市场数据就是一份 `registry.json`（把地址填进「插件市场 → registry.json 地址」并保存）：
+- 市场数据就是一份 `registry.json`（把地址填进「插件市场 → registry.json 地址」并保存；发布者公钥填在下面的「发布者签名公钥」里）：
 
 ```json
 {
@@ -81,29 +86,46 @@ kite.exe --serve
     {
       "id": "mysql",
       "name": "MySQL",
-      "version": "0.1.0",
+      "version": "0.3.0",
       "description": "…",
       "author": "Kite",
       "permissions": ["mysql", "llm"],
-      "downloadUrl": "https://example.com/kite-market/mysql-0.1.0.zip",
-      "sha256": "<zip 的 sha256（可选，强烈建议）>"
+      "downloadUrl": "https://example.com/kite-market/mysql-0.3.0.zip",
+      "sha256": "<zip 的 sha256，必填>",
+      "signature": "<Ed25519 签名 base64，必填>"
     }
   ]
 }
 ```
 
-- 页面支持：刷新市场、安装（版本不同即视为更新）、卸载、重新扫描、恢复出厂插件、从本地 zip 安装。
-- 安装流程：下载 zip（或 multipart 上传）→ 校验 `sha256`（若提供）→ 校验 `plugin.json` 的 `id` 与市场条目一致 → 拒绝 zip-slip 路径 → 解压到 `.install-*` 临时目录 → 原子替换 `plugins/<id>/` → 触发热加载。
-- 相关 API（需宿主 token）：`GET/POST /api/market/config`、`GET /api/market/list`、`POST /api/market/install`、`POST /api/market/install-upload`、`GET /api/plugins`、`POST /api/plugins/{reload,uninstall,reset-bundled,open}`。
+- **强制签名校验**：`signature` 是发布者用 Ed25519 私钥对 `"<id>\n<version>\n<sha256小写>"` 的签名（base64）。市场安装要求条目同时给出 `sha256` 与 `signature`，并用 `config.json` 的 `trustedKeys`（管理页「发布者签名公钥」，支持多个，逗号分隔）校验；未配置公钥、未签名、签名不匹配或文件摘要不符都会拒绝安装。只校验 sha256 无法防「把 zip 和 hash 一起换掉」，所以签名是强制的。
+- **发布者工具 `kitesign`**：
+
+```sh
+go run ./cmd/kitesign keygen                       # 生成 PRIVATE_KEY / PUBLIC_KEY（public 填到管理页）
+go run ./cmd/kitesign sign -key <PRIVATE_KEY> -id mysql -version 0.3.0 -sha256 <zip的sha256>
+go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.3.0 -sha256 <...> -sig <...>
+```
+
+- 页面支持：刷新市场、安装（版本不同即视为更新）、卸载、重新扫描、恢复出厂插件、从本地 zip 安装。本地 zip 由用户主动选择，不强制签名，但安装后同样需要权限授权。
+- 安装流程：校验清单签名与摘要格式 → 下载 zip → 校验 `sha256` → 校验 `plugin.json` 的 `id` 与市场条目一致 → 拒绝 zip-slip 路径 → 解压到 `.install-*` 临时目录 → 原子替换 `plugins/<id>/` → 触发热加载。
+- 相关 API（需宿主 token）：`GET/POST /api/market/config`、`GET /api/market/list`、`POST /api/market/install`、`POST /api/market/install-upload`、`GET /api/plugins`、`POST /api/plugins/{reload,uninstall,reset-bundled,open}`、`GET/POST /api/plugins/consent`。
+
+## 安全与隐私
+
+- **敏感信息落盘加密**：`config.json` 里的 MySQL / Redis 密码与模型 API Key 不再明文保存。Windows 用 **DPAPI**（`CryptProtectData`，绑定当前 Windows 用户，带 `kite.config.v1` 熵）；DPAPI 不可用时以及 macOS / Linux 用 **AES-256-GCM**，密钥在 `%APPDATA%\kite\secret.key`（0600）。存储格式 `enc:v1:<base64>`。
+- **旧配置自动迁移**：启动时若发现历史明文密码 / API Key，会就地重写为密文（日志 `plaintext secrets in config.json encrypted at rest`），无需重填。
+- **接口不回显**：`GET /api/mysql/conns`、`/api/redis/conns` 只返回 `hasPassword: true/false`，不返回密码；LLM 配置只返回 `hasKey`，不返回 Key。编辑连接 / 模型设置时密码与 Key 留空表示保持不变（编辑连接测试也复用已保存密码）。
+- **清除 API Key**：`/api/llm/config` 传 `clearKey: true` 可清除已保存的模型 Key。
 
 ## 内置插件
 
 ### MySQL（`permissions: ["mysql", "llm"]`）
 
-- 连接管理：新建 / 编辑 / 删除 / 测试连接（存到 `%APPDATA%\kite\config.json`）
+- 连接管理：新建 / 编辑 / 删除 / 测试连接（存到 `%APPDATA%\kite\config.json`，密码加密存储且编辑时不回显）
 - 浏览：数据库 → 表 → 列（类型、主键、注释），点击表自动 `SELECT * FROM <db>.<table> LIMIT 100`
 - 执行 SQL：`Ctrl+Enter`；支持**执行选中片段**；`SELECT/SHOW/DESC/EXPLAIN/WITH/TABLE/VALUES/CALL` 返回结果表（行号、最多 500 行，超出标记截断、**点击表头排序、筛选框、点击单元格复制、导出 CSV**），其余返回影响行数 / 最后插入 ID
-- 表结构：**双击左侧表名**查看建表语句与索引（`SHOW CREATE TABLE` / `SHOW INDEX`），可一键复制
+- 表结构：表行悬停出现「结构」按钮（或双击表行）查看建表语句与索引（`SHOW CREATE TABLE` / `SHOW INDEX`），可一键复制
 - 连接：TLS 选项（跳过 / 校验证书）；连接池按 connId+db 复用，保存 / 删除连接时自动关闭旧池
 - 查询历史：成功执行的语句存入 localStorage（最近 30 条，连续重复不记），可从编辑器工具栏「历史」回填
 - 首屏引导：没有连接时显示欢迎页（新建连接 / 配置大模型 + 三项能力说明）
@@ -129,14 +151,22 @@ kite.exe --serve
 | `plugin_market.go` | 插件管理 API、市场 registry、zip 安装（含 zip-slip 校验） |
 | `plugin_mysql.go` / `plugin_redis.go` | MySQL、Redis 插件后端 API |
 | `plugin_llm.go` | OpenAI 兼容 `/chat/completions` 调用与通用模型设置 |
-| `plugin_store.go` | `%APPDATA%\kite\config.json` 读写（连接、LLM、市场地址） |
+| `plugin_store.go` | `%APPDATA%\kite\config.json` 读写（连接、LLM、市场、授权、快捷键） |
+| `secret.go` / `secret_windows.go` / `secret_other.go` | 敏感字段加密：Windows DPAPI / AES-256-GCM 回退，历史明文迁移 |
+| `plugin_consent.go` | 权限授权状态机、授权页接口、授权窗口 |
+| `plugin_sign.go` | 市场条目 Ed25519 签名校验 |
+| `settings.go` / `tray.go` | 设置接口与窗口、快捷键注册 / 切换、托盘图标与菜单、通知、图标资源 |
+| `p0_test.go` | P0 单元测试：加密存储、接口脱敏、授权闸门、签名校验、签名安装 |
 | `plugin_market_test.go` | zip 安装、id 校验、zip-slip 的单元测试 |
 | `plugin_kv.go` | 插件 KV 存储（`/api/kv/*`，按插件隔离） |
 | `extra_test.go` | 计算器、拼音匹配、Redis 命令解析、KV、权限、出厂插件升级的单元测试 |
-| `e2e_live_test.go` | 真实 MySQL/Redis 端到端测试（默认跳过，`KITE_LIVE=1 go test -run TestLive -v .` 开启） |
+| `e2e_live_test.go` | 真实 MySQL/Redis 端到端测试 + mock 大模型生成 SQL 链路（默认跳过，`KITE_LIVE=1 go test -run TestLive -v .` 开启） |
 | `devserver.go` | `kite --serve` 无界面插件服务模式（供浏览器调试 / 自动化走查） |
 | `plugins/` | 出厂插件源码（第一次启动复制到用户目录） |
 | `manager/` | 宿主自带的插件管理页面（内嵌） |
+| `consent/` / `settings/` | 权限授权页、设置页（内嵌；与插件共用 CSP 与 token 传入方式） |
+| `cmd/kitesign/` | 插件市场发布者签名工具（keygen / sign / verify） |
+| `assets/` | 应用图标 `icon.png`（128×128）与托盘图标 `tray.png`（32×32） |
 | `docs/PLUGIN_DEV.md` | 插件开发指南（manifest、权限、KV、市场打包） |
 | `docs/ROADMAP.md` | 路线图与已完成项 |
 | `.github/workflows/ci.yml` | GitHub Actions CI（vet / test / typecheck / build） |
@@ -144,7 +174,7 @@ kite.exe --serve
 
 ## 真实服务端到端测试
 
-`e2e_live_test.go` 会在真实 MySQL 8 / Redis 上走完接口：连接测试、库表/列、聚合与 JOIN 查询、DDL + 索引、DML、错误 SQL；Redis 的 DB 概览、SCAN、string/hash/list/set/zset/stream 详情、命令台、新建与删除。
+`e2e_live_test.go` 会在真实 MySQL 8 / Redis 上走完接口：连接测试、库表/列、聚合与 JOIN 查询、DDL + 索引、DML、错误 SQL；Redis 自包含夹具覆盖 DB 概览、SCAN、string/hash/list/set/zset/stream 详情、命令台、新建与删除；`TestLiveMySQLGenerate` 用本地 mock 的 OpenAI 兼容服务验证「真实表结构 → 带鉴权请求 → 去除 markdown 围栏 → 返回 SQL → 在真实 MySQL 上执行成功」，不依赖外部模型服务和真实 Key。
 
 ```sh
 KITE_LIVE=1 KITE_MYSQL_HOST=192.0.2.10 KITE_MYSQL_PASS=*** \

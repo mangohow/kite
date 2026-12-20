@@ -39,13 +39,17 @@ Kite 监听该目录（fsnotify，约 350ms 防抖）：新增 / 修改 / 删除
 打开插件时 Kite 会用本地 URL 加载 `index.html`，并附带该插件专属的 `token`：
 
 ```
-http://127.0.0.1:<随机端口>/plugins/<id>/index.html?token=<plugin-token>
+http://127.0.0.1:<随机端口>/plugins/<id>/index.html#token=<plugin-token>
 ```
 
+token 放在 URL fragment（`#` 之后），不会发送到服务器，也不会出现在 Referer 里。
 所有 `/api/*` 请求都必须带请求头 `X-Kite-Token: <token>`：
 
 ```js
-const TOKEN = new URLSearchParams(location.search).get("token");
+const TOKEN =
+  new URLSearchParams(location.hash.slice(1)).get("token") ||
+  new URLSearchParams(location.search).get("token") ||
+  "";
 
 async function api(path, body, method = body ? "POST" : "GET") {
   const res = await fetch(path, {
@@ -58,6 +62,22 @@ async function api(path, body, method = body ? "POST" : "GET") {
   return data;
 }
 ```
+
+### 权限知情同意
+
+`plugin.json` 里的 `permissions` 不只是声明，还会在**首次打开（或权限列表变化）时弹窗让用户逐项确认**；用户允许后才写入 `approvedPlugins`，之后插件 token 才能调用对应 scope 的接口。没声明权限的插件（只用自己的 KV）不需要授权。
+
+- 未授权 / 被拒绝时，插件 token 调用任何 `/api/*` 都会得到 `403 {"error":"插件 X 尚未获得权限授权"}`（或「权限已被拒绝…」）。
+- 因此页面启动时的 `loadConns()` 之类请求要处理错误并给出可读提示；用户从管理页重新授权后刷新即可。
+- 新增 scope 时请同步在宿主 `permissionInfo()` 里补上中文说明（否则显示为通用描述）。
+
+### 页面安全约束（CSP）
+
+插件页面响应带严格 CSP：`default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'`。这表示：
+
+- 脚本必须放在本地 `.js` 文件里，不能用内联 `<script>`、`onclick=`、`eval` 外链脚本或在页面里写 `javascript:`；
+- 不能引用 CDN 上的字体 / 样式 / 图片；需要图标请内联 SVG 或 `data:` 图片；
+- 只能向同源（宿主 API）发请求，不能直接 `fetch` 第三方接口（需要联网能力应由宿主新增 API 并声明权限）。
 
 ### 权限 scope 一览
 
@@ -95,26 +115,35 @@ await api("/api/kv/theme", undefined, "DELETE");        // DELETE 删除
       "author": "you",
       "permissions": ["mysql"],
       "downloadUrl": "https://example.com/kite-market/my-plugin-0.1.0.zip",
-      "sha256": "<zip 的 sha256，强烈建议>"
+      "sha256": "<zip 的 sha256，必填>",
+      "signature": "<Ed25519 签名 base64，必填>"
     }
   ]
 }
 ```
 
-在「插件管理 → 插件市场」里填入 `registry.json` 的 URL 后即可刷新、安装、更新；也可以把 zip 直接拖进管理页离线安装。
+签名内容是 `"<id>\n<version>\n<sha256小写>"`，用 Ed25519 私钥签名后 base64。仓库自带工具：
+
+```sh
+go run ./cmd/kitesign keygen
+go run ./cmd/kitesign sign -key <PRIVATE_KEY> -id my-plugin -version 0.1.0 -sha256 <zip的sha256>
+```
+
+把 `PUBLIC_KEY` 填到「插件管理 → 插件市场 → 发布者签名公钥」（多个公钥用逗号分隔，保存在 `config.json` 的 `trustedKeys`）。在「插件管理 → 插件市场」里填入 `registry.json` 的 URL 后即可刷新、安装、更新；也可以把 zip 直接拖进管理页离线安装（本地 zip 视为用户主动选择，不强制签名）。
 
 ### 安装流程与安全约束
 
-1. 校验 `sha256`（若提供），不一致直接拒绝。
-2. 解压到临时目录，拒绝任何 `..` / 绝对路径（zip-slip）。
-3. 校验 `plugin.json` 的 `id` 合法，且与市场条目的 `id` 一致。
-4. 原子替换 `plugins/<id>/`，随后触发热加载。
-
-> 发布前建议在 zip 之外再提供 `sha256`；签名校验（ed25519）在路线图中（P0）。
+1. 市场条目必须提供 `sha256` 与 `signature`；未配置受信任公钥、未签名、签名不匹配都直接拒绝。
+2. 配置了公钥的客户端下载 zip 后重新计算 `sha256` 并与清单比对，不一致直接拒绝。
+3. 解压到临时目录，拒绝任何 `..` / 绝对路径（zip-slip）。
+4. 校验 `plugin.json` 的 `id` 合法，且与市场条目的 `id` 一致。
+5. 原子替换 `plugins/<id>/`，随后触发热加载；首次打开前需经用户权限授权。
 
 ## 本地开发技巧
 
 - 直接改 `%APPDATA%\kite\plugins\<id>\` 下的文件，保存即生效（窗口自动刷新）。
+- 无界面调试：`kite --serve` 只启动插件 HTTP 服务，打印管理页 / 各插件页 / 授权页 / 设置页的完整地址（含 token），可在普通浏览器或自动化工具里直接打开；不会创建窗口、不注册热键。
+- 如果改了插件的权限声明，需要把 `plugin.json` 的 `version` 调高：内置插件按版本升级，授权也会因权限签名变化而重新询问。
 - 也可在仓库里写插件、复制到该目录；`plugins/` 下的 MySQL / Redis 是出厂种子（首次启动时才复制）。
 - 调试输出可以在页面里用 `console.log`，或在 Kite 插件公共 API 返回 400 时看响应里的 `error` 字段。
 - 想卸载重来：在「插件管理」里点卸载；或用「恢复出厂插件」把内置的两个覆盖回来。

@@ -28,6 +28,9 @@ type marketPlugin struct {
 	Permissions []string `json:"permissions"`
 	DownloadURL string   `json:"downloadUrl"`
 	SHA256      string   `json:"sha256"`
+	// Signature 是发布者用 Ed25519 私钥对 "${id}\n${version}\n${sha256}" 的签名（base64）。
+	// 插件市场安装强制校验签名：公钥来自 config.json 的 trustedKeys。
+	Signature string `json:"signature,omitempty"`
 }
 
 var (
@@ -149,31 +152,49 @@ func handlePluginsOpen(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	if p := openPluginWindow(in.ID); p == nil {
-		writeErr(w, http.StatusBadRequest, errors.New("插件不存在或插件服务未启动"))
+	p, consent, msg := openOrConsentPlugin(in.ID)
+	if p == nil {
+		writeErr(w, http.StatusBadRequest, errors.New(msg))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "consentRequired": consent})
 }
 
 func handleMarketConfig(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, http.StatusOK, map[string]string{"marketUrl": loadConfig().MarketURL})
+		cfg := loadConfig()
+		writeJSON(w, http.StatusOK, map[string]any{"marketUrl": cfg.MarketURL, "trustedKeys": cfg.TrustedKeys})
 	case http.MethodPost:
 		var in struct {
-			MarketURL string `json:"marketUrl"`
+			MarketURL   string   `json:"marketUrl"`
+			TrustedKeys []string `json:"trustedKeys"`
 		}
 		if err := decodeBody(r, &in); err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return
 		}
-		saved, err := updateConfig(func(c *AppConfig) { c.MarketURL = strings.TrimSpace(in.MarketURL) })
+		keys := make([]string, 0, len(in.TrustedKeys))
+		for _, k := range in.TrustedKeys {
+			k = strings.TrimSpace(k)
+			if k == "" {
+				continue
+			}
+			if _, err := decodeTrustedKey(k); err != nil {
+				writeErr(w, http.StatusBadRequest, fmt.Errorf("公钥格式无效（需要 Ed25519 公钥的 base64）：%v", err))
+				return
+			}
+			keys = append(keys, k)
+		}
+		saved, err := updateConfig(func(c *AppConfig) {
+			c.MarketURL = strings.TrimSpace(in.MarketURL)
+			c.TrustedKeys = keys
+		})
 		if err != nil {
 			writeErr(w, http.StatusInternalServerError, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"marketUrl": saved.MarketURL})
+		writeJSON(w, http.StatusOK, map[string]any{"marketUrl": saved.MarketURL, "trustedKeys": saved.TrustedKeys})
 	default:
 		writeErr(w, http.StatusMethodNotAllowed, errors.New("不支持的请求方法"))
 	}
@@ -230,6 +251,11 @@ func handleMarketInstall(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("缺少 downloadUrl"))
 		return
 	}
+	// 先做清单级校验（公钥 / 签名 / sha256 格式），避免无谓下载。
+	if err := verifyMarketManifest(in, loadConfig().TrustedKeys); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
 	resp, err := marketClient.Get(in.DownloadURL)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, fmt.Errorf("下载插件失败: %w", err))
@@ -245,12 +271,10 @@ func handleMarketInstall(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	if in.SHA256 != "" {
-		sum := sha256.Sum256(data)
-		if !strings.EqualFold(hex.EncodeToString(sum[:]), in.SHA256) {
-			writeErr(w, http.StatusBadRequest, errors.New("sha256 校验失败，已拒绝安装"))
-			return
-		}
+	sum := sha256.Sum256(data)
+	if !strings.EqualFold(hex.EncodeToString(sum[:]), strings.TrimSpace(in.SHA256)) {
+		writeErr(w, http.StatusBadRequest, errors.New("sha256 校验失败（文件内容与市场清单不一致），已拒绝安装"))
+		return
 	}
 	m, err := installZipBytes(data, in.ID)
 	if err != nil {

@@ -1,4 +1,4 @@
-const TOKEN = new URLSearchParams(location.search).get("token") || "";
+const TOKEN = new URLSearchParams(location.hash.slice(1) || location.search.slice(1)).get("token") || "";
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -474,7 +474,8 @@ function openConnModal(c) {
   $("#fHost").value = c ? c.host : "127.0.0.1";
   $("#fPort").value = c ? c.port : 3306;
   $("#fUser").value = c ? c.user : "root";
-  $("#fPass").value = c ? c.password : "";
+  $("#fPass").value = "";
+  $("#fPass").placeholder = c && c.hasPassword ? "已保存（留空表示不修改）" : "留空表示无密码";
   $("#fDb").value = c ? c.database : "";
   $("#fTls").value = c ? c.tls || "" : "";
   $("#connModal").hidden = false;
@@ -520,6 +521,7 @@ async function saveConn() {
 
 async function testConn() {
   const payload = {
+    connId: editingId || "",
     host: $("#fHost").value.trim() || "127.0.0.1",
     port: Number($("#fPort").value) || 3306,
     user: $("#fUser").value.trim(),
@@ -562,7 +564,8 @@ async function openModelModal() {
   try {
     const cfg = await api("/api/llm/config");
     $("#mBase").value = cfg.baseUrl || "";
-    $("#mKey").value = cfg.apiKey || "";
+    $("#mKey").value = "";
+    $("#mKey").placeholder = cfg.hasKey ? "已保存（留空表示不修改）" : "sk-…";
     $("#mModel").value = cfg.model || "";
   } catch {}
   $("#modelModal").hidden = false;

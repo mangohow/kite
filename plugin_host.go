@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"io/fs"
 	"log"
@@ -14,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,6 +34,11 @@ var bundledPlugins embed.FS
 //
 //go:embed manager
 var managerDist embed.FS
+
+// consentDist 是宿主自带的「插件权限授权」确认页。
+//
+//go:embed consent
+var consentDist embed.FS
 
 // PluginCommand 是插件在 plugin.json 里声明的一条启动器命令。
 type PluginCommand struct {
@@ -53,7 +60,8 @@ type PluginManifest struct {
 }
 
 var (
-	pluginsDir string
+	pluginsDir   string
+	headlessMode bool // --serve 无界面模式：不创建任何原生窗口 / 不依赖 mygo.App
 
 	apiBase  string
 	apiToken string
@@ -505,6 +513,7 @@ func pluginSnapshot() []map[string]any {
 			"permissions": p.Permissions,
 			"commands":    p.Commands,
 			"disabled":    disabledPlugins[p.ID],
+			"consent":     pluginConsentState(p),
 		})
 	}
 	return out
@@ -558,24 +567,35 @@ func authorizeAPI(r *http.Request) error {
 	if scope == "plugins" || scope == "market" {
 		return fmt.Errorf("插件 %s 没有权限访问 /api/%s", owner, scope)
 	}
+	pluginMu.RLock()
+	defer pluginMu.RUnlock()
+	var pl *PluginManifest
+	for i := range pluginList {
+		if pluginList[i].ID == owner {
+			pl = &pluginList[i]
+			break
+		}
+	}
+	if pl == nil {
+		return errors.New("未授权的请求")
+	}
+	// 权限授权闸门：用户未允许（或曾拒绝）的插件不授予任何 API 访问
+	switch pluginConsentState(*pl) {
+	case "denied":
+		return fmt.Errorf("插件 %s 的权限已被拒绝，请在插件管理中重新授权", owner)
+	case "pending":
+		return fmt.Errorf("插件 %s 尚未获得权限授权", owner)
+	}
 	// 每插件独立的 KV 存储，默认授予
 	if scope == "kv" {
 		return nil
 	}
-	pluginMu.RLock()
-	defer pluginMu.RUnlock()
-	for _, p := range pluginList {
-		if p.ID != owner {
-			continue
+	for _, perm := range pl.Permissions {
+		if perm == scope || perm == "*" {
+			return nil
 		}
-		for _, perm := range p.Permissions {
-			if perm == scope || perm == "*" {
-				return nil
-			}
-		}
-		return fmt.Errorf("插件 %s 未声明 %s 权限", owner, scope)
 	}
-	return errors.New("未授权的请求")
+	return fmt.Errorf("插件 %s 未声明 %s 权限", owner, scope)
 }
 
 // startPluginServer 启动仅监听本机的 HTTP 服务：
@@ -584,9 +604,17 @@ func startPluginServer() {
 	apiToken = randomHex(16)
 
 	mux := http.NewServeMux()
+	// 避免浏览器自动请求 favicon 产生 404 噪音
+	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.Handle("/plugins/", http.StripPrefix("/plugins/", http.FileServerFS(os.DirFS(pluginsDir))))
 	if sub, err := fs.Sub(managerDist, "manager"); err == nil {
 		mux.Handle("/manager/", http.StripPrefix("/manager/", http.FileServerFS(sub)))
+	}
+	if sub, err := fs.Sub(consentDist, "consent"); err == nil {
+		mux.Handle("/consent/", http.StripPrefix("/consent/", http.FileServerFS(sub)))
+	}
+	if sub, err := fs.Sub(settingsDist, "settings"); err == nil {
+		mux.Handle("/settings/", http.StripPrefix("/settings/", http.FileServerFS(sub)))
 	}
 	registerMySQLRoutes(mux)
 	registerRedisRoutes(mux)
@@ -594,8 +622,26 @@ func startPluginServer() {
 	registerPluginManageRoutes(mux)
 	registerMarketRoutes(mux)
 	registerKVRoutes(mux)
+	registerConsentRoutes(mux)
+	registerSettingsRoutes(mux)
 
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// 出错兜底：任何 handler panic 都转成 500，记录堆栈但不带出敏感数据、不拖垮主进程。
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("kite: panic in %s %s: %v\n%s", r.Method, r.URL.Path, rec, debug.Stack())
+				writeErr(w, http.StatusInternalServerError, errors.New("服务内部错误，请查看日志"))
+			}
+		}()
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		isPluginAsset := strings.HasPrefix(r.URL.Path, "/plugins/")
+		isHostPage := strings.HasPrefix(r.URL.Path, "/manager/") || strings.HasPrefix(r.URL.Path, "/consent/") || strings.HasPrefix(r.URL.Path, "/settings/")
+		if isPluginAsset || isHostPage {
+			// 页面只允许加载本地脚本/样式/图片，并只与宿主 API 通信；禁止外链与内联脚本。
+			w.Header().Set("Content-Security-Policy", pageCSP)
+			w.Header().Set("Cache-Control", "no-cache")
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			if err := authorizeAPI(r); err != nil {
 				writeErr(w, http.StatusForbidden, err)
@@ -611,13 +657,34 @@ func startPluginServer() {
 		return
 	}
 	apiBase = "http://" + ln.Addr().String()
-	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Printf("kite: plugin server: %v", err)
 		}
 	}()
 	log.Printf("kite: plugin server on %s", apiBase)
+}
+
+// pageCSP 是插件页面与管理/授权/设置页面的内容安全策略：
+// 只允许同源脚本、样式（含内联 style 属性）与同源 API 请求，阻断外链加载与内联脚本注入。
+const pageCSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
+// pluginFallbackHTML 生成插件页面加载失败或渲染进程崩溃时的兜底页。
+func pluginFallbackHTML(title, detail, targetURL string) string {
+	jsURL, _ := json.Marshal(targetURL)
+	return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>` + html.EscapeString(title) + `</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#f4f5f9;color:#171a21;font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){body{background:#101217;color:#e8eaf1}.card{background:#181b22!important;border-color:#262a35!important}}
+.card{max-width:420px;margin:24px;padding:24px;border:1px solid #e5e7ef;border-radius:14px;background:#fff;box-shadow:0 8px 24px rgba(16,24,40,.08);text-align:center}
+h1{margin:0 0 6px;font-size:16px}p{margin:0 0 14px;color:#6b7280;font-size:12.5px;word-break:break-word}
+button{height:34px;padding:0 16px;border:0;border-radius:9px;background:linear-gradient(135deg,#5b5bf0,#8b5cf6);color:#fff;font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+button:hover{filter:brightness(1.06)}
+code{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:#9aa1ad}
+</style></head><body><div class="card"><h1>` + html.EscapeString(title) + `</h1><p>` + html.EscapeString(detail) + `</p>
+<button onclick='location.replace(` + string(jsURL) + `)'>重新加载</button><p style="margin:12px 0 0"><code>Kite · 插件页面</code></p></div></body></html>`
 }
 
 // openPluginWindow 打开（或聚焦）一个插件窗口。
@@ -635,6 +702,9 @@ func openPluginWindow(id string) *PluginManifest {
 		log.Printf("kite: plugin server is not running")
 		return nil
 	}
+	if headlessMode {
+		return p // 无界面模式：仅验证授权与接口，不创建窗口
+	}
 
 	pluginWinsMu.Lock()
 	w := pluginWins[id]
@@ -645,7 +715,7 @@ func openPluginWindow(id string) *PluginManifest {
 		return p
 	}
 
-	u := fmt.Sprintf("%s/plugins/%s/index.html?token=%s&v=%d", apiBase, id, pluginToken(id), time.Now().UnixMilli())
+	u := fmt.Sprintf("%s/plugins/%s/index.html#token=%s&v=%d", apiBase, id, pluginToken(id), time.Now().UnixMilli())
 	w = mygo.NewWindow(mygo.WindowOptions{
 		Title:           p.Name,
 		Width:           1200,
@@ -655,6 +725,24 @@ func openPluginWindow(id string) *PluginManifest {
 		URL:             u,
 		BackgroundColor: "light-dark(#f5f6f8, #14171c)",
 	})
+	applyWindowIcon(w)
+	if pg := w.Page(); pg != nil {
+		// 渲染进程崩溃 / 页面加载失败时显示兜底页，可一键重新加载；不影响宿主与其他插件窗口。
+		pg.OnRenderProcessGone(func(reason string) {
+			log.Printf("kite: plugin %s renderer gone: %s", id, reason)
+			if w.IsDestroyed() {
+				return
+			}
+			pg.LoadHTML(pluginFallbackHTML(p.Name+" 的页面崩溃了", "渲染进程已退出（"+reason+"），这通常不影响你的数据。", u), u)
+		})
+		pg.OnDidFailLoad(func(err *mygo.LoadError) {
+			log.Printf("kite: plugin %s load failed: %+v", id, err)
+			if w.IsDestroyed() {
+				return
+			}
+			pg.LoadHTML(pluginFallbackHTML(p.Name+" 加载失败", "页面无法加载："+fmt.Sprint(err), u), u)
+		})
+	}
 	pluginWinsMu.Lock()
 	pluginWins[id] = w
 	pluginWinsMu.Unlock()
@@ -673,10 +761,10 @@ func openManagerWindow() *mygo.Window {
 		managerWindow.Focus()
 		return managerWindow
 	}
-	if apiBase == "" {
+	if apiBase == "" || headlessMode {
 		return nil
 	}
-	u := fmt.Sprintf("%s/manager/index.html?token=%s", apiBase, apiToken)
+	u := fmt.Sprintf("%s/manager/index.html#token=%s&v=%d", apiBase, apiToken, time.Now().UnixMilli())
 	managerWindow = mygo.NewWindow(mygo.WindowOptions{
 		Title:           "插件管理 · Kite",
 		Width:           900,
@@ -686,6 +774,7 @@ func openManagerWindow() *mygo.Window {
 		URL:             u,
 		BackgroundColor: "light-dark(#f5f6f8, #14171c)",
 	})
+	applyWindowIcon(managerWindow)
 	return managerWindow
 }
 

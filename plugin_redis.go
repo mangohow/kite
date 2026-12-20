@@ -28,6 +28,8 @@ type redisReq struct {
 	Value    string   `json:"value"`
 	TTL      int64    `json:"ttl"`
 	Command  string   `json:"command"`
+	Username string   `json:"username"`
+	TLS      bool     `json:"tls"`
 }
 
 func registerRedisRoutes(mux *http.ServeMux) {
@@ -84,7 +86,7 @@ func handleRedisSet(w http.ResponseWriter, r *http.Request) {
 func handleRedisConns(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, http.StatusOK, map[string]any{"conns": loadConfig().RedisConns})
+		writeJSON(w, http.StatusOK, map[string]any{"conns": sanitizeRedisConns(loadConfig().RedisConns)})
 	case http.MethodPost:
 		var in RedisConn
 		if err := decodeBody(r, &in); err != nil {
@@ -98,11 +100,16 @@ func handleRedisConns(w http.ResponseWriter, r *http.Request) {
 		in.Name = strings.TrimSpace(in.Name)
 		in.Host = defaultStr(in.Host, "127.0.0.1")
 		in.Port = defaultInt(in.Port, 6379)
+		in.HasPassword = false
 		var saved RedisConn
 		_, err := updateConfig(func(c *AppConfig) {
 			if in.ID != "" {
 				for i := range c.RedisConns {
 					if c.RedisConns[i].ID == in.ID {
+						// 密码留空表示保持已保存的密码不变
+						if in.Password == "" {
+							in.Password = c.RedisConns[i].Password
+						}
 						c.RedisConns[i] = in
 						saved = in
 						return
@@ -117,7 +124,7 @@ func handleRedisConns(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusInternalServerError, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"conn": saved})
+		writeJSON(w, http.StatusOK, map[string]any{"conn": sanitizeRedisConn(saved)})
 	case http.MethodDelete:
 		id := r.URL.Query().Get("id")
 		if _, err := updateConfig(func(c *AppConfig) {
@@ -154,6 +161,41 @@ func (req redisReq) resolveConn() (RedisConn, error) {
 	}, nil
 }
 
+// resolveTestConn 解析“测试连接”的目标：密码留空且指定了已保存连接时复用已保存密码。
+func (req redisReq) resolveTestConn() (RedisConn, error) {
+	conn := RedisConn{
+		Host:     defaultStr(req.Host, "127.0.0.1"),
+		Port:     defaultInt(req.Port, 6379),
+		Username: req.Username,
+		Password: req.Password,
+		TLS:      req.TLS,
+	}
+	if req.ConnID != "" {
+		for _, c := range loadConfig().RedisConns {
+			if c.ID != req.ConnID {
+				continue
+			}
+			if strings.TrimSpace(req.Host) == "" {
+				conn.Host = c.Host
+			}
+			if req.Port == 0 {
+				conn.Port = c.Port
+			}
+			if req.Username == "" {
+				conn.Username = c.Username
+			}
+			if req.Password == "" {
+				conn.Password = c.Password
+			}
+			if !req.TLS {
+				conn.TLS = c.TLS
+			}
+			break
+		}
+	}
+	return conn, nil
+}
+
 func openRedis(c RedisConn, db int) (*redis.Client, error) {
 	var tlsCfg *tls.Config
 	if c.TLS {
@@ -188,7 +230,7 @@ func handleRedisTest(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	conn, err := req.resolveConn()
+	conn, err := req.resolveTestConn()
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return

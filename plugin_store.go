@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 )
 
@@ -22,10 +23,12 @@ type MySQLConn struct {
 	Host     string `json:"host"`
 	Port     int    `json:"port"`
 	User     string `json:"user"`
-	Password string `json:"password"`
+	Password string `json:"password,omitempty"`
 	Database string `json:"database"`
 	// TLS 为空表示不加密；"skip-verify" / "true" 与 go-sql-driver 的 TLSConfig 取值一致。
 	TLS string `json:"tls,omitempty"`
+	// HasPassword 仅用于接口响应，告知前端已保存密码（密码本身永不回显）。
+	HasPassword bool `json:"hasPassword,omitempty"`
 }
 
 // RedisConn 是一条 Redis 连接配置。
@@ -35,9 +38,11 @@ type RedisConn struct {
 	Host     string `json:"host"`
 	Port     int    `json:"port"`
 	Username string `json:"username,omitempty"`
-	Password string `json:"password"`
+	Password string `json:"password,omitempty"`
 	DB       int    `json:"db"`
 	TLS      bool   `json:"tls,omitempty"`
+	// HasPassword 仅用于接口响应，告知前端已保存密码（密码本身永不回显）。
+	HasPassword bool `json:"hasPassword,omitempty"`
 }
 
 // AppConfig 是落在用户配置目录下的全部设置。
@@ -49,12 +54,48 @@ type AppConfig struct {
 	MarketURL string `json:"marketUrl"`
 	// DisabledPlugins 是用户禁用的插件 id 列表。
 	DisabledPlugins []string `json:"disabledPlugins,omitempty"`
+	// ApprovedPlugins 记录插件权限授权结果：插件 id → 已批准的权限签名（排序后的权限列表），
+	// 或 "deny" 表示用户拒绝。缺失表示尚未询问。
+	ApprovedPlugins map[string]string `json:"approvedPlugins,omitempty"`
+	// TrustedKeys 是插件市场发布者的 Ed25519 公钥（base64），用于校验市场包签名。
+	TrustedKeys []string `json:"trustedKeys,omitempty"`
+	// Shortcut 是用户自定义的全局快捷键；空表示按默认候选顺序自动选择。
+	Shortcut string `json:"shortcut,omitempty"`
 }
 
 var (
 	cfgMu   sync.Mutex
 	cfgPath string
 )
+
+// sanitizeMySQLConn 返回可安全发给前端的连接信息：去掉密码，仅保留是否已保存的标记。
+func sanitizeMySQLConn(c MySQLConn) MySQLConn {
+	c.HasPassword = c.Password != ""
+	c.Password = ""
+	return c
+}
+
+func sanitizeMySQLConns(list []MySQLConn) []MySQLConn {
+	out := make([]MySQLConn, len(list))
+	for i, c := range list {
+		out[i] = sanitizeMySQLConn(c)
+	}
+	return out
+}
+
+func sanitizeRedisConn(c RedisConn) RedisConn {
+	c.HasPassword = c.Password != ""
+	c.Password = ""
+	return c
+}
+
+func sanitizeRedisConns(list []RedisConn) []RedisConn {
+	out := make([]RedisConn, len(list))
+	for i, c := range list {
+		out[i] = sanitizeRedisConn(c)
+	}
+	return out
+}
 
 // initConfig 决定配置文件位置（%APPDATA%\kite\config.json）。
 func initConfig() {
@@ -78,7 +119,10 @@ func readConfigLocked() AppConfig {
 		return c
 	}
 	_ = json.Unmarshal(b, &c)
-	return c
+	if c.ApprovedPlugins == nil {
+		c.ApprovedPlugins = map[string]string{}
+	}
+	return decryptConfigFromDisk(c)
 }
 
 // updateConfig 在写锁内读取、修改并写回配置。
@@ -87,7 +131,12 @@ func updateConfig(fn func(c *AppConfig)) (AppConfig, error) {
 	defer cfgMu.Unlock()
 	c := readConfigLocked()
 	fn(&c)
-	b, err := json.MarshalIndent(c, "", "  ")
+	// 敏感字段加密后写入磁盘；返回值仍是明文供内存使用。
+	disk, err := encryptConfigForDisk(c)
+	if err != nil {
+		return c, err
+	}
+	b, err := json.MarshalIndent(disk, "", "  ")
 	if err != nil {
 		return c, err
 	}
@@ -95,4 +144,37 @@ func updateConfig(fn func(c *AppConfig)) (AppConfig, error) {
 		return c, err
 	}
 	return c, nil
+}
+
+// secretNeedsEncrypt 报告一个存储值是否还是历史明文。
+func secretNeedsEncrypt(v string) bool {
+	return v != "" && !strings.HasPrefix(v, secretPrefix)
+}
+
+// migrateConfigSecrets 首次启动新版本时把历史明文密码 / API Key 就地加密。
+// 已是密文或文件不存在时不做任何事。
+func migrateConfigSecrets() {
+	b, err := os.ReadFile(cfgPath)
+	if err != nil {
+		return
+	}
+	var raw AppConfig
+	if json.Unmarshal(b, &raw) != nil {
+		return
+	}
+	needs := secretNeedsEncrypt(raw.LLM.APIKey)
+	for _, c := range raw.MySQLConns {
+		needs = needs || secretNeedsEncrypt(c.Password)
+	}
+	for _, c := range raw.RedisConns {
+		needs = needs || secretNeedsEncrypt(c.Password)
+	}
+	if !needs {
+		return
+	}
+	if _, err := updateConfig(func(c *AppConfig) {}); err != nil {
+		log.Printf("kite: migrate plaintext secrets failed: %v", err)
+		return
+	}
+	log.Printf("kite: plaintext secrets in config.json encrypted at rest")
 }

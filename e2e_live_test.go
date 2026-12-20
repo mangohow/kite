@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -224,6 +225,34 @@ func TestLiveRedis(t *testing.T) {
 	mux := http.NewServeMux()
 	registerRedisRoutes(mux)
 
+	// 自包含夹具：不依赖库里原有数据，每次运行前清掉上次残留、结束后清理。
+	fixtureKeys := []string{
+		"kite:e2e:profile", "kite:e2e:str", "kite:e2e:hash", "kite:e2e:timeline",
+		"kite:e2e:tags", "kite:e2e:rank", "kite:e2e:events", "kite:e2e:cmd-tmp", "kite:e2e:hash-tmp", "kite:e2e:set-tmp",
+	}
+	cleanup := func() {
+		livePOST(t, mux, "/api/redis/delete", map[string]any{"connId": conn.ID, "db": 0, "keys": fixtureKeys})
+	}
+	cleanup()
+	t.Cleanup(cleanup)
+	fixtures := []string{
+		`SET kite:e2e:profile '{"id":1001,"name":"Alice","vip":true,"score":98.5}'`,
+		`SET kite:e2e:str "plain value" EX 600`,
+		`HSET kite:e2e:hash name Alice age 28 city Shanghai vip 1`,
+		`RPUSH kite:e2e:timeline "2025-12-18 login" "2025-12-19 order" "2025-12-20 comment"`,
+		`SADD kite:e2e:tags golang gin gorm`,
+		`ZADD kite:e2e:rank 98.5 alice 88 bob 95 carol 71 dave 60 erin`,
+		`XADD kite:e2e:events * type created orderNo K202512200001 amount 399`,
+		`XADD kite:e2e:events * type paid orderNo K202512200001 amount 399`,
+		`XADD kite:e2e:events * type shipped orderNo K202512200001 amount 399`,
+		`EXPIRE kite:e2e:hash 600`,
+	}
+	for _, cmd := range fixtures {
+		if code, out := livePOST(t, mux, "/api/redis/cmd", map[string]any{"connId": conn.ID, "db": 0, "command": cmd}); code != 200 {
+			t.Fatalf("fixture %q: %d %v", cmd, code, out)
+		}
+	}
+
 	// 1. 测试连接
 	code, out := livePOST(t, mux, "/api/redis/test", conn)
 	if code != 200 || out["ok"] != true {
@@ -240,21 +269,21 @@ func TestLiveRedis(t *testing.T) {
 		t.Fatalf("no databases: %v", out)
 	}
 	db0, _ := dbs[0].(map[string]any)
-	if k, _ := db0["keys"].(float64); k < 14 {
-		t.Errorf("db0 keys = %v, want >= 14", db0["keys"])
+	if k, _ := db0["keys"].(float64); k < 7 {
+		t.Errorf("db0 keys = %v, want >= 7", db0["keys"])
 	}
-	if e, _ := db0["expires"].(float64); e < 4 {
-		t.Errorf("db0 expires = %v, want >= 4", db0["expires"])
+	if e, _ := db0["expires"].(float64); e < 2 {
+		t.Errorf("db0 expires = %v, want >= 2", db0["expires"])
 	}
 
-	// 3. SCAN 模式匹配
-	code, out = livePOST(t, mux, "/api/redis/scan", map[string]any{"connId": conn.ID, "db": 0, "pattern": "user:*", "cursor": "0"})
+	// 3. SCAN 模式匹配只命中自己的夹具
+	code, out = livePOST(t, mux, "/api/redis/scan", map[string]any{"connId": conn.ID, "db": 0, "pattern": "kite:e2e:*", "cursor": "0"})
 	if code != 200 {
 		t.Fatalf("scan: %d %v", code, out)
 	}
 	keys, _ := out["keys"].([]any)
-	if len(keys) < 4 {
-		t.Fatalf("scan user:* = %d keys: %v", len(keys), out)
+	if len(keys) != 7 {
+		t.Fatalf("scan kite:e2e:* = %d keys, want 7: %v", len(keys), out)
 	}
 	types := map[string]string{}
 	for _, x := range keys {
@@ -262,9 +291,12 @@ func TestLiveRedis(t *testing.T) {
 		types[fmt.Sprint(m["key"])] = fmt.Sprint(m["type"])
 	}
 	for k, want := range map[string]string{
-		"user:1001:profile":  "string",
-		"user:1001:hash":     "hash",
-		"user:1001:timeline": "list",
+		"kite:e2e:profile":  "string",
+		"kite:e2e:hash":     "hash",
+		"kite:e2e:timeline": "list",
+		"kite:e2e:tags":     "set",
+		"kite:e2e:rank":     "zset",
+		"kite:e2e:events":   "stream",
 	} {
 		if types[k] != want {
 			t.Errorf("type of %s = %q, want %s", k, types[k], want)
@@ -277,31 +309,39 @@ func TestLiveRedis(t *testing.T) {
 		wantType string
 		check    func(resp map[string]any) string
 	}{
-		{"user:1001:profile", "string", func(r map[string]any) string {
-			if s, _ := r["value"].(string); strings.Contains(s, `"Alice"`) {
+		{"kite:e2e:profile", "string", func(r map[string]any) string {
+			if s, _ := r["value"].(string); strings.Contains(s, `"Alice"`) && r["ttl"] == float64(-1) {
 				return ""
 			}
-			return fmt.Sprintf("value=%v", r["value"])
+			return fmt.Sprintf("value=%v ttl=%v", r["value"], r["ttl"])
 		}},
-		{"user:1001:hash", "hash", func(r map[string]any) string {
+		{"kite:e2e:str", "string", func(r map[string]any) string {
+			if r["value"] == "plain value" {
+				if ttl, _ := r["ttl"].(float64); ttl > 0 && ttl <= 600 {
+					return ""
+				}
+			}
+			return fmt.Sprintf("value=%v ttl=%v", r["value"], r["ttl"])
+		}},
+		{"kite:e2e:hash", "hash", func(r map[string]any) string {
 			if n, _ := r["length"].(float64); n == 4 {
 				return ""
 			}
 			return fmt.Sprintf("length=%v", r["length"])
 		}},
-		{"user:1001:timeline", "list", func(r map[string]any) string {
+		{"kite:e2e:timeline", "list", func(r map[string]any) string {
 			if n, _ := r["length"].(float64); n == 3 {
 				return ""
 			}
 			return fmt.Sprintf("length=%v", r["length"])
 		}},
-		{"tag:go", "set", func(r map[string]any) string {
+		{"kite:e2e:tags", "set", func(r map[string]any) string {
 			if n, _ := r["length"].(float64); n == 3 {
 				return ""
 			}
 			return fmt.Sprintf("length=%v", r["length"])
 		}},
-		{"rank:score", "zset", func(r map[string]any) string {
+		{"kite:e2e:rank", "zset", func(r map[string]any) string {
 			items, _ := r["items"].([]any)
 			if len(items) != 5 {
 				return fmt.Sprintf("items=%v", r["items"])
@@ -312,7 +352,7 @@ func TestLiveRedis(t *testing.T) {
 			}
 			return ""
 		}},
-		{"events:order", "stream", func(r map[string]any) string {
+		{"kite:e2e:events", "stream", func(r map[string]any) string {
 			items, _ := r["items"].([]any)
 			if len(items) != 3 {
 				return fmt.Sprintf("items=%v", r["items"])
@@ -335,16 +375,16 @@ func TestLiveRedis(t *testing.T) {
 		}
 	}
 
-	// 5. 原始命令控制台
-	code, out = livePOST(t, mux, "/api/redis/cmd", map[string]any{"connId": conn.ID, "db": 0, "command": `SET e2e:cmd "hello world" EX 60`})
+	// 5. 原始命令控制台（引号参数 / 写入 / 错误命令）
+	code, out = livePOST(t, mux, "/api/redis/cmd", map[string]any{"connId": conn.ID, "db": 0, "command": `SET kite:e2e:cmd-tmp "hello world" EX 60`})
 	if code != 200 {
 		t.Fatalf("cmd SET: %d %v", code, out)
 	}
-	code, out = livePOST(t, mux, "/api/redis/cmd", map[string]any{"connId": conn.ID, "db": 0, "command": "GET e2e:cmd"})
+	code, out = livePOST(t, mux, "/api/redis/cmd", map[string]any{"connId": conn.ID, "db": 0, "command": "GET kite:e2e:cmd-tmp"})
 	if code != 200 || out["result"] != "hello world" {
 		t.Fatalf("cmd GET: %d %v", code, out)
 	}
-	code, out = livePOST(t, mux, "/api/redis/cmd", map[string]any{"connId": conn.ID, "db": 0, "command": "HSET e2e:hash f1 v1 f2 v2"})
+	code, out = livePOST(t, mux, "/api/redis/cmd", map[string]any{"connId": conn.ID, "db": 0, "command": "HSET kite:e2e:hash-tmp f1 v1 f2 v2"})
 	if code != 200 || fmt.Sprint(out["result"]) != "2" {
 		t.Fatalf("cmd HSET: %d %v", code, out)
 	}
@@ -354,26 +394,93 @@ func TestLiveRedis(t *testing.T) {
 	}
 
 	// 6. 新建 String（带 TTL）→ 删除
-	code, out = livePOST(t, mux, "/api/redis/set", map[string]any{"connId": conn.ID, "db": 0, "key": "e2e:set", "value": "v", "ttl": 30})
+	code, out = livePOST(t, mux, "/api/redis/set", map[string]any{"connId": conn.ID, "db": 0, "key": "kite:e2e:set-tmp", "value": "v", "ttl": 30})
 	if code != 200 {
 		t.Fatalf("set: %d %v", code, out)
 	}
-	_, out = livePOST(t, mux, "/api/redis/key", map[string]any{"connId": conn.ID, "db": 0, "key": "e2e:set"})
+	_, out = livePOST(t, mux, "/api/redis/key", map[string]any{"connId": conn.ID, "db": 0, "key": "kite:e2e:set-tmp"})
 	if out["value"] != "v" {
 		t.Errorf("set value = %v", out["value"])
 	}
 	if ttl, _ := out["ttl"].(float64); ttl <= 0 || ttl > 30 {
 		t.Errorf("set ttl = %v, want (0,30]", out["ttl"])
 	}
-	code, out = livePOST(t, mux, "/api/redis/delete", map[string]any{"connId": conn.ID, "db": 0, "keys": []string{"e2e:set", "e2e:cmd", "e2e:hash"}})
+	code, out = livePOST(t, mux, "/api/redis/delete", map[string]any{"connId": conn.ID, "db": 0, "keys": []string{"kite:e2e:set-tmp", "kite:e2e:cmd-tmp", "kite:e2e:hash-tmp"}})
 	if code != 200 {
 		t.Fatalf("delete: %d %v", code, out)
 	}
 	if n, _ := out["deleted"].(float64); n != 3 {
 		t.Errorf("deleted = %v, want 3", out["deleted"])
 	}
-	_, out = livePOST(t, mux, "/api/redis/key", map[string]any{"connId": conn.ID, "db": 0, "key": "e2e:set"})
+	_, out = livePOST(t, mux, "/api/redis/key", map[string]any{"connId": conn.ID, "db": 0, "key": "kite:e2e:set-tmp"})
 	if out["exists"] != false {
 		t.Errorf("deleted key still exists: %v", out)
+	}
+}
+
+// TestLiveMySQLGenerate 用本地 mock 的 OpenAI 兼容服务验证「AI 生成 SQL」完整链路：
+// 读取真实库表结构 → 发出带鉴权的模型请求 → 清理 markdown 围栏 → 返回可执行 SQL → 在真实 MySQL 上执行成功。
+// 不依赖外部模型服务与真实 API Key。
+func TestLiveMySQLGenerate(t *testing.T) {
+	liveEnv(t)
+	host := liveHost("KITE_MYSQL_HOST", "192.0.2.10")
+	pass := liveHost("KITE_MYSQL_PASS", "kite-test-pass")
+	conn := MySQLConn{ID: "live-mysql", Name: "live", Host: host, Port: 3306, User: "root", Password: pass, Database: "kite_shop"}
+	if _, err := updateConfig(func(c *AppConfig) { c.MySQLConns = []MySQLConn{conn} }); err != nil {
+		t.Fatal(err)
+	}
+
+	var gotPath, gotAuth, gotBody string
+	llmSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotAuth = r.Header.Get("Authorization")
+		b, _ := io.ReadAll(r.Body)
+		gotBody = string(b)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"\u0060\u0060\u0060sql\nSELECT status, COUNT(*) AS cnt FROM orders GROUP BY status ORDER BY status;\n\u0060\u0060\u0060"}}]}`)
+	}))
+	defer llmSrv.Close()
+	if _, err := updateConfig(func(c *AppConfig) {
+		c.LLM = LLMConfig{BaseURL: llmSrv.URL + "/v1", APIKey: "sk-live-test-key", Model: "mock-sql-model"}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// API Key 落盘必须是密文
+	rawCfg, _ := os.ReadFile(cfgPath)
+	if strings.Contains(string(rawCfg), "sk-live-test-key") {
+		t.Fatalf("LLM api key stored in plaintext: %s", rawCfg)
+	}
+
+	mux := http.NewServeMux()
+	registerMySQLRoutes(mux)
+	code, out := livePOST(t, mux, "/api/mysql/generate", map[string]any{
+		"connId": conn.ID, "database": "kite_shop", "prompt": "统计每个状态的订单数",
+	})
+	if code != 200 {
+		t.Fatalf("generate: %d %v", code, out)
+	}
+	sqlText, _ := out["sql"].(string)
+	if !strings.HasPrefix(strings.ToUpper(sqlText), "SELECT STATUS") || strings.Contains(sqlText, "```") {
+		t.Fatalf("unexpected generated sql: %q", sqlText)
+	}
+	if out["model"] != "mock-sql-model" {
+		t.Errorf("model = %v", out["model"])
+	}
+	if gotPath != "/v1/chat/completions" || gotAuth != "Bearer sk-live-test-key" {
+		t.Errorf("llm request path=%q auth=%q", gotPath, gotAuth)
+	}
+	for _, want := range []string{"kite_shop", "orders", "统计每个状态的订单数"} {
+		if !strings.Contains(gotBody, want) {
+			t.Errorf("llm request body missing %q", want)
+		}
+	}
+
+	// 生成的 SQL 能在真实 MySQL 上执行并返回 5 个状态分组
+	code, out = livePOST(t, mux, "/api/mysql/query", map[string]any{"connId": conn.ID, "database": "kite_shop", "sql": sqlText})
+	if code != 200 {
+		t.Fatalf("execute generated sql failed: %d %v", code, out)
+	}
+	if rows, _ := out["rows"].([]any); len(rows) != 5 {
+		t.Fatalf("generated sql returned %d rows, want 5: %v", len(rows), out["rows"])
 	}
 }

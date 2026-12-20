@@ -1,7 +1,7 @@
 {
   "id": "mysql",
   "name": "MySQL",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "管理 MySQL 连接，浏览库和表、执行 SQL，支持接入大模型用自然语言生成 SQL",
   "author": "Kite",
   "permissions": ["mysql", "llm"],

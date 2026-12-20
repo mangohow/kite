@@ -279,6 +279,26 @@ main::-webkit-scrollbar-thumb {
 }
 .url-field input::placeholder { color: var(--faint); }
 
+.market-keys {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px;
+  height: 34px;
+  margin: -4px 0 12px;
+  border: 1px solid var(--border-2);
+  border-radius: 9px;
+  background: var(--panel);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.market-keys:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.market-keys svg { width: 14px; height: 14px; color: var(--faint); flex: none; }
+.market-keys input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 12.5px; padding: 0; }
+.market-keys input::placeholder { color: var(--faint); }
+
+.tag.consent { color: #b45309; background: rgba(245, 158, 11, 0.14); border-color: transparent; font-weight: 500; }
+.tag.denied { color: var(--danger); background: var(--danger-soft); border-color: transparent; font-weight: 500; }
+
 .empty-market {
   display: flex;
   flex-direction: column;

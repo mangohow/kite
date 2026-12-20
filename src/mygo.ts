@@ -24,10 +24,12 @@ export interface Command {
 export const Launcher = {
   /** Hide 让前端可以在按 Esc 时收起窗口。 */
   hide: bind<[], boolean>("Launcher.Hide", () => []),
-  /** Run 执行一条命令。 */
+  /** Run 执行一条命令。任何意外 panic 都转成错误结果返回给界面，避免拖垮主进程。 */
   run: bind<[string], string>("Launcher.Run", (id: string) => [id]),
   /** Search 按关键字过滤命令、插件、本机应用，并给出计算 / 网页搜索候选。 */
   search: bind<[string], Command[]>("Launcher.Search", (query: string) => [query]),
+  /** Settings 打开设置窗口（全局快捷键等），由启动器右上角的快捷键提示点击触发。 */
+  settings: bind<[], boolean>("Launcher.Settings", () => []),
   /** Shortcut 返回实际注册成功的全局快捷键，前端用它显示提示。 */
   shortcut: bind<[], string>("Launcher.Shortcut", () => []),
 } as const;

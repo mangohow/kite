@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sort"
 	"strconv"
 	"strings"
@@ -65,6 +66,7 @@ var builtins = []Command{
 	{ID: "time", Title: "当前时间", Subtitle: "显示系统时间", Keyword: "time 时间", Kind: "cmd", Icon: "clock"},
 	{ID: "about", Title: "关于 Kite", Subtitle: "版本与运行环境信息", Keyword: "about 关于", Kind: "cmd", Icon: "info"},
 	{ID: "plugins", Title: "插件管理", Subtitle: "安装 · 卸载 · 更新 · 插件市场", Keyword: "plugin plugins 插件 市场 market", Kind: "cmd", Icon: "puzzle"},
+	{ID: "settings", Title: "设置", Subtitle: "全局快捷键 · 启动器偏好", Keyword: "settings setting 设置 偏好 快捷键 shortcut hotkey", Kind: "cmd", Icon: "settings"},
 }
 
 // appIconData 返回应用的真实图标（PNG data URL），按应用 id 缓存。
@@ -346,8 +348,18 @@ func (Launcher) Search(query string) []Command {
 	return out
 }
 
-// Run 执行一条命令。
-func (Launcher) Run(id string) string {
+// Run 执行一条命令。任何意外 panic 都转成错误结果返回给界面，避免拖垮主进程。
+func (Launcher) Run(id string) (out string) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			log.Printf("kite: panic in Run(%q): %v\n%s", id, rec, debug.Stack())
+			out = "执行失败：内部错误"
+		}
+	}()
+	return runCommand(id)
+}
+
+func runCommand(id string) string {
 	if strings.HasPrefix(id, "web:") {
 		q := strings.TrimPrefix(id, "web:")
 		if launcherWindow != nil {
@@ -366,12 +378,18 @@ func (Launcher) Run(id string) string {
 		if len(parts) < 2 {
 			return "无效的插件命令"
 		}
-		p := openPluginWindow(parts[1])
+		p, needConsent, msg := openOrConsentPlugin(parts[1])
 		if p == nil {
+			if msg != "" {
+				return msg
+			}
 			return "打开插件失败"
 		}
 		if launcherWindow != nil {
 			launcherWindow.Hide()
+		}
+		if needConsent {
+			return "请先确认 " + p.Name + " 的权限申请"
 		}
 		return "已打开 " + p.Name
 	}
@@ -387,13 +405,19 @@ func (Launcher) Run(id string) string {
 			launcherWindow.Hide()
 		}
 		return "已打开插件管理"
+	case "settings":
+		openSettingsWindow()
+		if launcherWindow != nil {
+			launcherWindow.Hide()
+		}
+		return "已打开设置"
 	case "time":
 		return time.Now().Format("2006-01-02 15:04:05")
 	case "about":
 		appsMu.RLock()
 		n := len(apps)
 		appsMu.RUnlock()
-		return fmt.Sprintf("Kite 0.2.0 · Go + MyGo · 已索引 %d 个应用", n)
+		return fmt.Sprintf("Kite %s · Go + MyGo · 已索引 %d 个应用", appVersion, n)
 	}
 	return "unknown command: " + id
 }
@@ -432,7 +456,17 @@ func (Launcher) Hide() bool {
 
 // Shortcut 返回实际注册成功的全局快捷键，前端用它显示提示。
 func (Launcher) Shortcut() string {
-	return registeredShortcut
+	reg, _ := shortcutState()
+	return reg
+}
+
+// Settings 打开设置窗口（全局快捷键等），由启动器右上角的快捷键提示点击触发。
+func (Launcher) Settings() bool {
+	w := openSettingsWindow()
+	if launcherWindow != nil {
+		launcherWindow.Hide()
+	}
+	return w != nil
 }
 
 // showLauncher 把面板放到光标所在显示器从上往下三分之一处，像 Spotlight 那样。
@@ -473,6 +507,7 @@ func main() {
 		return
 	}
 	initConfig()
+	migrateConfigSecrets()
 	initUsage()
 	initPluginDir()
 	bootstrapBundledPlugins()
@@ -500,6 +535,7 @@ func main() {
 			BackgroundColor: "light-dark(#f7f8fb, #101217)",
 			URL:             "/",
 		})
+		applyWindowIcon(launcherWindow)
 		if p := launcherWindow.Page(); p != nil {
 			p.OnDidFailLoad(func(err *mygo.LoadError) { log.Printf("kite: load failed: %+v", err) })
 			p.OnDidFinishLoad(func() { log.Printf("kite: page loaded") })
@@ -519,17 +555,11 @@ func main() {
 			launcherWindow.Hide()
 		})
 
-		for _, acc := range []string{"Alt+Shift+Space", "Ctrl+Alt+Space", "Alt+Space", "Ctrl+Shift+Space"} {
-			if err := mygo.GlobalShortcut.Register(acc, toggleLauncher); err != nil {
-				log.Printf("kite: register %s failed: %v", acc, err)
-				continue
-			}
-			registeredShortcut = acc
-			log.Printf("kite: registered %s", acc)
-			return
+		if !registerInitialShortcut() {
+			showLauncher()
 		}
-		log.Printf("kite: no shortcut could be registered; showing the launcher")
-		showLauncher()
+		setupTray()
+		time.AfterFunc(1200*time.Millisecond, notifyShortcutConflict)
 	})
 
 	if err := mygo.App.Run(); err != nil {

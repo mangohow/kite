@@ -1,4 +1,4 @@
-const TOKEN = new URLSearchParams(location.search).get("token") || "";
+const TOKEN = new URLSearchParams(location.hash.slice(1) || location.search.slice(1)).get("token") || "";
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -319,7 +319,8 @@ function openConnModal(c) {
   $("#fName").value = c ? c.name : "";
   $("#fHost").value = c ? c.host : "127.0.0.1";
   $("#fPort").value = c ? c.port : 6379;
-  $("#fPass").value = c ? c.password : "";
+  $("#fPass").value = "";
+  $("#fPass").placeholder = c && c.hasPassword ? "已保存（留空表示不修改）" : "没有密码可留空";
   $("#fDb").value = c ? c.db || 0 : 0;
   $("#fUser").value = c ? c.username || "" : "";
   $("#fTls").checked = c ? !!c.tls : false;
@@ -366,6 +367,7 @@ async function saveConn() {
 
 async function testConn() {
   const payload = {
+    connId: editingId || "",
     host: $("#fHost").value.trim() || "127.0.0.1",
     port: Number($("#fPort").value) || 6379,
     password: $("#fPass").value,

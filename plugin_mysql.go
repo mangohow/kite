@@ -35,6 +35,7 @@ type mysqlReq struct {
 	Password string `json:"password"`
 	SQL      string `json:"sql"`
 	Prompt   string `json:"prompt"`
+	TLS      string `json:"tls"`
 }
 
 func registerMySQLRoutes(mux *http.ServeMux) {
@@ -51,7 +52,7 @@ func registerMySQLRoutes(mux *http.ServeMux) {
 func handleMySQLConns(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, http.StatusOK, map[string]any{"conns": loadConfig().MySQLConns})
+		writeJSON(w, http.StatusOK, map[string]any{"conns": sanitizeMySQLConns(loadConfig().MySQLConns)})
 	case http.MethodPost:
 		var in MySQLConn
 		if err := decodeBody(r, &in); err != nil {
@@ -65,11 +66,16 @@ func handleMySQLConns(w http.ResponseWriter, r *http.Request) {
 		in.Name = strings.TrimSpace(in.Name)
 		in.Host = defaultStr(in.Host, "127.0.0.1")
 		in.Port = defaultInt(in.Port, 3306)
+		in.HasPassword = false
 		var saved MySQLConn
 		_, err := updateConfig(func(c *AppConfig) {
 			if in.ID != "" {
 				for i := range c.MySQLConns {
 					if c.MySQLConns[i].ID == in.ID {
+						// 密码留空表示保持已保存的密码不变
+						if in.Password == "" {
+							in.Password = c.MySQLConns[i].Password
+						}
 						c.MySQLConns[i] = in
 						saved = in
 						return
@@ -85,7 +91,7 @@ func handleMySQLConns(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		closeMySQLPool()
-		writeJSON(w, http.StatusOK, map[string]any{"conn": saved})
+		writeJSON(w, http.StatusOK, map[string]any{"conn": sanitizeMySQLConn(saved)})
 	case http.MethodDelete:
 		id := r.URL.Query().Get("id")
 		if _, err := updateConfig(func(c *AppConfig) {
@@ -126,6 +132,42 @@ func (req mysqlReq) resolveConn() (MySQLConn, error) {
 	}, nil
 }
 
+// resolveTestConn 解析“测试连接”的目标：表单里的新值优先；密码留空且指定了已保存连接时复用已保存密码。
+func (req mysqlReq) resolveTestConn() (MySQLConn, error) {
+	conn := MySQLConn{
+		Host:     defaultStr(req.Host, "127.0.0.1"),
+		Port:     defaultInt(req.Port, 3306),
+		User:     req.User,
+		Password: req.Password,
+		Database: req.Database,
+		TLS:      req.TLS,
+	}
+	if req.ConnID != "" {
+		for _, c := range loadConfig().MySQLConns {
+			if c.ID != req.ConnID {
+				continue
+			}
+			if strings.TrimSpace(req.Host) == "" {
+				conn.Host = c.Host
+			}
+			if req.Port == 0 {
+				conn.Port = c.Port
+			}
+			if req.User == "" {
+				conn.User = c.User
+			}
+			if req.Password == "" {
+				conn.Password = c.Password
+			}
+			if req.TLS == "" {
+				conn.TLS = c.TLS
+			}
+			break
+		}
+	}
+	return conn, nil
+}
+
 func openMySQL(c MySQLConn, database string) (*sql.DB, error) {
 	mc := mysql.NewConfig()
 	mc.User = c.User
@@ -164,7 +206,7 @@ func handleMySQLTest(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	conn, err := req.resolveConn()
+	conn, err := req.resolveTestConn()
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return

@@ -69,13 +69,20 @@
             </svg>
             <input id="marketUrl" type="text" placeholder="registry.json 地址，例如 https://example.com/kite-market/registry.json" />
           </div>
-          <button class="btn ghost" id="btnSaveMarket">保存地址</button>
+          <button class="btn ghost" id="btnSaveMarket">保存设置</button>
           <button class="btn primary" id="btnMarketRefresh">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4" />
             </svg>
             刷新市场
           </button>
+        </div>
+        <div class="market-keys">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="8" cy="15" r="4" />
+            <path d="M10.8 12.2 20 3M15 8l3 3M18 5l2 2" />
+          </svg>
+          <input id="marketKeys" type="text" placeholder="发布者签名公钥（Ed25519 base64，多个用逗号分隔）；配置后市场安装会强制校验签名" spellcheck="false" />
         </div>
         <div id="marketList" class="cards">
           <div class="empty-market">

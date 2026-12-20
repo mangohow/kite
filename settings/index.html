@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>设置 · Kite</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="brand">
+      <span class="logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M12 2.8 19.6 9.6 12 21.4 4.4 9.6z" />
+          <path d="M4.4 9.6h15.2M12 2.8v18.6" />
+        </svg>
+      </span>
+      <div class="brand-text"><b>Kite</b><span class="sep">/</span><span class="muted">设置</span></div>
+      <span class="version" id="version"></span>
+    </header>
+
+    <main>
+      <div id="notice" class="notice warn" hidden></div>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>全局快捷键</h2>
+            <p>在任何窗口下按一次唤起启动器，再按一次收起。</p>
+          </div>
+          <div class="current">
+            <span class="current-label">当前生效</span>
+            <span class="keys" id="currentShortcut">—</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="shortcutInput">自定义快捷键</label>
+          <div class="input-row" id="inputRow">
+            <input id="shortcutInput" type="text" spellcheck="false" autocomplete="off" placeholder="例如 Ctrl+Alt+Space；留空保存表示自动选择" />
+            <button class="btn" id="btnRecord" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" /></svg>
+              <span id="recordLabel">录制</span>
+            </button>
+          </div>
+          <p class="hint">
+            点击「录制」后直接按下组合键（需包含 Ctrl / Alt / Shift / Win 中至少一个，Esc 取消）；也可以手动输入。留空保存会按
+            <code>Alt+Shift+Space → Ctrl+Alt+Space → Alt+Space → Ctrl+Shift+Space</code> 顺序自动选择可用组合。
+          </p>
+        </div>
+
+        <div id="msg" class="msg" hidden></div>
+      </section>
+    </main>
+
+    <footer class="actions">
+      <button class="btn ghost" id="btnReset" type="button">恢复自动选择</button>
+      <span class="spacer"></span>
+      <button class="btn primary" id="btnSave" type="button">保存并生效</button>
+    </footer>
+    <script src="app.js"></script>
+  </body>
+</html>

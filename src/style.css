@@ -81,7 +81,8 @@ body {
 }
 #q::placeholder { color: var(--faint); font-weight: 400; }
 
-.hotkey { display: flex; align-items: center; gap: 4px; flex: none; }
+.hotkey { display: flex; align-items: center; gap: 4px; flex: none; cursor: pointer; border-radius: 6px; padding: 2px; margin: -2px; transition: background 0.12s; }
+.hotkey:hover { background: var(--hover, rgba(128, 128, 128, 0.12)); }
 
 kbd {
   font: 11px/1 ui-monospace, "Cascadia Code", Consolas, monospace;
