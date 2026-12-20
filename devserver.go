@@ -30,7 +30,12 @@ func runDevServer() {
 	}
 	pluginMu.RUnlock()
 	for _, id := range ids {
-		fmt.Printf("KITE_DEV plugin %s %s/plugins/%s/index.html#token=%s\n", id, apiBase, id, pluginToken(id))
+		// 每个插件打印独立来源（端口）的地址：在浏览器里打开可验证 localStorage 等按插件隔离
+		origin := pluginOriginBase(id)
+		if origin == "" {
+			origin = apiBase
+		}
+		fmt.Printf("KITE_DEV plugin %s %s/plugins/%s/index.html#token=%s\n", id, origin, id, pluginToken(id))
 		fmt.Printf("KITE_DEV consent %s %s/consent/index.html#plugin=%s&token=%s\n", id, apiBase, id, apiToken)
 	}
 	fmt.Printf("KITE_DEV settings %s/settings/index.html#token=%s\n", apiBase, apiToken)

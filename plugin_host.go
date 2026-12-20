@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/rand"
 	"embed"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime/debug"
 	"sort"
@@ -51,13 +53,21 @@ type PluginCommand struct {
 
 // PluginManifest 是 plugin.json 的内容。
 type PluginManifest struct {
-	ID          string          `json:"id"`
-	Name        string          `json:"name"`
-	Version     string          `json:"version"`
-	Description string          `json:"description"`
-	Author      string          `json:"author"`
-	Permissions []string        `json:"permissions"`
-	Commands    []PluginCommand `json:"commands"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Version     string `json:"version"`
+	Description string `json:"description"`
+	Author      string `json:"author"`
+	// Icon 是插件目录内的图标文件（svg / png / jpg / webp，相对路径），用于启动器、管理页与授权页。
+	Icon string `json:"icon,omitempty"`
+	// Homepage 是插件主页或文档地址（管理页可一键在浏览器中打开）。
+	Homepage string `json:"homepage,omitempty"`
+	// MinAppVersion 是插件要求的最低 Kite 版本（x.y.z）；高于当前版本时不加载、不打开。
+	MinAppVersion string          `json:"minAppVersion,omitempty"`
+	Permissions   []string        `json:"permissions"`
+	Commands      []PluginCommand `json:"commands"`
+	// Settings 声明插件自己的配置项，宿主会在插件管理页渲染设置表单。
+	Settings []PluginSetting `json:"settings,omitempty"`
 }
 
 var (
@@ -298,7 +308,7 @@ func installBundledPlugin(name string) error {
 		return err
 	}
 	src := "plugins/" + name
-	return fs.WalkDir(bundledPlugins, src, func(p string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(bundledPlugins, src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -316,6 +326,19 @@ func installBundledPlugin(name string) error {
 		}
 		return os.WriteFile(out, b, 0o644)
 	})
+	if err != nil {
+		return err
+	}
+	// 记录来源为内置（首次播种 / 覆盖升级 / 恢复出厂）
+	version := ""
+	if raw, err := bundledPlugins.ReadFile(src + "/plugin.json"); err == nil {
+		var m PluginManifest
+		if json.Unmarshal(raw, &m) == nil {
+			version = m.Version
+		}
+	}
+	writeInstallMeta(dst, installMeta{Source: "bundled", Version: version})
+	return nil
 }
 
 // versionNewer 比较 x.y.z 形式的版本号，a 比 b 新返回 true。
@@ -342,34 +365,74 @@ func parseVersion(v string) [3]int {
 	return out
 }
 
-// loadPlugins 从用户插件目录读取所有插件清单。
+// loadPlugins 从用户插件目录读取所有插件清单；本地开发模式绑定的目录会覆盖同名插件或作为新插件加载。
 func loadPlugins() {
-	entries, err := os.ReadDir(pluginsDir)
-	if err != nil {
-		log.Printf("kite: read plugins dir: %v", err)
-		return
-	}
+	cfg := loadConfig()
+	devLinks := cfg.DevPlugins
+
 	var list []PluginManifest
-	for _, e := range entries {
-		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
-			continue
-		}
-		raw, err := os.ReadFile(filepath.Join(pluginsDir, e.Name(), "plugin.json"))
+	index := map[string]int{}
+
+	readManifest := func(id, dir string) (PluginManifest, bool) {
+		raw, err := os.ReadFile(filepath.Join(dir, "plugin.json"))
 		if err != nil {
-			continue
+			return PluginManifest{}, false
 		}
 		var m PluginManifest
 		if err := json.Unmarshal(raw, &m); err != nil {
-			log.Printf("kite: plugin %s: bad plugin.json: %v", e.Name(), err)
-			continue
+			log.Printf("kite: plugin %s: bad plugin.json: %v", id, err)
+			return PluginManifest{}, false
 		}
 		if m.ID == "" {
-			m.ID = e.Name()
+			m.ID = id
 		}
-		list = append(list, m)
+		return m, true
 	}
 
-	cfg := loadConfig()
+	entries, err := os.ReadDir(pluginsDir)
+	if err != nil {
+		log.Printf("kite: read plugins dir: %v", err)
+	} else {
+		for _, e := range entries {
+			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+				continue
+			}
+			id := e.Name()
+			if _, linked := devLinks[id]; linked {
+				continue // 绑定本地开发目录时以开发目录为准
+			}
+			if m, ok := readManifest(id, filepath.Join(pluginsDir, id)); ok {
+				index[id] = len(list)
+				list = append(list, m)
+			}
+		}
+	}
+
+	// 本地开发目录（按 id 排序，保证加载顺序稳定）
+	devIDs := make([]string, 0, len(devLinks))
+	for id := range devLinks {
+		devIDs = append(devIDs, id)
+	}
+	sort.Strings(devIDs)
+	for _, id := range devIDs {
+		dir := strings.TrimSpace(devLinks[id])
+		if !pluginIDValid(id) || dir == "" {
+			continue
+		}
+		m, ok := readManifest(id, dir)
+		if !ok {
+			log.Printf("kite: dev plugin %s: cannot read plugin.json from %s", id, dir)
+			continue
+		}
+		m.ID = id
+		if idx, exists := index[id]; exists {
+			list[idx] = m
+		} else {
+			index[id] = len(list)
+			list = append(list, m)
+		}
+	}
+
 	disabled := make(map[string]bool, len(cfg.DisabledPlugins))
 	for _, id := range cfg.DisabledPlugins {
 		disabled[id] = true
@@ -387,18 +450,27 @@ func loadPlugins() {
 	log.Printf("kite: plugins loaded from disk: %d", len(list))
 }
 
-// computePluginSigs 计算每个插件目录的内容签名（文件路径+大小+修改时间）。
+// computePluginSigs 计算每个插件目录的内容签名（文件路径+大小+修改时间），包含本地开发目录。
 func computePluginSigs() map[string]string {
 	sigs := map[string]string{}
-	entries, err := os.ReadDir(pluginsDir)
-	if err != nil {
-		return sigs
+	ids := map[string]bool{}
+	if entries, err := os.ReadDir(pluginsDir); err == nil {
+		for _, e := range entries {
+			if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+				ids[e.Name()] = true
+			}
+		}
 	}
-	for _, e := range entries {
-		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+	for id := range loadConfig().DevPlugins {
+		if pluginIDValid(id) {
+			ids[id] = true
+		}
+	}
+	for id := range ids {
+		dir := pluginDir(id)
+		if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 			continue
 		}
-		dir := filepath.Join(pluginsDir, e.Name())
 		var sb strings.Builder
 		_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
@@ -412,7 +484,7 @@ func computePluginSigs() map[string]string {
 			fmt.Fprintf(&sb, "%s:%d:%d;", filepath.ToSlash(rel), info.ModTime().UnixNano(), info.Size())
 			return nil
 		})
-		sigs[e.Name()] = sb.String()
+		sigs[id] = sb.String()
 	}
 	return sigs
 }
@@ -468,6 +540,40 @@ func setPluginDisabled(id string, disabled bool) error {
 	return err
 }
 
+var (
+	watchMu     sync.Mutex
+	fsWatcher   *fsnotify.Watcher
+	watchedDirs = map[string]bool{}
+)
+
+// watchTree 把目录及其一级子目录加入 fsnotify 监听（已加入的跳过；无 watcher 时无操作）。
+func watchTree(dir string) {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return
+	}
+	watchMu.Lock()
+	defer watchMu.Unlock()
+	if fsWatcher == nil {
+		return
+	}
+	add := func(d string) {
+		if d == "" || watchedDirs[d] {
+			return
+		}
+		if err := fsWatcher.Add(d); err == nil {
+			watchedDirs[d] = true
+		}
+	}
+	add(dir)
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+			add(filepath.Join(dir, e.Name()))
+		}
+	}
+}
+
 // watchPlugins 监听插件目录变化：优先 fsnotify（事件驱动，~350ms 防抖），失败退回轮询。
 func watchPlugins() {
 	// 基线：记录启动时签名，避免自己触发一次热重载
@@ -489,16 +595,14 @@ func watchPlugins() {
 
 	w, err := fsnotify.NewWatcher()
 	if err == nil {
-		watchDir := func(p string) {
-			_ = w.Add(p)
-			entries, _ := os.ReadDir(p)
-			for _, e := range entries {
-				if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
-					_ = w.Add(filepath.Join(p, e.Name()))
-				}
-			}
+		watchMu.Lock()
+		fsWatcher = w
+		watchedDirs = map[string]bool{}
+		watchMu.Unlock()
+		watchTree(pluginsDir)
+		for _, dir := range loadConfig().DevPlugins {
+			watchTree(strings.TrimSpace(dir))
 		}
-		watchDir(pluginsDir)
 		go func() {
 			defer w.Close()
 			var timer *time.Timer
@@ -513,13 +617,16 @@ func watchPlugins() {
 					}
 					if ev.Has(fsnotify.Create) {
 						if info, err := os.Stat(ev.Name); err == nil && info.IsDir() {
-							_ = w.Add(ev.Name)
+							watchTree(ev.Name)
 						}
 					}
 					if timer == nil {
 						timer = time.AfterFunc(350*time.Millisecond, func() {
 							reloadIfChanged()
-							watchDir(pluginsDir)
+							watchTree(pluginsDir)
+							for _, dir := range loadConfig().DevPlugins {
+								watchTree(strings.TrimSpace(dir))
+							}
 						})
 					} else {
 						timer.Reset(350 * time.Millisecond)
@@ -560,12 +667,41 @@ func syncPluginWindows(changed map[string]bool) {
 		if findPlugin(id) == nil || pluginDisabled(id) {
 			w.Close()
 			delete(pluginWins, id)
+			closePluginOrigin(id)
 			continue
 		}
+		// 热更新不强制刷新（避免打断用户输入），而是在插件页顶部显示「已更新，点击刷新」提示条。
 		if p := w.Page(); p != nil {
-			_, _ = p.Eval("location.reload()")
+			if _, err := p.Eval(pluginUpdateBannerJS()); err != nil {
+				log.Printf("kite: plugin %s update banner failed (%v), fallback to reload", id, err)
+				_, _ = p.Eval("location.reload()")
+			}
 		}
 	}
+}
+
+// pluginUpdateBannerJS 返回注入插件页面的脚本：在页面顶部显示更新提示条与「刷新」按钮。
+// 重复注入只会更新现有提示条；用户点击「刷新」后才真正 location.reload()。
+func pluginUpdateBannerJS() string {
+	return `(function () {
+  var id = "__kite_update_banner";
+  var old = document.getElementById(id);
+  if (old) { old.style.display = "flex"; return; }
+  var el = document.createElement("div");
+  el.id = id;
+  el.setAttribute("role", "status");
+  el.style.cssText = "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;gap:10px;padding:7px 8px 7px 14px;border-radius:999px;background:#171a21;color:#fff;font:12.5px/1.4 -apple-system,'Segoe UI','Microsoft YaHei',system-ui,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.3)";
+  var text = document.createElement("span");
+  text.textContent = "插件已更新，刷新页面后生效";
+  var btn = document.createElement("button");
+  btn.type = "button";
+  btn.textContent = "立即刷新";
+  btn.style.cssText = "border:0;border-radius:999px;padding:4px 12px;background:#5b5bf0;color:#fff;font:inherit;font-size:12px;font-weight:600;cursor:pointer";
+  btn.addEventListener("click", function () { location.reload(); });
+  el.appendChild(text);
+  el.appendChild(btn);
+  (document.body || document.documentElement).appendChild(el);
+})()`
 }
 
 // pluginCommands 把插件声明的命令转成启动器命令。
@@ -574,9 +710,10 @@ func pluginCommands() []Command {
 	defer pluginMu.RUnlock()
 	out := make([]Command, 0, len(pluginList))
 	for _, p := range pluginList {
-		if disabledPlugins[p.ID] {
+		if disabledPlugins[p.ID] || pluginIncompatible(p) {
 			continue
 		}
+		iconURL := pluginIconDataURL(p)
 		for _, c := range p.Commands {
 			out = append(out, Command{
 				ID:       "plugin:" + p.ID + ":" + c.ID,
@@ -585,6 +722,7 @@ func pluginCommands() []Command {
 				Keyword:  strings.ToLower(c.Keywords + " " + p.Name + " " + p.ID),
 				Kind:     "plugin",
 				Icon:     pluginIcon(p.ID),
+				IconURL:  iconURL,
 			})
 		}
 	}
@@ -601,6 +739,66 @@ func pluginIcon(id string) string {
 		return "docker"
 	}
 	return "puzzle"
+}
+
+// pluginIncompatible 判断插件声明的最低 Kite 版本是否高于当前版本。
+func pluginIncompatible(p PluginManifest) bool {
+	return strings.TrimSpace(p.MinAppVersion) != "" && versionNewer(p.MinAppVersion, appVersion)
+}
+
+type pluginIconCacheEntry struct {
+	key string
+	url string
+}
+
+var (
+	pluginIconMu    sync.Mutex
+	pluginIconCache = map[string]pluginIconCacheEntry{}
+)
+
+// pluginIconDataURL 读取插件目录里的自定义图标并转成 data URL（空串表示未配置或文件不可用）。
+// 只接受 svg / png / jpg / jpeg / webp 且大小 ≤ 128KB；页面以 <img> 引用，SVG 内的脚本不会执行。
+// 路径做严格清洗，不允许跳出插件目录。
+func pluginIconDataURL(p PluginManifest) string {
+	rel := strings.TrimSpace(strings.ReplaceAll(p.Icon, "\\", "/"))
+	if rel == "" || p.ID == "" {
+		return ""
+	}
+	clean := path.Clean(rel)
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") || strings.HasPrefix(clean, "/") || strings.Contains(clean, ":") {
+		return ""
+	}
+	full := filepath.Join(pluginDir(p.ID), filepath.FromSlash(clean))
+	mime := map[string]string{
+		".svg":  "image/svg+xml",
+		".png":  "image/png",
+		".jpg":  "image/jpeg",
+		".jpeg": "image/jpeg",
+		".webp": "image/webp",
+	}[strings.ToLower(filepath.Ext(full))]
+	if mime == "" {
+		return ""
+	}
+	info, err := os.Stat(full)
+	if err != nil || info.IsDir() || info.Size() <= 0 || info.Size() > 128<<10 {
+		return ""
+	}
+	key := fmt.Sprintf("%s|%s|%d|%d", p.ID, clean, info.ModTime().UnixNano(), info.Size())
+	pluginIconMu.Lock()
+	if e, ok := pluginIconCache[p.ID]; ok && e.key == key {
+		pluginIconMu.Unlock()
+		return e.url
+	}
+	pluginIconMu.Unlock()
+	b, err := os.ReadFile(full)
+	if err != nil {
+		return ""
+	}
+	u := "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(b)
+	pluginIconMu.Lock()
+	pluginIconCache[p.ID] = pluginIconCacheEntry{key: key, url: u}
+	pluginIconMu.Unlock()
+	return u
 }
 
 func findPlugin(id string) *PluginManifest {
@@ -621,15 +819,24 @@ func pluginSnapshot() []map[string]any {
 	out := make([]map[string]any, 0, len(pluginList))
 	for _, p := range pluginList {
 		out = append(out, map[string]any{
-			"id":          p.ID,
-			"name":        p.Name,
-			"version":     p.Version,
-			"description": p.Description,
-			"author":      p.Author,
-			"permissions": p.Permissions,
-			"commands":    p.Commands,
-			"disabled":    disabledPlugins[p.ID],
-			"consent":     pluginConsentState(p),
+			"id":            p.ID,
+			"name":          p.Name,
+			"version":       p.Version,
+			"description":   p.Description,
+			"author":        p.Author,
+			"homepage":      p.Homepage,
+			"minAppVersion": p.MinAppVersion,
+			"incompatible":  pluginIncompatible(p),
+			"icon":          pluginIconDataURL(p),
+			"settings":      p.Settings,
+			"permissions":   p.Permissions,
+			"commands":      p.Commands,
+			"disabled":      disabledPlugins[p.ID],
+			"consent":       pluginConsentState(p),
+			"source":        pluginSource(p.ID),
+			"dev":           devLinkDir(p.ID) != "",
+			"devDir":        devLinkDir(p.ID),
+			"canRollback":   pluginCanRollback(p),
 		})
 	}
 	return out
@@ -702,8 +909,8 @@ func authorizeAPI(r *http.Request) error {
 	case "pending":
 		return fmt.Errorf("插件 %s 尚未获得权限授权", owner)
 	}
-	// 每插件独立的 KV 存储，默认授予
-	if scope == "kv" {
+	// 每插件独立的 KV 存储与自己的设置读取，默认授予
+	if scope == "kv" || scope == "plugin" {
 		return nil
 	}
 	for _, perm := range pl.Permissions {
@@ -722,7 +929,7 @@ func startPluginServer() {
 	mux := http.NewServeMux()
 	// 避免浏览器自动请求 favicon 产生 404 噪音
 	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	mux.Handle("/plugins/", http.StripPrefix("/plugins/", http.FileServerFS(os.DirFS(pluginsDir))))
+	mux.HandleFunc("/plugins/", handlePluginStatic)
 	if sub, err := fs.Sub(managerDist, "manager"); err == nil {
 		mux.Handle("/manager/", http.StripPrefix("/manager/", http.FileServerFS(sub)))
 	}
@@ -741,6 +948,9 @@ func startPluginServer() {
 	registerKVRoutes(mux)
 	registerConsentRoutes(mux)
 	registerSettingsRoutes(mux)
+	registerPluginSettingsRoutes(mux)
+	registerGenericRoutes(mux)
+	registerDevLinkRoutes(mux)
 
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// 出错兜底：任何 handler panic 都转成 500，记录堆栈但不带出敏感数据、不拖垮主进程。
@@ -768,6 +978,7 @@ func startPluginServer() {
 		mux.ServeHTTP(w, r)
 	})
 
+	pluginServerHandler = h
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		log.Printf("kite: plugin server listen: %v", err)
@@ -781,6 +992,117 @@ func startPluginServer() {
 		}
 	}()
 	log.Printf("kite: plugin server on %s", apiBase)
+}
+
+// ---------- 每插件独立来源（存储隔离） ----------
+//
+// 浏览器按「协议 + 主机 + 端口」划分源：所有插件如果共享同一个宿主端口，
+// 它们的 localStorage / sessionStorage / IndexedDB 就是同一份，可以互相读取。
+// 这里为每个插件在 127.0.0.1 上分配独立端口并复用同一个 handler，
+// 让每个插件页面拥有独立来源，本地存储互不可见；接口鉴权仍由 token + 权限闸门保证。
+// 宿主页面（管理 / 授权 / 设置）继续使用 apiBase。
+
+type pluginOriginServer struct {
+	base string
+	ln   net.Listener
+	srv  *http.Server
+}
+
+var (
+	pluginServerHandler http.Handler // 插件服务的主 handler（startPluginServer 里赋值）
+	pluginOriginMu      sync.Mutex
+	pluginOrigins       = map[string]*pluginOriginServer{}
+)
+
+// pluginOriginBase 返回某个插件的独立来源地址（首次调用时分配端口并开始监听）。
+// 插件服务未启动时返回空串；分配失败时回退到 apiBase，保证插件仍能打开。
+func pluginOriginBase(id string) string {
+	if apiBase == "" || pluginServerHandler == nil || !pluginIDValid(id) {
+		return ""
+	}
+	pluginOriginMu.Lock()
+	if o, ok := pluginOrigins[id]; ok {
+		pluginOriginMu.Unlock()
+		return o.base
+	}
+	pluginOriginMu.Unlock()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		log.Printf("kite: plugin %s origin listen failed: %v (fallback to shared origin)", id, err)
+		return apiBase
+	}
+	srv := &http.Server{Handler: pluginServerHandler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
+	o := &pluginOriginServer{base: "http://" + ln.Addr().String(), ln: ln, srv: srv}
+	pluginOriginMu.Lock()
+	if existing, ok := pluginOrigins[id]; ok {
+		pluginOriginMu.Unlock()
+		_ = ln.Close()
+		return existing.base
+	}
+	pluginOrigins[id] = o
+	pluginOriginMu.Unlock()
+	go func() {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Printf("kite: plugin %s origin server: %v", id, err)
+		}
+	}()
+	log.Printf("kite: plugin %s isolated origin %s", id, o.base)
+	return o.base
+}
+
+// closePluginOrigin 关闭并移除某个插件的独立来源（卸载 / 禁用 / 删除时调用）。
+func closePluginOrigin(id string) {
+	pluginOriginMu.Lock()
+	o, ok := pluginOrigins[id]
+	if ok {
+		delete(pluginOrigins, id)
+	}
+	pluginOriginMu.Unlock()
+	if ok && o != nil {
+		_ = o.srv.Close()
+	}
+}
+
+// handlePluginStatic 从插件所在目录（插件目录或本地开发目录）读取静态文件。
+// 只允许 /plugins/<id>/<相对路径>；拒绝目录浏览、.. 路径穿越、盘符 / 协议与指向目录的请求。
+func handlePluginStatic(w http.ResponseWriter, r *http.Request) {
+	rest := strings.TrimPrefix(r.URL.Path, "/plugins/")
+	slash := strings.IndexByte(rest, '/')
+	if slash <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	id, sub := rest[:slash], rest[slash+1:]
+	if !pluginIDValid(id) || sub == "" || strings.HasSuffix(sub, "/") || strings.Contains(sub, "\\") {
+		http.NotFound(w, r)
+		return
+	}
+	clean := path.Clean(sub)
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") || strings.HasPrefix(clean, "/") || strings.Contains(clean, ":") {
+		http.NotFound(w, r)
+		return
+	}
+	base := filepath.Clean(pluginDir(id))
+	full := filepath.Join(base, filepath.FromSlash(clean))
+	if rel, err := filepath.Rel(base, filepath.Clean(full)); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		http.NotFound(w, r)
+		return
+	}
+	info, err := os.Stat(full)
+	if err != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	// 注意不能用 http.ServeFile：它会把以 index.html 结尾的请求 301 到目录路径，
+	// 而插件页地址固定是 /plugins/<id>/index.html。这里直接 ServeContent。
+	f, err := os.Open(full)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
 }
 
 // pageCSP 是插件页面与管理/授权/设置页面的内容安全策略：
@@ -815,6 +1137,10 @@ func openPluginWindow(id string) *PluginManifest {
 		log.Printf("kite: plugin %q is disabled", id)
 		return nil
 	}
+	if pluginIncompatible(*p) {
+		log.Printf("kite: plugin %q needs Kite >= %s (current %s)", id, p.MinAppVersion, appVersion)
+		return nil
+	}
 	if apiBase == "" {
 		log.Printf("kite: plugin server is not running")
 		return nil
@@ -832,7 +1158,11 @@ func openPluginWindow(id string) *PluginManifest {
 		return p
 	}
 
-	u := fmt.Sprintf("%s/plugins/%s/index.html#token=%s&v=%d", apiBase, id, pluginToken(id), time.Now().UnixMilli())
+	origin := pluginOriginBase(id)
+	if origin == "" {
+		origin = apiBase
+	}
+	u := fmt.Sprintf("%s/plugins/%s/index.html#token=%s&v=%d", origin, id, pluginToken(id), time.Now().UnixMilli())
 	w = mygo.NewWindow(mygo.WindowOptions{
 		Title:           p.Name,
 		Width:           1200,

@@ -80,6 +80,8 @@ type AppConfig struct {
 	TrustedKeys []string `json:"trustedKeys,omitempty"`
 	// Shortcut 是用户自定义的全局快捷键；空表示按默认候选顺序自动选择。
 	Shortcut string `json:"shortcut,omitempty"`
+	// DevPlugins 是本地开发模式的目录映射：插件 id → 本机源码目录（绝对路径）。
+	DevPlugins map[string]string `json:"devPlugins,omitempty"`
 }
 
 var (

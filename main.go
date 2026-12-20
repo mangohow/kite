@@ -27,9 +27,10 @@ type Command struct {
 	Title    string `json:"title"`
 	Subtitle string `json:"subtitle"`
 	Keyword  string `json:"keyword"`
-	Kind     string `json:"kind"`            // cmd | plugin | app | recent | web
-	Icon     string `json:"icon"`            // spark | clock | info | puzzle | app | db | zap | calc | globe
-	Image    string `json:"image,omitempty"` // 应用的真实图标（PNG data URL）
+	Kind     string `json:"kind"`              // cmd | plugin | app | recent | web
+	Icon     string `json:"icon"`              // spark | clock | info | puzzle | app | db | zap | calc | globe
+	Image    string `json:"image,omitempty"`   // 应用的真实图标（PNG data URL）
+	IconURL  string `json:"iconUrl,omitempty"` // 插件自定义图标（SVG / PNG data URL）
 }
 
 // Launcher 的导出方法会被 mygo generate 变成前端的类型化函数。
@@ -560,6 +561,14 @@ func main() {
 		}
 		setupTray()
 		time.AfterFunc(1200*time.Millisecond, notifyShortcutConflict)
+		// 开发辅助：KITE_AUTO_OPEN=<插件 id> 启动后自动打开该插件窗口（不弹启动器），便于插件调试与热更新验证。
+		if id := strings.TrimSpace(os.Getenv("KITE_AUTO_OPEN")); id != "" {
+			time.AfterFunc(700*time.Millisecond, func() {
+				if p, needConsent, _ := openOrConsentPlugin(id); p != nil && !needConsent {
+					log.Printf("kite: auto-opened plugin %s (KITE_AUTO_OPEN)", id)
+				}
+			})
+		}
 	})
 
 	if err := mygo.App.Run(); err != nil {

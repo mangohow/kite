@@ -31,6 +31,8 @@ type marketPlugin struct {
 	// Signature 是发布者用 Ed25519 私钥对 "${id}\n${version}\n${sha256}" 的签名（base64）。
 	// 插件市场安装强制校验签名：公钥来自 config.json 的 trustedKeys。
 	Signature string `json:"signature,omitempty"`
+	// MinAppVersion 是要求的最低 Kite 版本（可选，仅用于列表提示不兼容）。
+	MinAppVersion string `json:"minAppVersion,omitempty"`
 }
 
 var (
@@ -48,6 +50,7 @@ func registerPluginManageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/plugins/disable", handlePluginsDisable)
 	mux.HandleFunc("/api/plugins/reset-bundled", handlePluginsResetBundled)
 	mux.HandleFunc("/api/plugins/open", handlePluginsOpen)
+	mux.HandleFunc("/api/plugins/rollback", handlePluginsRollback)
 }
 
 // registerMarketRoutes 注册插件市场接口（只允许宿主页面调用）。
@@ -93,12 +96,31 @@ func handlePluginsUninstall(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("无效的插件 id"))
 		return
 	}
+	// 本地开发模式：卸载 = 解除绑定，不删除源码目录
+	if devLinkDir(in.ID) != "" {
+		if err := setDevLink(in.ID, ""); err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		changed := reloadPlugins()
+		if !changed[in.ID] {
+			changed[in.ID] = true
+		}
+		syncPluginWindows(changed)
+		closePluginOrigin(in.ID)
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "unlinked": true})
+		return
+	}
 	if err := os.RemoveAll(filepath.Join(pluginsDir, in.ID)); err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
 	changed := reloadPlugins()
+	if !changed[in.ID] {
+		changed[in.ID] = true
+	}
 	syncPluginWindows(changed)
+	closePluginOrigin(in.ID)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -125,6 +147,9 @@ func handlePluginsDisable(w http.ResponseWriter, r *http.Request) {
 	}
 	loadPlugins()
 	syncPluginWindows(map[string]bool{in.ID: true})
+	if in.Disabled {
+		closePluginOrigin(in.ID)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "disabled": in.Disabled})
 }
 
@@ -236,7 +261,26 @@ func handleMarketList(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, fmt.Errorf("registry.json 格式不对: %v", err))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"plugins": reg.Plugins, "source": url})
+	// 补充安装状态：是否已安装、已安装版本、是否有更新（按 semver 比较，降级不算更新）
+	type marketEntry struct {
+		marketPlugin
+		Installed        bool   `json:"installed"`
+		InstalledVersion string `json:"installedVersion,omitempty"`
+		HasUpdate        bool   `json:"hasUpdate"`
+		Incompatible     bool   `json:"incompatible,omitempty"`
+	}
+	entries := make([]marketEntry, 0, len(reg.Plugins))
+	for _, m := range reg.Plugins {
+		e := marketEntry{marketPlugin: m}
+		if cur := findPlugin(m.ID); cur != nil {
+			e.Installed = true
+			e.InstalledVersion = cur.Version
+			e.HasUpdate = versionNewer(m.Version, cur.Version)
+		}
+		e.Incompatible = strings.TrimSpace(m.MinAppVersion) != "" && versionNewer(m.MinAppVersion, appVersion)
+		entries = append(entries, e)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"plugins": entries, "source": url})
 }
 
 func handleMarketInstall(w http.ResponseWriter, r *http.Request) {
@@ -250,6 +294,10 @@ func handleMarketInstall(w http.ResponseWriter, r *http.Request) {
 	}
 	if !pluginIDValid(in.ID) {
 		writeErr(w, http.StatusBadRequest, errors.New("无效的插件 id"))
+		return
+	}
+	if dev := devLinkDir(in.ID); dev != "" {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("插件 %s 当前绑定为本地开发目录（%s），请先解除绑定再安装", in.ID, dev))
 		return
 	}
 	if strings.TrimSpace(in.DownloadURL) == "" {
@@ -286,6 +334,12 @@ func handleMarketInstall(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
+	writeInstallMeta(filepath.Join(pluginsDir, m.ID), installMeta{
+		Source:  "market",
+		URL:     in.DownloadURL,
+		SHA256:  strings.ToLower(strings.TrimSpace(in.SHA256)),
+		Version: m.Version,
+	})
 	changed := reloadPlugins()
 	syncPluginWindows(changed)
 	writeJSON(w, http.StatusOK, map[string]any{"installed": m.ID, "version": m.Version})
@@ -310,11 +364,17 @@ func handleMarketInstallUpload(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
+	sum := sha256.Sum256(data)
 	m, err := installZipBytes(data, "")
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
+	writeInstallMeta(filepath.Join(pluginsDir, m.ID), installMeta{
+		Source:  "upload",
+		SHA256:  hex.EncodeToString(sum[:]),
+		Version: m.Version,
+	})
 	changed := reloadPlugins()
 	syncPluginWindows(changed)
 	writeJSON(w, http.StatusOK, map[string]any{"installed": m.ID, "version": m.Version})
@@ -384,10 +444,28 @@ func installZipBytes(data []byte, expectID string) (PluginManifest, error) {
 	if expectID != "" && m.ID != expectID {
 		return m, fmt.Errorf("插件包 id（%s）与市场条目的 id（%s）不一致", m.ID, expectID)
 	}
+	// 本地开发模式绑定的插件不允许被 zip 覆盖安装
+	if dev := devLinkDir(m.ID); dev != "" {
+		return m, fmt.Errorf("插件 %s 当前绑定为本地开发目录（%s），请先解除绑定再安装", m.ID, dev)
+	}
 	dst := filepath.Join(pluginsDir, m.ID)
+	// 覆盖安装前把旧版本备份一份（版本相同则跳过），供回滚使用
+	if oldDirExists(dst) {
+		if old, ok := readInstalledManifestDir(dst); ok && old.Version != m.Version && old.Version != "" {
+			if err := backupPluginVersion(m.ID, old.Version); err != nil {
+				return m, fmt.Errorf("备份旧版本失败：%v", err)
+			}
+		}
+	}
 	_ = os.RemoveAll(dst)
 	if err := os.Rename(tmp, dst); err != nil {
 		return m, err
 	}
 	return m, nil
+}
+
+// oldDirExists 报告插件目录是否存在且是目录。
+func oldDirExists(dir string) bool {
+	st, err := os.Stat(dir)
+	return err == nil && st.IsDir()
 }

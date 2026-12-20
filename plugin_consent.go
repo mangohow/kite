@@ -88,6 +88,14 @@ func permissionInfo(scope string) permScopeInfo {
 		return permScopeInfo{scope, "大模型接口", "使用你配置的模型 API Key，把提问与相关表结构发送给模型服务以生成 SQL"}
 	case "kv":
 		return permScopeInfo{scope, "插件数据存储", "在本插件专属的存储空间中保存设置与偏好（其他插件无法读取）"}
+	case "clipboard":
+		return permScopeInfo{scope, "系统剪贴板", "读取与写入系统剪贴板文本（剪贴板里可能包含你复制的密码等敏感内容）"}
+	case "notification":
+		return permScopeInfo{scope, "系统通知", "向系统发送桌面通知，标题与正文由插件提供"}
+	case "shell":
+		return permScopeInfo{scope, "打开外部链接", "调用系统默认浏览器打开 http / https / mailto 链接"}
+	case "dialog":
+		return permScopeInfo{scope, "文件选择对话框", "弹出系统文件选择窗口，获取你主动选择的文件或目录路径"}
 	default:
 		return permScopeInfo{scope, "接口 " + scope, "访问宿主提供的 /api/" + scope + " 接口"}
 	}
@@ -128,6 +136,8 @@ func handlePluginConsent(w http.ResponseWriter, r *http.Request) {
 			"version":     p.Version,
 			"author":      p.Author,
 			"description": p.Description,
+			"icon":        pluginIconDataURL(*p),
+			"settings":    len(p.Settings) > 0,
 			"state":       pluginConsentState(*p),
 			"permissions": permissionInfos(p.Permissions),
 			"dataDir":     fmt.Sprintf("plugin-data/%s", p.ID),
@@ -234,6 +244,9 @@ func openOrConsentPlugin(id string) (p *PluginManifest, consent bool, errMsg str
 	pl := findPlugin(id)
 	if pl == nil {
 		return nil, false, "插件不存在或已被卸载"
+	}
+	if pluginIncompatible(*pl) {
+		return nil, false, fmt.Sprintf("%s 需要 Kite %s 及以上版本（当前 %s），请先升级 Kite", pl.Name, pl.MinAppVersion, appVersion)
 	}
 	if pluginDisabled(id) {
 		return nil, false, "插件已被禁用，请在插件管理中启用"
