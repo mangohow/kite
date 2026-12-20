@@ -16,6 +16,8 @@ export interface Command {
   icon: string;
   /** 应用的真实图标（PNG data URL） */
   image?: string;
+  /** 插件自定义图标（SVG / PNG data URL） */
+  iconUrl?: string;
 }
 
 // ---- Services ----

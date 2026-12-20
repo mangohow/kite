@@ -42,6 +42,10 @@ function render(info) {
   $("#plugDesc").textContent = info.description || "";
   $("#plugDesc").hidden = !info.description;
   $("#plugIcon").classList.add(info.id === "mysql" ? "mysql" : info.id === "redis" ? "redis" : info.id === "docker" ? "docker" : "generic");
+  if (info.icon) {
+    $("#plugIcon").classList.add("has-img");
+    $("#plugIcon").innerHTML = `<img class="plug-img" src="${esc(info.icon)}" alt="" />`;
+  }
   $("#dataDir").textContent = info.dataDir || "plugin-data/" + info.id;
 
   const perms = info.permissions || [];

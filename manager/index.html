@@ -58,8 +58,9 @@
         <div class="section-head">
           <div class="section-title">
             <h2>插件市场</h2>
-            <span class="count">registry.json · 下载 zip 安装</span>
+            <span class="count">registry.json · 签名 zip · 更新与回滚</span>
           </div>
+          <button class="btn primary small" id="btnMarketUpdateAll" hidden>全部更新</button>
         </div>
         <div class="market-bar">
           <div class="url-field">
@@ -84,6 +85,15 @@
           </svg>
           <input id="marketKeys" type="text" placeholder="发布者签名公钥（Ed25519 base64，多个用逗号分隔）；配置后市场安装会强制校验签名" spellcheck="false" />
         </div>
+        <div class="market-keys dev-bind">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+          </svg>
+          <input id="devId" class="dev-id" type="text" placeholder="插件 id" spellcheck="false" />
+          <input id="devDir" type="text" placeholder="本地源码目录（含 plugin.json），绑定后直接从该目录热加载，无需打包" spellcheck="false" />
+          <button class="btn small" id="btnBindDev">绑定</button>
+        </div>
+        <div id="devList" class="dev-list" hidden></div>
         <div id="marketList" class="cards">
           <div class="empty-market">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -108,6 +118,26 @@
         </label>
       </section>
     </main>
+
+    <div class="modal-mask" id="settingsModal" hidden>
+      <div class="modal">
+        <div class="modal-head">
+          <div class="modal-title">
+            <h3 id="settingsTitle">插件设置</h3>
+            <span class="modal-sub" id="settingsSub"></span>
+          </div>
+          <button class="icon-btn" id="btnCloseSettings" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="modal-body" id="settingsForm"></div>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button class="btn ghost" id="btnCancelSettings">取消</button>
+          <button class="btn primary" id="btnSaveSettings">保存</button>
+        </div>
+      </div>
+    </div>
 
     <div id="toast" class="toast" hidden></div>
     <script src="app.js"></script>

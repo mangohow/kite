@@ -64,7 +64,9 @@ function paint() {
   list.innerHTML = commands
     .map((c, i) => {
       const kind = c.kind || "cmd";
-      const icon = ICONS[c.icon || "spark"] || ICONS.spark;
+      const icon = c.iconUrl
+        ? `<img class="glyph-img" src="${esc(c.iconUrl)}" alt="" draggable="false" />`
+        : ICONS[c.icon || "spark"] || ICONS.spark;
       return `<li class="item${i === selected ? " active" : ""}" data-i="${i}" style="animation-delay:${Math.min(i, 12) * 12}ms">
         <span class="glyph icon-${esc(c.icon || "")}">${icon}</span>
         <span class="text">

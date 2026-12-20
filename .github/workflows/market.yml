@@ -1,0 +1,39 @@
+name: Market
+
+# 生成带签名的插件市场分发包（registry.json + 各插件 zip）：
+#   - 手动触发，或推送 market-v* 标签；
+#   - 需要仓库 Secret KITESIGN_KEY（Ed25519 私钥 base64），可选 Variable MARKET_BASE_URL（zip 下载地址前缀）；
+#   - 产物在 Actions artifacts，可上传到任意静态托管（GitHub Pages / 对象存储 / CDN）。
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "market-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build-market:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build signed registry
+        env:
+          KITESIGN_KEY: ${{ secrets.KITESIGN_KEY }}
+          MARKET_BASE_URL: ${{ vars.MARKET_BASE_URL || 'https://example.com/kite-market' }}
+        run: |
+          if [ -z "${KITESIGN_KEY:-}" ]; then
+            echo "::error::缺少仓库 Secret KITESIGN_KEY（Ed25519 私钥 base64），请先在 Settings → Secrets 配置"
+            exit 1
+          fi
+          go run ./cmd/marketbuild -plugins plugins -out dist-market -base-url "$MARKET_BASE_URL"
+      - name: Upload market artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kite-market
+          path: dist-market/

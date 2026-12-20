@@ -1,0 +1,28 @@
+{
+  "plugins": [
+    {
+      "id": "mysql",
+      "name": "MySQL",
+      "version": "0.5.0",
+      "description": "管理 MySQL 连接，浏览库表、执行 SQL，支持用自然语言生成 SQL",
+      "author": "Kite",
+      "permissions": ["mysql", "llm"],
+      "minAppVersion": "0.5.0",
+      "downloadUrl": "https://example.com/kite-market/mysql-0.5.0.zip",
+      "sha256": "在此填入 zip 的 sha256（64 位小写十六进制）",
+      "signature": "在此填入 Ed25519 签名的 base64（由 cmd/marketbuild 或 kitesign 生成）"
+    },
+    {
+      "id": "redis",
+      "name": "Redis",
+      "version": "0.5.0",
+      "description": "管理 Redis 连接，浏览 Key、查看各类型值、执行原始命令",
+      "author": "Kite",
+      "permissions": ["redis"],
+      "minAppVersion": "0.5.0",
+      "downloadUrl": "https://example.com/kite-market/redis-0.5.0.zip",
+      "sha256": "…",
+      "signature": "…"
+    }
+  ]
+}

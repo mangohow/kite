@@ -140,6 +140,8 @@ kbd {
   border: 1px solid var(--border);
 }
 .item .glyph svg { width: 17px; height: 17px; }
+.item .glyph-img { width: 22px; height: 22px; object-fit: contain; border-radius: 5px; display: block; }
+.item.active .glyph-img { filter: brightness(0) invert(1); }
 
 .item.active { background: var(--accent-soft); }
 .item.active::before {
