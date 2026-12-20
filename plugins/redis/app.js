@@ -321,6 +321,8 @@ function openConnModal(c) {
   $("#fPort").value = c ? c.port : 6379;
   $("#fPass").value = c ? c.password : "";
   $("#fDb").value = c ? c.db || 0 : 0;
+  $("#fUser").value = c ? c.username || "" : "";
+  $("#fTls").checked = c ? !!c.tls : false;
   $("#connModal").hidden = false;
   setTimeout(() => $("#fName").focus(), 30);
 }
@@ -337,6 +339,8 @@ async function saveConn() {
     port: Number($("#fPort").value) || 6379,
     password: $("#fPass").value,
     db: Number($("#fDb").value) || 0,
+    username: $("#fUser").value.trim(),
+    tls: $("#fTls").checked,
   };
   if (!payload.name) {
     toast("请填写连接名称", true);
@@ -366,6 +370,8 @@ async function testConn() {
     port: Number($("#fPort").value) || 6379,
     password: $("#fPass").value,
     db: Number($("#fDb").value) || 0,
+    username: $("#fUser").value.trim(),
+    tls: $("#fTls").checked,
   };
   try {
     await api("/api/redis/test", payload);
@@ -487,8 +493,64 @@ $("#btnNewKey").addEventListener("click", () => {
 $("#btnSaveKey").addEventListener("click", saveKey);
 $("#btnCancelKey").addEventListener("click", () => ($("#keyModal").hidden = true));
 $("#btnCloseKey").addEventListener("click", () => ($("#keyModal").hidden = true));
+/* ---------- 命令台 ---------- */
+let cmdBusy = false;
+
+function openCmdModal() {
+  if (!state.current) {
+    toast("请先选择一个连接", true);
+    return;
+  }
+  $("#cmdDb").textContent = "db" + state.db + " · " + state.current.name;
+  $("#cmdOut").hidden = true;
+  $("#cmdModal").hidden = false;
+  setTimeout(() => $("#cmdInput").focus(), 30);
+}
+
+function formatCmdResult(v) {
+  if (v === null || v === undefined) return "(nil)";
+  if (typeof v === "object") return JSON.stringify(v, null, 2);
+  return String(v);
+}
+
+async function runCmd() {
+  if (cmdBusy) return;
+  const command = $("#cmdInput").value.trim();
+  if (!command) return;
+  cmdBusy = true;
+  $("#btnRunCmd").disabled = true;
+  const out = $("#cmdOut");
+  try {
+    const r = await api("/api/redis/cmd", { connId: state.current.id, db: state.db, command });
+    out.hidden = false;
+    out.textContent = formatCmdResult(r.result);
+    out.style.color = "";
+    $("#cmdInput").select();
+    setTimeout(() => scan(true), 350);
+  } catch (e) {
+    out.hidden = false;
+    out.textContent = "错误：" + e.message;
+    out.style.color = "var(--danger)";
+  } finally {
+    cmdBusy = false;
+    $("#btnRunCmd").disabled = false;
+  }
+}
+
+$("#btnCmd").addEventListener("click", openCmdModal);
+$("#btnCloseCmd").addEventListener("click", () => ($("#cmdModal").hidden = true));
+$("#btnRunCmd").addEventListener("click", runCmd);
+$("#cmdInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    runCmd();
+  }
+});
+
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !$("#keyModal").hidden) $("#keyModal").hidden = true;
+  if (e.key !== "Escape") return;
+  if (!$("#keyModal").hidden) $("#keyModal").hidden = true;
+  else if (!$("#cmdModal").hidden) $("#cmdModal").hidden = true;
 });
 
 loadConns();

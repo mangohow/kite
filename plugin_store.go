@@ -24,6 +24,8 @@ type MySQLConn struct {
 	User     string `json:"user"`
 	Password string `json:"password"`
 	Database string `json:"database"`
+	// TLS 为空表示不加密；"skip-verify" / "true" 与 go-sql-driver 的 TLSConfig 取值一致。
+	TLS string `json:"tls,omitempty"`
 }
 
 // RedisConn 是一条 Redis 连接配置。
@@ -32,8 +34,10 @@ type RedisConn struct {
 	Name     string `json:"name"`
 	Host     string `json:"host"`
 	Port     int    `json:"port"`
+	Username string `json:"username,omitempty"`
 	Password string `json:"password"`
 	DB       int    `json:"db"`
+	TLS      bool   `json:"tls,omitempty"`
 }
 
 // AppConfig 是落在用户配置目录下的全部设置。
@@ -43,6 +47,8 @@ type AppConfig struct {
 	RedisConns []RedisConn `json:"redisConns"`
 	// MarketURL 是插件市场 registry.json 的地址。
 	MarketURL string `json:"marketUrl"`
+	// DisabledPlugins 是用户禁用的插件 id 列表。
+	DisabledPlugins []string `json:"disabledPlugins,omitempty"`
 }
 
 var (

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/fsnotify/fsnotify"
 )
 
 // bundledPlugins 是出厂插件，只用于首次运行时复制到用户插件目录。
@@ -56,9 +57,10 @@ var (
 	apiBase  string
 	apiToken string
 
-	pluginMu     sync.RWMutex
-	pluginList   []PluginManifest
-	pluginTokens = map[string]string{} // 插件 id -> 该插件专用的 API token
+	pluginMu        sync.RWMutex
+	pluginList      []PluginManifest
+	pluginTokens    = map[string]string{} // 插件 id -> 该插件专用的 API token
+	disabledPlugins = map[string]bool{}   // 被用户禁用的插件 id
 
 	pluginsWatchMu sync.Mutex
 	lastPluginSigs = map[string]string{}
@@ -69,8 +71,14 @@ var (
 	managerWindow *mygo.Window
 )
 
+// configDirOverride 仅供测试覆盖数据目录。
+var configDirOverride string
+
 // configDir 返回用户数据目录（Windows 下为 %APPDATA%\kite）。
 func configDir() string {
+	if configDirOverride != "" {
+		return configDirOverride
+	}
 	dir, err := os.UserConfigDir()
 	if err != nil || dir == "" {
 		dir = "."
@@ -168,8 +176,15 @@ func loadPlugins() {
 		list = append(list, m)
 	}
 
+	cfg := loadConfig()
+	disabled := make(map[string]bool, len(cfg.DisabledPlugins))
+	for _, id := range cfg.DisabledPlugins {
+		disabled[id] = true
+	}
+
 	pluginMu.Lock()
 	pluginList = list
+	disabledPlugins = disabled
 	for i := range list {
 		if _, ok := pluginTokens[list[i].ID]; !ok {
 			pluginTokens[list[i].ID] = randomHex(16)
@@ -236,24 +251,102 @@ func reloadPlugins() map[string]bool {
 	return changed
 }
 
-// watchPlugins 轮询插件目录，发现变化才热加载，并刷新已打开的插件窗口。
+// pluginDisabled 返回插件是否被用户禁用。
+func pluginDisabled(id string) bool {
+	pluginMu.RLock()
+	defer pluginMu.RUnlock()
+	return disabledPlugins[id]
+}
+
+// setPluginDisabled 持久化启用/禁用状态。
+func setPluginDisabled(id string, disabled bool) error {
+	_, err := updateConfig(func(c *AppConfig) {
+		kept := make([]string, 0, len(c.DisabledPlugins)+1)
+		for _, x := range c.DisabledPlugins {
+			if x != id {
+				kept = append(kept, x)
+			}
+		}
+		if disabled {
+			kept = append(kept, id)
+		}
+		c.DisabledPlugins = kept
+	})
+	return err
+}
+
+// watchPlugins 监听插件目录变化：优先 fsnotify（事件驱动，~350ms 防抖），失败退回轮询。
 func watchPlugins() {
 	// 基线：记录启动时签名，避免自己触发一次热重载
 	pluginSigsChanged()
+
+	reloadIfChanged := func() {
+		changed := pluginSigsChanged()
+		if len(changed) == 0 {
+			return
+		}
+		ids := make([]string, 0, len(changed))
+		for id := range changed {
+			ids = append(ids, id)
+		}
+		log.Printf("kite: plugins changed on disk, hot-reloading: %v", ids)
+		loadPlugins()
+		syncPluginWindows(changed)
+	}
+
+	w, err := fsnotify.NewWatcher()
+	if err == nil {
+		watchDir := func(p string) {
+			_ = w.Add(p)
+			entries, _ := os.ReadDir(p)
+			for _, e := range entries {
+				if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+					_ = w.Add(filepath.Join(p, e.Name()))
+				}
+			}
+		}
+		watchDir(pluginsDir)
+		go func() {
+			defer w.Close()
+			var timer *time.Timer
+			for {
+				select {
+				case ev, ok := <-w.Events:
+					if !ok {
+						return
+					}
+					if ev.Op&(fsnotify.Create|fsnotify.Write|fsnotify.Remove|fsnotify.Rename) == 0 {
+						continue
+					}
+					if ev.Has(fsnotify.Create) {
+						if info, err := os.Stat(ev.Name); err == nil && info.IsDir() {
+							_ = w.Add(ev.Name)
+						}
+					}
+					if timer == nil {
+						timer = time.AfterFunc(350*time.Millisecond, func() {
+							reloadIfChanged()
+							watchDir(pluginsDir)
+						})
+					} else {
+						timer.Reset(350 * time.Millisecond)
+					}
+				case err, ok := <-w.Errors:
+					if !ok {
+						return
+					}
+					log.Printf("kite: watcher error: %v", err)
+				}
+			}
+		}()
+		return
+	}
+
+	log.Printf("kite: fsnotify unavailable (%v), falling back to polling", err)
 	go func() {
 		for {
 			time.Sleep(1500 * time.Millisecond)
-			changed := pluginSigsChanged()
-			if len(changed) == 0 {
-				continue
-			}
-			ids := make([]string, 0, len(changed))
-			for id := range changed {
-				ids = append(ids, id)
-			}
-			log.Printf("kite: plugins changed on disk, hot-reloading: %v", ids)
-			loadPlugins()
-			syncPluginWindows(changed)
+			reloadIfChanged()
 		}
 	}()
 }
@@ -271,7 +364,7 @@ func syncPluginWindows(changed map[string]bool) {
 			delete(pluginWins, id)
 			continue
 		}
-		if findPlugin(id) == nil {
+		if findPlugin(id) == nil || pluginDisabled(id) {
 			w.Close()
 			delete(pluginWins, id)
 			continue
@@ -288,6 +381,9 @@ func pluginCommands() []Command {
 	defer pluginMu.RUnlock()
 	out := make([]Command, 0, len(pluginList))
 	for _, p := range pluginList {
+		if disabledPlugins[p.ID] {
+			continue
+		}
 		for _, c := range p.Commands {
 			out = append(out, Command{
 				ID:       "plugin:" + p.ID + ":" + c.ID,
@@ -337,6 +433,7 @@ func pluginSnapshot() []map[string]any {
 			"author":      p.Author,
 			"permissions": p.Permissions,
 			"commands":    p.Commands,
+			"disabled":    disabledPlugins[p.ID],
 		})
 	}
 	return out
@@ -354,29 +451,35 @@ func pluginToken(id string) string {
 	return t
 }
 
-// authorizeAPI 校验请求的 token 与权限：
-//   - 宿主 token → 全部权限（仅管理页面持有）
-//   - 插件 token → 只能访问 manifest.permissions 里声明的 /api/<scope>/*
-func authorizeAPI(r *http.Request) error {
+// pluginOwner 返回请求 token 的归属：宿主 token 返回空串，插件 token 返回插件 id。
+func pluginOwner(r *http.Request) (string, error) {
 	tok := r.Header.Get("X-Kite-Token")
 	if tok == "" {
-		return errors.New("未授权的请求")
+		return "", errors.New("未授权的请求")
 	}
 	if tok == apiToken {
-		return nil
+		return "", nil
 	}
-
 	pluginMu.RLock()
 	defer pluginMu.RUnlock()
-	owner := ""
 	for id, t := range pluginTokens {
 		if t == tok {
-			owner = id
-			break
+			return id, nil
 		}
 	}
+	return "", errors.New("未授权的请求")
+}
+
+// authorizeAPI 校验请求的 token 与权限：
+//   - 宿主 token → 全部权限（仅管理页面持有）
+//   - 插件 token → /api/kv/* 隐式可用（数据按插件隔离）；其余只能访问 manifest.permissions 声明的 /api/<scope>/*
+func authorizeAPI(r *http.Request) error {
+	owner, err := pluginOwner(r)
+	if err != nil {
+		return err
+	}
 	if owner == "" {
-		return errors.New("未授权的请求")
+		return nil
 	}
 
 	scope := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/"), "/")[0]
@@ -384,6 +487,12 @@ func authorizeAPI(r *http.Request) error {
 	if scope == "plugins" || scope == "market" {
 		return fmt.Errorf("插件 %s 没有权限访问 /api/%s", owner, scope)
 	}
+	// 每插件独立的 KV 存储，默认授予
+	if scope == "kv" {
+		return nil
+	}
+	pluginMu.RLock()
+	defer pluginMu.RUnlock()
 	for _, p := range pluginList {
 		if p.ID != owner {
 			continue
@@ -413,6 +522,7 @@ func startPluginServer() {
 	registerLLMRoutes(mux)
 	registerPluginManageRoutes(mux)
 	registerMarketRoutes(mux)
+	registerKVRoutes(mux)
 
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
@@ -444,6 +554,10 @@ func openPluginWindow(id string) *PluginManifest {
 	p := findPlugin(id)
 	if p == nil {
 		log.Printf("kite: unknown plugin %q", id)
+		return nil
+	}
+	if pluginDisabled(id) {
+		log.Printf("kite: plugin %q is disabled", id)
 		return nil
 	}
 	if apiBase == "" {

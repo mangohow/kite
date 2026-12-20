@@ -159,6 +159,14 @@
           <label>默认数据库 <span class="opt">可选</span></label>
           <input type="text" id="fDb" placeholder="留空则在连接后选择" />
         </div>
+        <div class="field">
+          <label>TLS</label>
+          <select id="fTls">
+            <option value="">不启用</option>
+            <option value="skip-verify">启用 · 跳过证书校验</option>
+            <option value="true">启用 · 校验证书</option>
+          </select>
+        </div>
         <div class="modal-actions">
           <button class="btn" id="btnTestConn">测试连接</button>
           <span class="spacer"></span>
@@ -209,6 +217,21 @@
           </div>
         </div>
         <div class="hist-list" id="histList"></div>
+      </div>
+    </div>
+
+    <div class="modal-mask" id="ddlModal" hidden>
+      <div class="modal wide">
+        <div class="modal-head">
+          <h3 id="ddlTitle">表结构</h3>
+          <div class="hist-head-tools">
+            <button class="btn ghost small" id="btnCopyDDL">复制</button>
+            <button class="icon-btn" id="btnCloseDDL" title="关闭">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+            </button>
+          </div>
+        </div>
+        <pre class="value-box" id="ddlBody"></pre>
       </div>
     </div>
 

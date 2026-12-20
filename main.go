@@ -2,14 +2,22 @@ package main
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"log"
+	"math"
+	"net/url"
 	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/egoist/mygo"
+	pinyin "github.com/mozillazg/go-pinyin"
 )
 
 // Command 是启动器里的一条可执行项。
@@ -18,8 +26,8 @@ type Command struct {
 	Title    string `json:"title"`
 	Subtitle string `json:"subtitle"`
 	Keyword  string `json:"keyword"`
-	Kind     string `json:"kind"`            // cmd | app | plugin
-	Icon     string `json:"icon"`            // spark | clock | info | puzzle | app | db | zap
+	Kind     string `json:"kind"`            // cmd | plugin | app | recent | web
+	Icon     string `json:"icon"`            // spark | clock | info | puzzle | app | db | zap | calc | globe
 	Image    string `json:"image,omitempty"` // 应用的真实图标（PNG data URL）
 }
 
@@ -27,33 +35,26 @@ type Command struct {
 type Launcher struct{}
 
 var (
-	launcherWindow    *mygo.Window
+	launcherWindow     *mygo.Window
 	registeredShortcut string
 
 	appsMu sync.RWMutex
-	apps   []mygo.InstalledApp
+	apps   []appEntry
 
 	iconCacheMu sync.Mutex
 	iconCache   = map[string]string{} // 应用 id -> PNG data URL（空串表示取不到）
+
+	usageMu   sync.Mutex
+	usagePath string
+	usageData = map[string]appUsage{} // 应用 id -> 使用记录
 )
 
-// appIconData 返回应用的真实图标（PNG data URL），按应用 id 缓存。
-func appIconData(a mygo.InstalledApp) string {
-	iconCacheMu.Lock()
-	if v, ok := iconCache[a.ID]; ok {
-		iconCacheMu.Unlock()
-		return v
-	}
-	iconCacheMu.Unlock()
-
-	url := ""
-	if png, err := mygo.Shell.FileIcon(a.Path, 64); err == nil && len(png) > 0 {
-		url = "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
-	}
-	iconCacheMu.Lock()
-	iconCache[a.ID] = url
-	iconCacheMu.Unlock()
-	return url
+// appEntry 是带拼音检索键的本机应用。
+type appEntry struct {
+	app      mygo.InstalledApp
+	lower    string
+	pinyin   string
+	initials string
 }
 
 // Shown 在窗口被唤起时发给页面：清空输入并聚焦搜索框。
@@ -66,6 +67,69 @@ var builtins = []Command{
 	{ID: "plugins", Title: "插件管理", Subtitle: "安装 · 卸载 · 更新 · 插件市场", Keyword: "plugin plugins 插件 市场 market", Kind: "cmd", Icon: "puzzle"},
 }
 
+// appIconData 返回应用的真实图标（PNG data URL），按应用 id 缓存。
+func appIconData(a mygo.InstalledApp) string {
+	iconCacheMu.Lock()
+	if v, ok := iconCache[a.ID]; ok {
+		iconCacheMu.Unlock()
+		return v
+	}
+	iconCacheMu.Unlock()
+
+	u := ""
+	if png, err := mygo.Shell.FileIcon(a.Path, 64); err == nil && len(png) > 0 {
+		u = "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
+	}
+	iconCacheMu.Lock()
+	iconCache[a.ID] = u
+	iconCacheMu.Unlock()
+	return u
+}
+
+var (
+	pinyinOnce sync.Once
+	pinyinArgs pinyin.Args
+)
+
+// toAppEntry 预计算拼音全拼与首字母，供搜索使用（wx → 微信；vsc → Visual Studio Code）。
+func toAppEntry(a mygo.InstalledApp) appEntry {
+	pinyinOnce.Do(func() {
+		pinyinArgs = pinyin.NewArgs()
+		pinyinArgs.Fallback = func(r rune, _ pinyin.Args) []string { return []string{string(r)} }
+	})
+	var full, initials strings.Builder
+	prevASCII := false
+	for _, r := range a.Name {
+		if unicode.Is(unicode.Han, r) {
+			prevASCII = false
+			if syl := pinyin.Pinyin(string(r), pinyinArgs); len(syl) > 0 && len(syl[0]) > 0 && syl[0][0] != "" {
+				s := syl[0][0]
+				full.WriteString(s)
+				if rs := []rune(s); len(rs) > 0 {
+					initials.WriteString(strings.ToLower(string(rs[0])))
+				}
+			}
+			continue
+		}
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			lower := strings.ToLower(string(r))
+			full.WriteString(lower)
+			if !prevASCII {
+				initials.WriteString(lower)
+			}
+			prevASCII = true
+			continue
+		}
+		prevASCII = false
+	}
+	return appEntry{
+		app:      a,
+		lower:    strings.ToLower(a.Name),
+		pinyin:   strings.ToLower(full.String()),
+		initials: strings.ToLower(initials.String()),
+	}
+}
+
 // loadApps 在后台列出本机已安装的应用，供搜索使用。
 func loadApps() {
 	list, err := mygo.Shell.InstalledApps()
@@ -73,55 +137,230 @@ func loadApps() {
 		log.Printf("kite: list installed apps: %v", err)
 		return
 	}
+	entries := make([]appEntry, 0, len(list))
+	for _, a := range list {
+		entries = append(entries, toAppEntry(a))
+	}
 	appsMu.Lock()
-	apps = list
+	apps = entries
 	appsMu.Unlock()
 }
 
-// Search 按关键字过滤命令，并从本机应用里找匹配项。
-// 返回顺序：内置命令 → 插件命令 → 本机应用（便于前端分组展示）。
-func (Launcher) Search(query string) []Command {
-	q := strings.ToLower(strings.TrimSpace(query))
-	out := make([]Command, 0, len(builtins)+16)
-	for _, c := range builtins {
-		if q == "" || strings.Contains(strings.ToLower(c.Title), q) || strings.Contains(c.Keyword, q) {
-			out = append(out, c)
+// ---------- 使用频率（frecency） ----------
+
+type appUsage struct {
+	Count int   `json:"count"`
+	Last  int64 `json:"last"`
+}
+
+func initUsage() {
+	usagePath = filepath.Join(configDir(), "usage.json")
+	usageData = map[string]appUsage{}
+	if b, err := os.ReadFile(usagePath); err == nil {
+		_ = json.Unmarshal(b, &usageData)
+	}
+}
+
+func saveUsageLocked() {
+	if b, err := json.MarshalIndent(usageData, "", "  "); err == nil {
+		_ = os.WriteFile(usagePath, b, 0o600)
+	}
+}
+
+func recordAppUse(id string) {
+	usageMu.Lock()
+	defer usageMu.Unlock()
+	u := usageData[id]
+	u.Count++
+	u.Last = time.Now().Unix()
+	usageData[id] = u
+	saveUsageLocked()
+}
+
+// appScore 越近使用、越常使用分越高。
+func appScore(id string) float64 {
+	usageMu.Lock()
+	u := usageData[id]
+	usageMu.Unlock()
+	if u.Count == 0 {
+		return 0
+	}
+	age := time.Since(time.Unix(u.Last, 0))
+	w := 1.0
+	switch {
+	case age < 24*time.Hour:
+		w = 3
+	case age < 7*24*time.Hour:
+		w = 2
+	}
+	return float64(u.Count)*w + 1
+}
+
+// recentAppCommands 返回最近使用过的应用（最多 5 个）。
+func recentAppCommands() []Command {
+	usageMu.Lock()
+	type kv struct {
+		id   string
+		last int64
+	}
+	var list []kv
+	for id, u := range usageData {
+		if u.Count > 0 {
+			list = append(list, kv{id, u.Last})
 		}
 	}
-	for _, c := range pluginCommands() {
-		if q == "" || strings.Contains(strings.ToLower(c.Title), q) || strings.Contains(c.Keyword, q) {
-			out = append(out, c)
-		}
+	usageMu.Unlock()
+	if len(list) == 0 {
+		return nil
 	}
-	if q != "" {
-		appsMu.RLock()
-		matched := make([]mygo.InstalledApp, 0, 16)
-		for _, a := range apps {
-			if strings.Contains(strings.ToLower(a.Name), q) {
-				matched = append(matched, a)
-				if len(matched) >= 20 {
-					break
-				}
+	sort.Slice(list, func(i, j int) bool { return list[i].last > list[j].last })
+	if len(list) > 5 {
+		list = list[:5]
+	}
+	out := make([]Command, 0, len(list))
+	appsMu.RLock()
+	defer appsMu.RUnlock()
+	for _, k := range list {
+		for _, e := range apps {
+			if e.app.ID == k.id {
+				out = append(out, Command{
+					ID:       "app:" + e.app.ID,
+					Title:    e.app.Name,
+					Subtitle: "最近使用",
+					Keyword:  "recent",
+					Kind:     "recent",
+					Icon:     "app",
+					Image:    appIconData(e.app),
+				})
+				break
 			}
-		}
-		appsMu.RUnlock()
-		for _, a := range matched {
-			out = append(out, Command{
-				ID:       "app:" + a.ID,
-				Title:    a.Name,
-				Subtitle: "本机应用",
-				Keyword:  "app",
-				Kind:     "app",
-				Icon:     "app",
-				Image:    appIconData(a),
-			})
 		}
 	}
 	return out
 }
 
+func isASCIIAlphaNum(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9') {
+			return false
+		}
+	}
+	return true
+}
+
+// appMatches 依次匹配 名称 / 拼音全拼 / 首字母。
+func appMatches(e appEntry, q string) bool {
+	if strings.Contains(e.lower, q) {
+		return true
+	}
+	compact := strings.ReplaceAll(q, " ", "")
+	if compact == "" {
+		return false
+	}
+	if isASCIIAlphaNum(compact) {
+		return strings.Contains(e.pinyin, compact) || strings.Contains(e.initials, compact)
+	}
+	return false
+}
+
+// Search 按关键字过滤命令、插件、本机应用，并给出计算 / 网页搜索候选。
+func (Launcher) Search(query string) []Command {
+	raw := strings.TrimSpace(query)
+	q := strings.ToLower(raw)
+	out := make([]Command, 0, 24)
+
+	// 空查询：最近使用 → 内置命令 → 插件
+	if q == "" {
+		out = append(out, recentAppCommands()...)
+		out = append(out, builtins...)
+		out = append(out, pluginCommands()...)
+		return out
+	}
+
+	// 计算器
+	if value, ok := calcExpr(q); ok {
+		out = append(out, Command{
+			ID:       "calc:" + value,
+			Title:    value,
+			Subtitle: "计算 · " + q + " =",
+			Kind:     "cmd",
+			Icon:     "calc",
+		})
+	}
+
+	for _, c := range builtins {
+		if strings.Contains(strings.ToLower(c.Title), q) || strings.Contains(c.Keyword, q) {
+			out = append(out, c)
+		}
+	}
+	for _, c := range pluginCommands() {
+		if strings.Contains(strings.ToLower(c.Title), q) || strings.Contains(c.Keyword, q) {
+			out = append(out, c)
+		}
+	}
+
+	type matched struct {
+		e     appEntry
+		score float64
+	}
+	appsMu.RLock()
+	var ms []matched
+	for _, e := range apps {
+		if appMatches(e, q) {
+			ms = append(ms, matched{e, appScore(e.app.ID)})
+		}
+	}
+	appsMu.RUnlock()
+	sort.SliceStable(ms, func(i, j int) bool {
+		if ms[i].score != ms[j].score {
+			return ms[i].score > ms[j].score
+		}
+		return ms[i].e.app.Name < ms[j].e.app.Name
+	})
+	if len(ms) > 20 {
+		ms = ms[:20]
+	}
+	for _, m := range ms {
+		out = append(out, Command{
+			ID:       "app:" + m.e.app.ID,
+			Title:    m.e.app.Name,
+			Subtitle: "本机应用",
+			Keyword:  "app",
+			Kind:     "app",
+			Icon:     "app",
+			Image:    appIconData(m.e.app),
+		})
+	}
+
+	// 网页搜索兜底
+	out = append(out, Command{
+		ID:       "web:" + raw,
+		Title:    "在浏览器中搜索 “" + raw + "”",
+		Subtitle: "网页搜索 · Bing",
+		Kind:     "web",
+		Icon:     "globe",
+	})
+	return out
+}
+
 // Run 执行一条命令。
 func (Launcher) Run(id string) string {
+	if strings.HasPrefix(id, "web:") {
+		q := strings.TrimPrefix(id, "web:")
+		if launcherWindow != nil {
+			launcherWindow.Hide()
+		}
+		if err := mygo.Shell.OpenExternal("https://www.bing.com/search?q=" + url.QueryEscape(q)); err != nil {
+			return "打开浏览器失败: " + err.Error()
+		}
+		return "已在浏览器中搜索: " + q
+	}
+	if strings.HasPrefix(id, "calc:") {
+		return "结果: " + strings.TrimPrefix(id, "calc:")
+	}
 	if strings.HasPrefix(id, "plugin:") {
 		parts := strings.SplitN(id, ":", 3)
 		if len(parts) < 2 {
@@ -154,18 +393,18 @@ func (Launcher) Run(id string) string {
 		appsMu.RLock()
 		n := len(apps)
 		appsMu.RUnlock()
-		return fmt.Sprintf("Kite 0.1.0 · Go + MyGo · 已索引 %d 个应用", n)
+		return fmt.Sprintf("Kite 0.2.0 · Go + MyGo · 已索引 %d 个应用", n)
 	}
 	return "unknown command: " + id
 }
 
 func launchApp(id string) string {
 	appsMu.RLock()
-	var found *mygo.InstalledApp
+	var found *appEntry
 	for i := range apps {
-		if apps[i].ID == id {
-			a := apps[i]
-			found = &a
+		if apps[i].app.ID == id {
+			e := apps[i]
+			found = &e
 			break
 		}
 	}
@@ -176,10 +415,11 @@ func launchApp(id string) string {
 	if launcherWindow != nil {
 		launcherWindow.Hide()
 	}
-	if err := mygo.Shell.LaunchApp(*found); err != nil {
+	if err := mygo.Shell.LaunchApp(found.app); err != nil {
 		return "启动失败: " + err.Error()
 	}
-	return "已启动 " + found.Name
+	recordAppUse(id)
+	return "已启动 " + found.app.Name
 }
 
 // Hide 让前端可以在按 Esc 时收起窗口。
@@ -229,6 +469,7 @@ func main() {
 		return
 	}
 	initConfig()
+	initUsage()
 	initPluginDir()
 	bootstrapBundledPlugins()
 	loadPlugins()
@@ -290,4 +531,170 @@ func main() {
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// ---------- 计算器 ----------
+
+type calcParser struct {
+	s   []rune
+	pos int
+}
+
+func (p *calcParser) skipSpace() {
+	for p.pos < len(p.s) && p.s[p.pos] == ' ' {
+		p.pos++
+	}
+}
+
+func (p *calcParser) peek() rune {
+	p.skipSpace()
+	if p.pos < len(p.s) {
+		return p.s[p.pos]
+	}
+	return 0
+}
+
+func (p *calcParser) expr() (float64, bool) {
+	v, ok := p.term()
+	if !ok {
+		return 0, false
+	}
+	for {
+		switch p.peek() {
+		case '+':
+			p.pos++
+			r, ok := p.term()
+			if !ok {
+				return 0, false
+			}
+			v += r
+		case '-':
+			p.pos++
+			r, ok := p.term()
+			if !ok {
+				return 0, false
+			}
+			v -= r
+		default:
+			return v, true
+		}
+	}
+}
+
+func (p *calcParser) term() (float64, bool) {
+	v, ok := p.factor()
+	if !ok {
+		return 0, false
+	}
+	for {
+		switch p.peek() {
+		case '*':
+			p.pos++
+			r, ok := p.factor()
+			if !ok {
+				return 0, false
+			}
+			v *= r
+		case '/':
+			p.pos++
+			r, ok := p.factor()
+			if !ok || r == 0 {
+				return 0, false
+			}
+			v /= r
+		case '%':
+			p.pos++
+			r, ok := p.factor()
+			if !ok || r == 0 {
+				return 0, false
+			}
+			v = math.Mod(v, r)
+		default:
+			return v, true
+		}
+	}
+}
+
+func (p *calcParser) factor() (float64, bool) {
+	p.skipSpace()
+	if p.pos >= len(p.s) {
+		return 0, false
+	}
+	switch p.s[p.pos] {
+	case '+':
+		p.pos++
+		return p.factor()
+	case '-':
+		p.pos++
+		v, ok := p.factor()
+		return -v, ok
+	case '(':
+		p.pos++
+		v, ok := p.expr()
+		if !ok {
+			return 0, false
+		}
+		if p.peek() != ')' {
+			return 0, false
+		}
+		p.pos++
+		return v, true
+	default:
+		start := p.pos
+		dot := false
+		for p.pos < len(p.s) {
+			r := p.s[p.pos]
+			if r >= '0' && r <= '9' {
+				p.pos++
+				continue
+			}
+			if r == '.' && !dot {
+				dot = true
+				p.pos++
+				continue
+			}
+			break
+		}
+		if p.pos == start {
+			return 0, false
+		}
+		v, err := strconv.ParseFloat(string(p.s[start:p.pos]), 64)
+		if err != nil {
+			return 0, false
+		}
+		return v, true
+	}
+}
+
+// calcExpr 计算只含数字、四则运算、括号与空格的表达式。
+func calcExpr(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" || len(s) > 64 {
+		return "", false
+	}
+	hasDigit, hasOp := false, false
+	for _, r := range s {
+		switch {
+		case r >= '0' && r <= '9':
+			hasDigit = true
+		case r == '+' || r == '-' || r == '*' || r == '/' || r == '%':
+			hasOp = true
+		case r == ' ' || r == '.' || r == '(' || r == ')':
+		default:
+			return "", false
+		}
+	}
+	if !hasDigit || !hasOp {
+		return "", false
+	}
+	p := &calcParser{s: []rune(s)}
+	v, ok := p.expr()
+	p.skipSpace()
+	if !ok || p.pos != len(p.s) || math.IsNaN(v) || math.IsInf(v, 0) {
+		return "", false
+	}
+	if v == math.Trunc(v) && math.Abs(v) < 1e15 {
+		return strconv.FormatInt(int64(v), 10), true
+	}
+	return strconv.FormatFloat(v, 'f', -1, 64), true
 }

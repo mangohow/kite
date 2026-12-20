@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net"
@@ -26,6 +27,7 @@ type redisReq struct {
 	Keys     []string `json:"keys"`
 	Value    string   `json:"value"`
 	TTL      int64    `json:"ttl"`
+	Command  string   `json:"command"`
 }
 
 func registerRedisRoutes(mux *http.ServeMux) {
@@ -35,6 +37,7 @@ func registerRedisRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/redis/scan", handleRedisScan)
 	mux.HandleFunc("/api/redis/key", handleRedisKey)
 	mux.HandleFunc("/api/redis/set", handleRedisSet)
+	mux.HandleFunc("/api/redis/cmd", handleRedisCmd)
 	mux.HandleFunc("/api/redis/delete", handleRedisDelete)
 }
 
@@ -152,10 +155,17 @@ func (req redisReq) resolveConn() (RedisConn, error) {
 }
 
 func openRedis(c RedisConn, db int) (*redis.Client, error) {
+	var tlsCfg *tls.Config
+	if c.TLS {
+		// 便捷模式：跳过证书校验，适用于自签证书的内网实例。
+		tlsCfg = &tls.Config{InsecureSkipVerify: true}
+	}
 	rdb := redis.NewClient(&redis.Options{
 		Addr:         net.JoinHostPort(defaultStr(c.Host, "127.0.0.1"), strconv.Itoa(defaultInt(c.Port, 6379))),
+		Username:     c.Username,
 		Password:     c.Password,
 		DB:           db,
+		TLSConfig:    tlsCfg,
 		DialTimeout:  6 * time.Second,
 		ReadTimeout:  6 * time.Second,
 		WriteTimeout: 6 * time.Second,
@@ -468,4 +478,84 @@ func handleRedisDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": n})
+}
+
+// splitCommand 按空白拆分命令，支持单/双引号包裹的参数。
+func splitCommand(s string) []string {
+	var args []string
+	var cur strings.Builder
+	var quote rune
+	has := false
+	for _, r := range s {
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			} else {
+				cur.WriteRune(r)
+			}
+			has = true
+		case r == '"' || r == '\'':
+			quote = r
+			has = true
+		case r == ' ' || r == '\t' || r == '\n' || r == '\r':
+			if has {
+				args = append(args, cur.String())
+				cur.Reset()
+				has = false
+			}
+		default:
+			cur.WriteRune(r)
+			has = true
+		}
+	}
+	if has {
+		args = append(args, cur.String())
+	}
+	return args
+}
+
+// handleRedisCmd 执行一条原始 Redis 命令（用于命令控制台与其它类型写入）。
+func handleRedisCmd(w http.ResponseWriter, r *http.Request) {
+	if !methodOnly(w, r, http.MethodPost) {
+		return
+	}
+	var req redisReq
+	if err := decodeBody(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	args := splitCommand(req.Command)
+	if len(args) == 0 {
+		writeErr(w, http.StatusBadRequest, errors.New("请输入命令，例如：KEYS *"))
+		return
+	}
+	conn, err := req.resolveConn()
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	rdb, err := openRedis(conn, req.DB)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("连接失败: %w", err))
+		return
+	}
+	defer rdb.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	argv := make([]any, len(args))
+	for i, a := range args {
+		argv[i] = a
+	}
+	val, err := rdb.Do(ctx, argv...).Result()
+	if err != nil && !errors.Is(err, redis.Nil) {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if errors.Is(err, redis.Nil) {
+		val = nil
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"result": val})
 }

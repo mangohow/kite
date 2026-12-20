@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
@@ -44,6 +45,7 @@ func registerMySQLRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/mysql/columns", handleMySQLColumns)
 	mux.HandleFunc("/api/mysql/query", handleMySQLQuery)
 	mux.HandleFunc("/api/mysql/generate", handleMySQLGenerate)
+	mux.HandleFunc("/api/mysql/ddl", handleMySQLDDL)
 }
 
 func handleMySQLConns(w http.ResponseWriter, r *http.Request) {
@@ -82,6 +84,7 @@ func handleMySQLConns(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusInternalServerError, err)
 			return
 		}
+		closeMySQLPool()
 		writeJSON(w, http.StatusOK, map[string]any{"conn": saved})
 	case http.MethodDelete:
 		id := r.URL.Query().Get("id")
@@ -97,6 +100,7 @@ func handleMySQLConns(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusInternalServerError, err)
 			return
 		}
+		closeMySQLPool()
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	default:
 		writeErr(w, http.StatusMethodNotAllowed, fmt.Errorf("不支持的请求方法 %s", r.Method))
@@ -134,6 +138,9 @@ func openMySQL(c MySQLConn, database string) (*sql.DB, error) {
 	mc.ReadTimeout = 30 * time.Second
 	mc.WriteTimeout = 30 * time.Second
 	mc.AllowNativePasswords = true
+	if c.TLS != "" {
+		mc.TLSConfig = c.TLS
+	}
 
 	db, err := sql.Open("mysql", mc.FormatDSN())
 	if err != nil {
@@ -185,13 +192,11 @@ func handleMySQLDatabases(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	db, err := openMySQL(conn, "")
+	db, err := openMySQLCached(conn, "")
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, fmt.Errorf("连接失败: %w", err))
 		return
 	}
-	defer db.Close()
-
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	rows, err := db.QueryContext(ctx, "SHOW DATABASES")
@@ -234,13 +239,11 @@ func handleMySQLTables(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	db, err := openMySQL(conn, req.Database)
+	db, err := openMySQLCached(conn, req.Database)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, fmt.Errorf("连接失败: %w", err))
 		return
 	}
-	defer db.Close()
-
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	rows, err := db.QueryContext(ctx,
@@ -289,13 +292,11 @@ func handleMySQLColumns(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	db, err := openMySQL(conn, req.Database)
+	db, err := openMySQLCached(conn, req.Database)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, fmt.Errorf("连接失败: %w", err))
 		return
 	}
-	defer db.Close()
-
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	rows, err := db.QueryContext(ctx,
@@ -349,13 +350,11 @@ func handleMySQLQuery(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	db, err := openMySQL(conn, req.Database)
+	db, err := openMySQLCached(conn, req.Database)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, fmt.Errorf("连接失败: %w", err))
 		return
 	}
-	defer db.Close()
-
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
@@ -448,13 +447,11 @@ func handleMySQLGenerate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	db, err := openMySQL(conn, req.Database)
+	db, err := openMySQLCached(conn, req.Database)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, fmt.Errorf("连接失败: %w", err))
 		return
 	}
-	defer db.Close()
-
 	schema, err := buildMySQLSchemaContext(db, req.Database, req.Table)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err)
@@ -548,4 +545,124 @@ func generateSQLText(cfg LLMConfig, database, schema, prompt string) (string, er
 		return "", err
 	}
 	return cleanSQLResponse(raw), nil
+}
+
+// ---------- 连接池复用 ----------
+
+var (
+	mysqlPoolMu sync.Mutex
+	mysqlPool   = map[string]*sql.DB{}
+)
+
+// openMySQLCached 复用按 connId+database 建立的连接池；配置变更时由 closeMySQLPool 清理。
+func openMySQLCached(c MySQLConn, database string) (*sql.DB, error) {
+	if c.ID == "" {
+		return openMySQL(c, database)
+	}
+	key := c.ID + "|" + database
+	mysqlPoolMu.Lock()
+	if db, ok := mysqlPool[key]; ok {
+		mysqlPoolMu.Unlock()
+		return db, nil
+	}
+	mysqlPoolMu.Unlock()
+
+	db, err := openMySQL(c, database)
+	if err != nil {
+		return nil, err
+	}
+	mysqlPoolMu.Lock()
+	defer mysqlPoolMu.Unlock()
+	if old, ok := mysqlPool[key]; ok {
+		_ = db.Close()
+		return old, nil
+	}
+	mysqlPool[key] = db
+	return db, nil
+}
+
+func closeMySQLPool() {
+	mysqlPoolMu.Lock()
+	defer mysqlPoolMu.Unlock()
+	for k, db := range mysqlPool {
+		_ = db.Close()
+		delete(mysqlPool, k)
+	}
+}
+
+func myQuoteIdent(s string) string {
+	return "`" + strings.ReplaceAll(s, "`", "``") + "`"
+}
+
+// handleMySQLDDL 返回表的建表语句与索引信息。
+func handleMySQLDDL(w http.ResponseWriter, r *http.Request) {
+	if !methodOnly(w, r, http.MethodPost) {
+		return
+	}
+	var req mysqlReq
+	if err := decodeBody(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if req.Database == "" || req.Table == "" {
+		writeErr(w, http.StatusBadRequest, errors.New("缺少数据库名或表名"))
+		return
+	}
+	conn, err := req.resolveConn()
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	db, err := openMySQLCached(conn, req.Database)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("连接失败: %w", err))
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	full := myQuoteIdent(req.Database) + "." + myQuoteIdent(req.Table)
+
+	ddl := ""
+	rows, err := db.QueryContext(ctx, "SHOW CREATE TABLE "+full)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	cols, _ := rows.Columns()
+	if rows.Next() {
+		vals := make([]any, len(cols))
+		ptrs := make([]any, len(cols))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		if rows.Scan(ptrs...) == nil && len(vals) > 1 {
+			ddl = fmt.Sprint(normalizeSQLValue(vals[1]))
+		}
+	}
+	rows.Close()
+
+	indexes := []map[string]any{}
+	irows, err := db.QueryContext(ctx, "SHOW INDEX FROM "+full)
+	if err == nil {
+		icols, _ := irows.Columns()
+		for irows.Next() {
+			vals := make([]any, len(icols))
+			ptrs := make([]any, len(icols))
+			for i := range vals {
+				ptrs[i] = &vals[i]
+			}
+			if irows.Scan(ptrs...) != nil {
+				continue
+			}
+			row := map[string]any{}
+			for i, c := range icols {
+				row[strings.ToLower(c)] = normalizeSQLValue(vals[i])
+			}
+			indexes = append(indexes, row)
+		}
+		irows.Close()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ddl": ddl, "indexes": indexes})
 }

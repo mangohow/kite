@@ -111,6 +111,9 @@ const state = {
 
 let editingId = null;
 let lastResult = null;
+let sortCol = -1;
+let sortDir = 1;
+let filterText = "";
 
 const HISTORY_KEY = "kite.mysql.history";
 
@@ -168,8 +171,12 @@ function renderTree() {
       } else {
         for (const t of tables) {
           const tli = document.createElement("li");
-          tli.innerHTML = `<div class="node-row table-row" title="${esc(t.comment || "")}"><span class="node-name">${esc(t.name)}</span><span class="rows">${t.rows ? t.rows : ""}</span></div>`;
+          tli.innerHTML = `<div class="node-row table-row" title="点击预览数据，双击查看建表语句${t.comment ? " · " + esc(t.comment) : ""}"><span class="node-name">${esc(t.name)}</span><span class="rows">${t.rows ? t.rows : ""}</span></div>`;
           tli.querySelector(".table-row").addEventListener("click", () => pickTable(db, t.name));
+          tli.querySelector(".table-row").addEventListener("dblclick", (ev) => {
+            ev.stopPropagation();
+            showDDL(db, t.name);
+          });
           sub.appendChild(tli);
           const cols = state.columns[db + "." + t.name];
           if (cols) {
@@ -278,6 +285,9 @@ function formatCell(v) {
 
 function renderResult(r) {
   lastResult = r;
+  sortCol = -1;
+  sortDir = 1;
+  filterText = "";
   const meta = $("#resultMeta");
   const body = $("#resultBody");
   const cols = r.columns || [];
@@ -287,21 +297,14 @@ function renderResult(r) {
       `<span class="chip ok">${rows.length} 行</span>` +
       (r.truncated ? `<span class="chip warn">已截断 · 显示前 500 行</span>` : "") +
       `<span class="chip">${r.durationMs} ms</span><span class="spacer"></span>` +
+      `<input class="result-filter" id="resultFilter" placeholder="筛选结果…" spellcheck="false" />` +
       `<button class="btn ghost small" data-export="1">导出 CSV</button>`;
-    const head = "<tr><th class='rownum'>#</th>" + cols.map((c) => `<th>${esc(c)}</th>`).join("") + "</tr>";
-    const bodyRows = rows
-      .map(
-        (row, idx) =>
-          `<tr><td class="rownum">${idx + 1}</td>` +
-          row
-            .map((v) =>
-              v === null ? `<td class="null">NULL</td>` : `<td title="${esc(formatCell(v))}">${esc(formatCell(v))}</td>`,
-            )
-            .join("") +
-          `</tr>`,
-      )
-      .join("");
-    body.innerHTML = `<table class="grid"><thead>${head}</thead><tbody>${bodyRows}</tbody></table>`;
+    renderTable();
+    const f = $("#resultFilter");
+    f.addEventListener("input", () => {
+      filterText = f.value.trim();
+      renderTable();
+    });
   } else {
     meta.innerHTML = `<span class="chip ok">执行成功</span><span class="chip">${r.durationMs} ms</span>`;
     body.innerHTML =
@@ -309,6 +312,62 @@ function renderResult(r) {
       (r.lastInsertId ? ` · 最后插入 ID ${r.lastInsertId}` : "") +
       `</div>`;
   }
+}
+
+// renderTable 按当前排序 / 筛选条件重绘结果表（纯前端，不动 meta 区）。
+function renderTable() {
+  if (!lastResult || !(lastResult.columns || []).length) return;
+  const body = $("#resultBody");
+  const cols = lastResult.columns;
+  let rows = (lastResult.rows || []).map((row, i) => ({ row, i }));
+
+  if (filterText) {
+    const f = filterText.toLowerCase();
+    rows = rows.filter(({ row }) =>
+      row.some((v) => v !== null && formatCell(v).toLowerCase().includes(f)),
+    );
+  }
+  if (sortCol >= 0) {
+    rows.sort((a, b) => {
+      const x = a.row[sortCol];
+      const y = b.row[sortCol];
+      if (x === null && y === null) return 0;
+      if (x === null) return 1;
+      if (y === null) return -1;
+      const nx = Number(x);
+      const ny = Number(y);
+      const bothNum = !Number.isNaN(nx) && !Number.isNaN(ny) && String(x).trim() !== "" && String(y).trim() !== "";
+      const cmp = bothNum ? nx - ny : String(x).localeCompare(String(y), "zh-Hans-CN");
+      return cmp * sortDir;
+    });
+  }
+
+  const head =
+    "<tr><th class='rownum'>#</th>" +
+    cols
+      .map((c, i) => {
+        const arrow = i === sortCol ? (sortDir > 0 ? " ▲" : " ▼") : "";
+        return `<th class="sortable${i === sortCol ? " sorted" : ""}" data-sort="${i}" title="点击排序">${esc(c)}${arrow}</th>`;
+      })
+      .join("") +
+    "</tr>";
+  const bodyRows = rows
+    .map(
+      ({ row, i }, idx) =>
+        `<tr><td class="rownum">${idx + 1}</td>` +
+        row
+          .map((v, ci) =>
+            v === null
+              ? `<td class="null">NULL</td>`
+              : `<td class="cell" data-r="${i}" data-c="${ci}" title="点击复制">${esc(formatCell(v))}</td>`,
+          )
+          .join("") +
+        `</tr>`,
+    )
+    .join("");
+  body.innerHTML = rows.length
+    ? `<table class="grid"><thead>${head}</thead><tbody>${bodyRows}</tbody></table>`
+    : `<div class="empty"><b>没有匹配的行</b><span>换一个筛选关键词试试</span></div>`;
 }
 
 function csvEscape(v) {
@@ -409,6 +468,7 @@ function openConnModal(c) {
   $("#fUser").value = c ? c.user : "root";
   $("#fPass").value = c ? c.password : "";
   $("#fDb").value = c ? c.database : "";
+  $("#fTls").value = c ? c.tls || "" : "";
   $("#connModal").hidden = false;
   setTimeout(() => $("#fName").focus(), 30);
 }
@@ -426,6 +486,7 @@ async function saveConn() {
     user: $("#fUser").value.trim(),
     password: $("#fPass").value,
     database: $("#fDb").value.trim(),
+    tls: $("#fTls").value,
   };
   if (!payload.name) {
     toast("请填写连接名称", true);
@@ -456,6 +517,7 @@ async function testConn() {
     user: $("#fUser").value.trim(),
     password: $("#fPass").value,
     database: $("#fDb").value.trim(),
+    tls: $("#fTls").value,
   };
   try {
     await api("/api/mysql/test", payload);
@@ -547,6 +609,17 @@ $("#sql").addEventListener("keydown", (e) => {
     runSQL();
   }
 });
+async function showDDL(db, table) {
+  try {
+    const r = await api("/api/mysql/ddl", { connId: state.current.id, database: db, table });
+    $("#ddlTitle").textContent = db + "." + table + " · 建表语句";
+    $("#ddlBody").textContent = r.ddl || "(空)";
+    $("#ddlModal").hidden = false;
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
 $("#btnHistory").addEventListener("click", openHistory);
 $("#btnCloseHist").addEventListener("click", () => ($("#historyModal").hidden = true));
 $("#btnClearHist").addEventListener("click", () => {
@@ -568,9 +641,38 @@ $("#btnWelcomeModel").addEventListener("click", openModelModal);
 $("#resultMeta").addEventListener("click", (e) => {
   if (e.target.closest("[data-export]")) exportCSV();
 });
+$("#resultBody").addEventListener("click", (e) => {
+  const th = e.target.closest("th[data-sort]");
+  if (th) {
+    const i = Number(th.dataset.sort);
+    if (sortCol === i) {
+      sortDir = -sortDir;
+    } else {
+      sortCol = i;
+      sortDir = 1;
+    }
+    renderTable();
+    return;
+  }
+  const td = e.target.closest("td.cell");
+  if (td && lastResult) {
+    const v = lastResult.rows[Number(td.dataset.r)][Number(td.dataset.c)];
+    navigator.clipboard
+      .writeText(v === null || v === undefined ? "" : String(v))
+      .then(() => toast("已复制单元格"))
+      .catch(() => toast("复制失败", true));
+  }
+});
+$("#btnCloseDDL").addEventListener("click", () => ($("#ddlModal").hidden = true));
+$("#btnCopyDDL").addEventListener("click", () => {
+  navigator.clipboard
+    .writeText($("#ddlBody").textContent || "")
+    .then(() => toast("已复制建表语句"))
+    .catch(() => toast("复制失败", true));
+});
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
-  for (const sel of ["#connModal", "#modelModal", "#historyModal"]) {
+  for (const sel of ["#connModal", "#modelModal", "#historyModal", "#ddlModal"]) {
     const m = document.querySelector(sel);
     if (m && !m.hidden) {
       m.hidden = true;

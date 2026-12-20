@@ -618,3 +618,20 @@ table.grid td.rownum {
   padding-right: 4px;
   font-size: 11.5px;
 }
+
+/* ---------- sortable / filterable / copyable result ---------- */
+.result-filter {
+  width: 150px;
+  border: 1px solid var(--border-2);
+  background: var(--panel);
+  border-radius: 7px;
+  padding: 3px 8px;
+  font-size: 11.5px;
+  outline: none;
+}
+.result-filter:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.result-filter::placeholder { color: var(--faint); }
+table.grid thead th.sortable { cursor: pointer; user-select: none; }
+table.grid thead th.sortable:hover { color: var(--text); }
+table.grid thead th.sorted { color: var(--accent); }
+table.grid td.cell { cursor: copy; }

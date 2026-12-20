@@ -68,6 +68,12 @@
           </button>
           <span class="spacer"></span>
           <span class="count" id="keyCount"></span>
+          <button class="btn" id="btnCmd">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 7l5 5-5 5M12.5 17H19" />
+            </svg>
+            命令台
+          </button>
           <button class="btn" id="btnNewKey">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
             新建 Key
@@ -133,6 +139,15 @@
             <input type="number" id="fDb" value="0" min="0" />
           </div>
         </div>
+        <div class="row">
+          <div class="field" style="flex: 2">
+            <label>用户名 <span class="opt">可选 · ACL</span></label>
+            <input type="text" id="fUser" placeholder="default" />
+          </div>
+          <div class="field" style="flex: 1; justify-content: flex-end">
+            <label class="check"><input type="checkbox" id="fTls" /> TLS 连接</label>
+          </div>
+        </div>
         <div class="modal-actions">
           <button class="btn" id="btnTestConn">测试连接</button>
           <span class="spacer"></span>
@@ -172,6 +187,24 @@
           <button class="btn ghost" id="btnCancelKey">取消</button>
           <button class="btn primary" id="btnSaveKey">保存</button>
         </div>
+      </div>
+    </div>
+
+    <div class="modal-mask" id="cmdModal" hidden>
+      <div class="modal wide">
+        <div class="modal-head">
+          <h3>命令台 <span class="cmd-db" id="cmdDb"></span></h3>
+          <button class="icon-btn" id="btnCloseCmd" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <p class="hint">在当前 DB 执行原始 Redis 命令（支持引号参数），例如 <code>HSET user:1 name Ada</code>。</p>
+        <div class="cmd-row">
+          <span class="cmd-prompt">&gt;</span>
+          <input id="cmdInput" type="text" placeholder="输入命令后回车，如 SET hello world EX 60" spellcheck="false" autocomplete="off" />
+          <button class="btn primary" id="btnRunCmd">执行</button>
+        </div>
+        <pre class="value-box" id="cmdOut" hidden></pre>
       </div>
     </div>
 

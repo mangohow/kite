@@ -10,9 +10,9 @@ export interface Command {
   title: string;
   subtitle: string;
   keyword: string;
-  /** cmd | app | plugin */
+  /** cmd | plugin | app | recent | web */
   kind: string;
-  /** spark | clock | info | puzzle | app | db | zap */
+  /** spark | clock | info | puzzle | app | db | zap | calc | globe */
   icon: string;
   /** 应用的真实图标（PNG data URL） */
   image?: string;
@@ -26,10 +26,7 @@ export const Launcher = {
   hide: bind<[], boolean>("Launcher.Hide", () => []),
   /** Run 执行一条命令。 */
   run: bind<[string], string>("Launcher.Run", (id: string) => [id]),
-  /**
-   * Search 按关键字过滤命令，并从本机应用里找匹配项。
-   * 返回顺序：内置命令 → 插件命令 → 本机应用（便于前端分组展示）。
-   */
+  /** Search 按关键字过滤命令、插件、本机应用，并给出计算 / 网页搜索候选。 */
   search: bind<[string], Command[]>("Launcher.Search", (query: string) => [query]),
   /** Shortcut 返回实际注册成功的全局快捷键，前端用它显示提示。 */
   shortcut: bind<[], string>("Launcher.Shortcut", () => []),

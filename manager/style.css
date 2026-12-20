@@ -213,6 +213,10 @@ main::-webkit-scrollbar-thumb {
 .plug-icon.mysql { background: linear-gradient(135deg, #3b6cff, #7c5cff); box-shadow: 0 4px 12px rgba(59, 108, 255, 0.28); }
 .plug-icon.redis { background: linear-gradient(135deg, #ff5a4e, #d91f3a); box-shadow: 0 4px 12px rgba(217, 31, 58, 0.26); }
 .plug-icon.puzzle { background: linear-gradient(135deg, #8b5cf6, #6366f1); box-shadow: 0 4px 12px rgba(124, 92, 255, 0.26); }
+.plug-icon.off { filter: grayscale(1); opacity: 0.45; box-shadow: none; }
+.plugin-card.is-off .plug-desc,
+.plugin-card.is-off .plug-title b { opacity: 0.6; }
+.tag.off { color: var(--danger); background: var(--danger-soft); border-color: transparent; }
 
 .plug-main { flex: 1; min-width: 0; }
 .plug-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

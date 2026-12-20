@@ -58,14 +58,16 @@ function renderInstalled() {
     .map((p) => {
       const look = pluginLook(p.id);
       const perms = (p.permissions || []).join(" · ") || "无";
+      const off = !!p.disabled;
       return `
-    <div class="plugin-card">
-      <span class="plug-icon ${look.cls}">${look.icon}</span>
+    <div class="plugin-card${off ? " is-off" : ""}">
+      <span class="plug-icon ${look.cls}${off ? " off" : ""}">${look.icon}</span>
       <div class="plug-main">
         <div class="plug-title">
           <b>${esc(p.name || p.id)}</b>
           <span class="ver">v${esc(p.version || "0.0.0")}</span>
           <span class="pid">${esc(p.id)}</span>
+          ${off ? `<span class="tag off">已禁用</span>` : ""}
         </div>
         <div class="plug-desc">${esc(p.description || "")}</div>
         <div class="plug-meta">
@@ -75,7 +77,8 @@ function renderInstalled() {
         </div>
       </div>
       <div class="plug-actions">
-        <button class="btn small" data-open="${esc(p.id)}">打开</button>
+        <button class="btn small" data-open="${esc(p.id)}" ${off ? "disabled" : ""}>打开</button>
+        <button class="btn small" data-toggle="${esc(p.id)}" data-disabled="${off ? "1" : "0"}">${off ? "启用" : "禁用"}</button>
         <button class="btn small danger" data-uninstall="${esc(p.id)}">卸载</button>
       </div>
     </div>`;
@@ -189,6 +192,19 @@ $("#installedList").addEventListener("click", async (e) => {
   if (openBtn) {
     try {
       await api("/api/plugins/open", { id: openBtn.dataset.open });
+    } catch (err) {
+      toast(err.message, true);
+    }
+    return;
+  }
+  const toggleBtn = e.target.closest("[data-toggle]");
+  if (toggleBtn) {
+    const id = toggleBtn.dataset.toggle;
+    const next = toggleBtn.dataset.disabled !== "1";
+    try {
+      await api("/api/plugins/disable", { id, disabled: next });
+      toast((next ? "已禁用 " : "已启用 ") + id);
+      await loadInstalled();
     } catch (err) {
       toast(err.message, true);
     }

@@ -42,6 +42,7 @@ func registerPluginManageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/plugins", handlePluginsList)
 	mux.HandleFunc("/api/plugins/reload", handlePluginsReload)
 	mux.HandleFunc("/api/plugins/uninstall", handlePluginsUninstall)
+	mux.HandleFunc("/api/plugins/disable", handlePluginsDisable)
 	mux.HandleFunc("/api/plugins/reset-bundled", handlePluginsResetBundled)
 	mux.HandleFunc("/api/plugins/open", handlePluginsOpen)
 }
@@ -96,6 +97,32 @@ func handlePluginsUninstall(w http.ResponseWriter, r *http.Request) {
 	changed := reloadPlugins()
 	syncPluginWindows(changed)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// handlePluginsDisable 启用或禁用一个插件（禁用后从启动器隐藏，已打开窗口会被关闭）。
+func handlePluginsDisable(w http.ResponseWriter, r *http.Request) {
+	if !methodOnly(w, r, http.MethodPost) {
+		return
+	}
+	var in struct {
+		ID       string `json:"id"`
+		Disabled bool   `json:"disabled"`
+	}
+	if err := decodeBody(r, &in); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if !pluginIDValid(in.ID) {
+		writeErr(w, http.StatusBadRequest, errors.New("无效的插件 id"))
+		return
+	}
+	if err := setPluginDisabled(in.ID, in.Disabled); err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	loadPlugins()
+	syncPluginWindows(map[string]bool{in.ID: true})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "disabled": in.Disabled})
 }
 
 func handlePluginsResetBundled(w http.ResponseWriter, r *http.Request) {
