@@ -167,3 +167,85 @@ func TestKVStoreAndAuth(t *testing.T) {
 		t.Fatalf("after delete: %s", w.Body.String())
 	}
 }
+
+func TestVersionNewer(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want bool
+	}{
+		{"0.2.0", "0.1.0", true},
+		{"0.2.0", "0.2.0", false},
+		{"0.1.0", "0.2.0", false},
+		{"0.10.0", "0.9.9", true},
+		{"1.0.0-beta.1", "0.9.0", true},
+		{"v", "", false},
+	}
+	for _, c := range cases {
+		if got := versionNewer(c.a, c.b); got != c.want {
+			t.Errorf("versionNewer(%q,%q) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}
+
+func TestBundledPluginSeedAndUpgrade(t *testing.T) {
+	oldDir, oldPlugins := configDirOverride, pluginsDir
+	configDirOverride = t.TempDir()
+	pluginsDir = filepath.Join(configDirOverride, "plugins")
+	t.Cleanup(func() {
+		configDirOverride, pluginsDir = oldDir, oldPlugins
+	})
+	if err := os.MkdirAll(pluginsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// 首次运行：复制出厂插件并写入 .seeded 标记
+	bootstrapBundledPlugins()
+	if _, err := os.Stat(filepath.Join(pluginsDir, ".seeded")); err != nil {
+		t.Fatalf("seed marker missing: %v", err)
+	}
+	for _, id := range []string{"mysql", "redis"} {
+		raw, err := os.ReadFile(filepath.Join(pluginsDir, id, "plugin.json"))
+		if err != nil || !strings.Contains(string(raw), `"id": "`+id+`"`) {
+			t.Fatalf("bundled plugin %s not seeded: %v", id, err)
+		}
+	}
+
+	// 模拟旧版插件：把已安装版本改低，升级应把目录恢复成内置版本
+	p := filepath.Join(pluginsDir, "mysql", "plugin.json")
+	raw, _ := os.ReadFile(p)
+	old := strings.Replace(string(raw), `"version": "0.2.0"`, `"version": "0.1.0"`, 1)
+	if old == string(raw) {
+		t.Fatalf("unexpected bundled mysql version: %s", raw)
+	}
+	if err := os.WriteFile(p, []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pluginsDir, "mysql", "app.js"), []byte("stale"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := upgradeBundledPlugins(); len(got) != 1 || !strings.Contains(got[0], "mysql 0.1.0 -> 0.2.0") {
+		t.Fatalf("upgrade result = %v", got)
+	}
+	raw, _ = os.ReadFile(p)
+	if !strings.Contains(string(raw), `"version": "0.2.0"`) {
+		t.Fatalf("mysql version not upgraded: %s", raw)
+	}
+	if b, _ := os.ReadFile(filepath.Join(pluginsDir, "mysql", "app.js")); len(b) < 100 {
+		t.Fatalf("mysql files not refreshed: %q", b)
+	}
+	// 再次调用不应重复升级
+	if got := upgradeBundledPlugins(); len(got) != 0 {
+		t.Fatalf("second upgrade should be no-op: %v", got)
+	}
+
+	// 用户卸载了 redis → 升级不会把它装回来
+	if err := os.RemoveAll(filepath.Join(pluginsDir, "redis")); err != nil {
+		t.Fatal(err)
+	}
+	if got := upgradeBundledPlugins(); len(got) != 0 {
+		t.Fatalf("removed plugin should not be reinstalled: %v", got)
+	}
+	if _, err := os.Stat(filepath.Join(pluginsDir, "redis")); !os.IsNotExist(err) {
+		t.Fatalf("redis was reinstalled unexpectedly")
+	}
+}

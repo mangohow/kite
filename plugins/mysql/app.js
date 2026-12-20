@@ -171,9 +171,17 @@ function renderTree() {
       } else {
         for (const t of tables) {
           const tli = document.createElement("li");
-          tli.innerHTML = `<div class="node-row table-row" title="点击预览数据，双击查看建表语句${t.comment ? " · " + esc(t.comment) : ""}"><span class="node-name">${esc(t.name)}</span><span class="rows">${t.rows ? t.rows : ""}</span></div>`;
-          tli.querySelector(".table-row").addEventListener("click", () => pickTable(db, t.name));
+          tli.innerHTML = `<div class="node-row table-row" title="点击预览数据${t.comment ? " · " + esc(t.comment) : ""}"><span class="node-name">${esc(t.name)}</span><span class="rows">${t.rows ? t.rows : ""}</span><button class="struct-btn" type="button" title="查看建表语句与索引">结构</button></div>`;
+          tli.querySelector(".table-row").addEventListener("click", (ev) => {
+            if (ev.target.closest(".struct-btn")) return;
+            pickTable(db, t.name);
+          });
+          tli.querySelector(".struct-btn").addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            showDDL(db, t.name);
+          });
           tli.querySelector(".table-row").addEventListener("dblclick", (ev) => {
+            if (ev.target.closest(".struct-btn")) return;
             ev.stopPropagation();
             showDDL(db, t.name);
           });
@@ -185,7 +193,7 @@ function renderTree() {
             for (const col of cols) {
               const cli = document.createElement("li");
               cli.innerHTML = `<span class="col-name">${esc(col.name)}</span><span class="col-type">${esc(col.type)}</span>`;
-              cli.title = [col.comment, col.key, col.nullable === "NO" ? "NOT NULL" : ""].filter(Boolean).join(" · ");
+              cli.title = [col.type, col.comment, col.key, col.nullable === "NO" ? "NOT NULL" : ""].filter(Boolean).join(" · ");
               cl.appendChild(cli);
             }
             sub.appendChild(cl);

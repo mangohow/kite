@@ -251,7 +251,32 @@ kbd {
   font-size: 11.5px;
   color: var(--muted);
 }
-.cols .col-type { opacity: 0.72; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 10.5px; }
+.cols .col-name { flex: none; white-space: nowrap; }
+.cols .col-type {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.72;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 10.5px;
+}
+.table-row .rows { flex: none; }
+.struct-btn {
+  display: none;
+  flex: none;
+  border: 1px solid var(--border-2);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.table-row:hover .struct-btn { display: inline-flex; }
+.struct-btn:hover { color: var(--accent); border-color: var(--accent); }
 .sub-empty { color: var(--faint); font-size: 12px; padding: 4px 10px; }
 
 /* ---------- main ---------- */

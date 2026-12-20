@@ -1,7 +1,7 @@
 {
   "id": "redis",
   "name": "Redis",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "连接 Redis，浏览数据库、Key 列表与各类型的值",
   "author": "Kite",
   "permissions": ["redis"],

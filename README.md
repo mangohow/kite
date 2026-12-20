@@ -12,10 +12,18 @@ bun run generate   # 改了 Go 的导出方法后重新生成 src/mygo.ts
 bun run dev
 ```
 
-打包（生成 `build/windows-amd64/kite.exe`）：
+打包（生成 `build/windows-amd64/kite.exe` 与 NSIS 安装包 `kite-setup-<version>-amd64.exe`）：
 
 ```sh
-./node_modules/.bin/mygo build -skip-installer
+./node_modules/.bin/mygo build                    # 完整构建（含安装包）
+./node_modules/.bin/mygo build -skip-installer    # 只出可执行文件
+```
+
+无界面插件服务（调插件页面 / 自动化截图用，不开窗口、不注册热键）：
+
+```sh
+kite.exe --serve
+# 输出 KITE_DEV plugin mysql http://127.0.0.1:<port>/plugins/mysql/index.html?token=...
 ```
 
 ## 启动器
@@ -30,10 +38,11 @@ bun run dev
 
 ## 插件系统
 
-**插件存放在用户插件目录，独立于主程序；不内嵌进 exe 后就不看内嵌版本。**
+**插件存放在用户插件目录，独立于主程序；改文件即生效。**
 
 - 插件目录：`%APPDATA%\kite\plugins\<id>\`（即 `os.UserConfigDir()/kite/plugins`）
-- 出厂插件（MySQL、Redis）放在仓库 `plugins/` 里只作种子：**首次启动**时复制到用户插件目录并写 `.seeded` 标记；此后删掉 = 卸载，不会自动装回。可在「插件管理 → 恢复出厂插件」重新覆盖。
+- 出厂插件（MySQL、Redis）放在仓库 `plugins/` 里，**首次启动**时复制到用户插件目录并写 `.seeded` 标记；此后删掉 = 卸载，不会自动装回。可在「插件管理 → 恢复出厂插件」重新覆盖。
+- **出厂插件自动升级**：每次启动会比较 `plugins/<name>/plugin.json` 中的内置版本与用户目录里的已安装版本；内置版本更高时自动用新文件覆盖（已卸载的跳过），不会覆盖同版本下的本地修改。
 - **热加载**：`fsnotify` 事件驱动（约 350ms 防抖；监听创建失败时退回 1.5s 轮询），再比对插件目录签名（路径 + 大小 + mtime）确认变化，重扫所有 `plugin.json`：
   - 新装 / 更新的插件立刻出现在启动器搜索里；
   - 已打开的插件窗口自动 `location.reload()` 拿到新页面；
@@ -123,13 +132,27 @@ bun run dev
 | `plugin_store.go` | `%APPDATA%\kite\config.json` 读写（连接、LLM、市场地址） |
 | `plugin_market_test.go` | zip 安装、id 校验、zip-slip 的单元测试 |
 | `plugin_kv.go` | 插件 KV 存储（`/api/kv/*`，按插件隔离） |
-| `extra_test.go` | 计算器、拼音匹配、Redis 命令解析、KV 与权限的单元测试 |
+| `extra_test.go` | 计算器、拼音匹配、Redis 命令解析、KV、权限、出厂插件升级的单元测试 |
+| `e2e_live_test.go` | 真实 MySQL/Redis 端到端测试（默认跳过，`KITE_LIVE=1 go test -run TestLive -v .` 开启） |
+| `devserver.go` | `kite --serve` 无界面插件服务模式（供浏览器调试 / 自动化走查） |
 | `plugins/` | 出厂插件源码（第一次启动复制到用户目录） |
 | `manager/` | 宿主自带的插件管理页面（内嵌） |
 | `docs/PLUGIN_DEV.md` | 插件开发指南（manifest、权限、KV、市场打包） |
 | `docs/ROADMAP.md` | 路线图与已完成项 |
 | `.github/workflows/ci.yml` | GitHub Actions CI（vet / test / typecheck / build） |
 | `index.html` / `src/` / `src/mygo.ts` | 启动器前端（`mygo.ts` 为生成文件） |
+
+## 真实服务端到端测试
+
+`e2e_live_test.go` 会在真实 MySQL 8 / Redis 上走完接口：连接测试、库表/列、聚合与 JOIN 查询、DDL + 索引、DML、错误 SQL；Redis 的 DB 概览、SCAN、string/hash/list/set/zset/stream 详情、命令台、新建与删除。
+
+```sh
+KITE_LIVE=1 KITE_MYSQL_HOST=192.0.2.10 KITE_MYSQL_PASS=*** \
+KITE_REDIS_HOST=192.0.2.10 KITE_REDIS_PASS=*** \
+go test -run TestLive -v .
+```
+
+不设 `KITE_LIVE=1` 时这两条测试自动跳过，CI 不依赖外部服务。
 
 ## 环境提示
 

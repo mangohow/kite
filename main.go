@@ -465,6 +465,10 @@ func toggleLauncher() {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--serve" {
+		runDevServer()
+		return
+	}
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}

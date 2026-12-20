@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -93,18 +94,21 @@ func initPluginDir() {
 	}
 }
 
-// bootstrapBundledPlugins 首次运行时把出厂插件复制到用户插件目录。
-// 之后是否保留/卸载由用户决定（卸载后不会再自动装回）。
+// bootstrapBundledPlugins 首次运行时把出厂插件复制到用户插件目录；
+// 之后运行时若内置的出厂插件版本更高，会自动用新版覆盖（用户卸载过的插件不会装回）。
 func bootstrapBundledPlugins() {
 	marker := filepath.Join(pluginsDir, ".seeded")
-	if _, err := os.Stat(marker); err == nil {
+	if _, err := os.Stat(marker); err != nil {
+		if err := installBundledPlugins(); err != nil {
+			log.Printf("kite: seed bundled plugins: %v", err)
+			return
+		}
+		_ = os.WriteFile(marker, []byte(time.Now().Format(time.RFC3339)), 0o644)
 		return
 	}
-	if err := installBundledPlugins(); err != nil {
-		log.Printf("kite: seed bundled plugins: %v", err)
-		return
+	if upgraded := upgradeBundledPlugins(); len(upgraded) > 0 {
+		log.Printf("kite: bundled plugins upgraded: %v", upgraded)
 	}
-	_ = os.WriteFile(marker, []byte(time.Now().Format(time.RFC3339)), 0o644)
 }
 
 // installBundledPlugins 用内嵌的出厂插件覆盖写入用户插件目录。
@@ -117,36 +121,103 @@ func installBundledPlugins() error {
 		if !e.IsDir() {
 			continue
 		}
-		name := e.Name()
-		dst := filepath.Join(pluginsDir, name)
-		_ = os.RemoveAll(dst)
-		if err := os.MkdirAll(dst, 0o755); err != nil {
-			return err
-		}
-		src := "plugins/" + name
-		err := fs.WalkDir(bundledPlugins, src, func(p string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			rel := strings.TrimPrefix(strings.TrimPrefix(p, src), "/")
-			if rel == "" {
-				return nil
-			}
-			out := filepath.Join(dst, filepath.FromSlash(rel))
-			if d.IsDir() {
-				return os.MkdirAll(out, 0o755)
-			}
-			b, err := bundledPlugins.ReadFile(p)
-			if err != nil {
-				return err
-			}
-			return os.WriteFile(out, b, 0o644)
-		})
-		if err != nil {
+		if err := installBundledPlugin(e.Name()); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// installBundledPlugin 把单个出厂插件（内嵌资源 plugins/<name>）写入用户插件目录。
+func installBundledPlugin(name string) error {
+	dst := filepath.Join(pluginsDir, name)
+	_ = os.RemoveAll(dst)
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		return err
+	}
+	src := "plugins/" + name
+	return fs.WalkDir(bundledPlugins, src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel := strings.TrimPrefix(strings.TrimPrefix(p, src), "/")
+		if rel == "" {
+			return nil
+		}
+		out := filepath.Join(dst, filepath.FromSlash(rel))
+		if d.IsDir() {
+			return os.MkdirAll(out, 0o755)
+		}
+		b, err := bundledPlugins.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(out, b, 0o644)
+	})
+}
+
+// upgradeBundledPlugins 检查每个内置插件的版本号，比用户目录里的更高时自动更新。
+// 用户主动卸载（目录已不存在）的插件不会被装回。
+func upgradeBundledPlugins() []string {
+	entries, err := bundledPlugins.ReadDir("plugins")
+	if err != nil {
+		return nil
+	}
+	var upgraded []string
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		raw, err := bundledPlugins.ReadFile("plugins/" + name + "/plugin.json")
+		if err != nil {
+			continue
+		}
+		var bundled, installed PluginManifest
+		if json.Unmarshal(raw, &bundled) != nil {
+			continue
+		}
+		installedRaw, err := os.ReadFile(filepath.Join(pluginsDir, name, "plugin.json"))
+		if err != nil {
+			continue // 未安装或已被用户卸载
+		}
+		if json.Unmarshal(installedRaw, &installed) != nil {
+			continue
+		}
+		if !versionNewer(bundled.Version, installed.Version) {
+			continue
+		}
+		if err := installBundledPlugin(name); err != nil {
+			log.Printf("kite: upgrade bundled plugin %s: %v", name, err)
+			continue
+		}
+		upgraded = append(upgraded, fmt.Sprintf("%s %s -> %s", name, installed.Version, bundled.Version))
+	}
+	return upgraded
+}
+
+// versionNewer 比较 x.y.z 形式的版本号，a 比 b 新返回 true。
+func versionNewer(a, b string) bool {
+	pa, pb := parseVersion(a), parseVersion(b)
+	for i := 0; i < 3; i++ {
+		if pa[i] != pb[i] {
+			return pa[i] > pb[i]
+		}
+	}
+	return false
+}
+
+func parseVersion(v string) [3]int {
+	var out [3]int
+	// 去掉可能存在的预发布后缀（如 1.0.0-beta.1）
+	if i := strings.IndexAny(v, "-+"); i >= 0 {
+		v = v[:i]
+	}
+	for i, part := range strings.SplitN(v, ".", 3) {
+		n, _ := strconv.Atoi(strings.TrimSpace(part))
+		out[i] = n
+	}
+	return out
 }
 
 // loadPlugins 从用户插件目录读取所有插件清单。
