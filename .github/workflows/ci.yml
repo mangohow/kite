@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Go vet & test
+        run: |
+          go vet ./...
+          go test ./...
+
+      - name: Go build
+        run: go build ./...
+
+      - name: Frontend deps & typecheck
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun run build:web

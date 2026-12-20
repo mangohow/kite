@@ -1,0 +1,120 @@
+# Kite 插件开发指南
+
+插件是一个**独立的目录**，放在 `%APPDATA%\kite\plugins\<id>\`（或通过插件管理页安装 zip）。
+Kite 监听该目录（fsnotify，约 350ms 防抖）：新增 / 修改 / 删除插件目录或文件后**自动热加载**，无需重启；
+已打开的插件窗口会刷新，被删除或被禁用的插件窗口会关闭。
+
+## 目录结构
+
+```
+%APPDATA%\kite\plugins\my-plugin\
+├── plugin.json      # 清单（必须，位于根目录）
+├── index.html       # 入口页（任意前端技术栈的静态产物都可）
+├── app.js
+└── style.css
+```
+
+## plugin.json
+
+```json
+{
+  "id": "my-plugin",
+  "name": "我的插件",
+  "version": "0.1.0",
+  "description": "一句话说明",
+  "author": "you",
+  "permissions": ["mysql", "llm"],
+  "commands": [
+    { "id": "open", "title": "我的插件", "subtitle": "在启动器里显示的一行", "keywords": "demo 示例" }
+  ]
+}
+```
+
+- `id`：小写字母 / 数字 / `.` `_` `-`，同时是目录名与数据隔离键。
+- `permissions`：需要访问的 API scope（见下表）。没声明的 scope 会返回 403；`kv`（插件独立存储）无需声明即可用。
+- `commands`：启动器命令，出现在「插件」分组。
+
+## 页面如何调用 API
+
+打开插件时 Kite 会用本地 URL 加载 `index.html`，并附带该插件专属的 `token`：
+
+```
+http://127.0.0.1:<随机端口>/plugins/<id>/index.html?token=<plugin-token>
+```
+
+所有 `/api/*` 请求都必须带请求头 `X-Kite-Token: <token>`：
+
+```js
+const TOKEN = new URLSearchParams(location.search).get("token");
+
+async function api(path, body, method = body ? "POST" : "GET") {
+  const res = await fetch(path, {
+    method,
+    headers: { "X-Kite-Token": TOKEN, ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.error || `请求失败 ${res.status}`);
+  return data;
+}
+```
+
+### 权限 scope 一览
+
+| scope | 接口 | 说明 |
+|---|---|---|
+| `mysql` | `/api/mysql/*` | MySQL 连接、库表、查询、DDL、AI 生成 |
+| `redis` | `/api/redis/*` | Redis 连接、DB、扫描、Key 详情、写入、命令台 |
+| `llm` | `/api/llm/config` | 大模型配置（OpenAI 兼容） |
+| `kv` | `/api/kv/*` | **默认授予**，每插件独立 KV 存储 |
+| — | `/api/plugins/*`、`/api/market/*` | 仅宿主（插件管理页）可调用，插件 token 一律 403 |
+
+### KV 存储（`/api/kv`）
+
+每个插件的数据保存在 `%APPDATA%\kite\plugin-data\<插件id>\kv.json`，按 token 归属自动隔离：
+
+```js
+await api("/api/kv/theme", { value: { dark: true } }); // POST 写入（value 可为任意 JSON）
+const { exists, value } = await api("/api/kv/theme");   // GET 读取；不存在返回 { exists: false }
+const { keys } = await api("/api/kv");                  // GET 列出所有 key
+await api("/api/kv/theme", undefined, "DELETE");        // DELETE 删除
+```
+
+## 打包与发布（插件市场）
+
+把插件目录压缩成 zip（`plugin.json` 在压缩包**根目录**），在 `registry.json` 里登记：
+
+```json
+{
+  "plugins": [
+    {
+      "id": "my-plugin",
+      "name": "我的插件",
+      "version": "0.1.0",
+      "description": "一句话说明",
+      "author": "you",
+      "permissions": ["mysql"],
+      "downloadUrl": "https://example.com/kite-market/my-plugin-0.1.0.zip",
+      "sha256": "<zip 的 sha256，强烈建议>"
+    }
+  ]
+}
+```
+
+在「插件管理 → 插件市场」里填入 `registry.json` 的 URL 后即可刷新、安装、更新；也可以把 zip 直接拖进管理页离线安装。
+
+### 安装流程与安全约束
+
+1. 校验 `sha256`（若提供），不一致直接拒绝。
+2. 解压到临时目录，拒绝任何 `..` / 绝对路径（zip-slip）。
+3. 校验 `plugin.json` 的 `id` 合法，且与市场条目的 `id` 一致。
+4. 原子替换 `plugins/<id>/`，随后触发热加载。
+
+> 发布前建议在 zip 之外再提供 `sha256`；签名校验（ed25519）在路线图中（P0）。
+
+## 本地开发技巧
+
+- 直接改 `%APPDATA%\kite\plugins\<id>\` 下的文件，保存即生效（窗口自动刷新）。
+- 也可在仓库里写插件、复制到该目录；`plugins/` 下的 MySQL / Redis 是出厂种子（首次启动时才复制）。
+- 调试输出可以在页面里用 `console.log`，或在 Kite 插件公共 API 返回 400 时看响应里的 `error` 字段。
+- 想卸载重来：在「插件管理」里点卸载；或用「恢复出厂插件」把内置的两个覆盖回来。
