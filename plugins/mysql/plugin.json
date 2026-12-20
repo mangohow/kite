@@ -1,0 +1,16 @@
+{
+  "id": "mysql",
+  "name": "MySQL",
+  "version": "0.1.0",
+  "description": "管理 MySQL 连接，浏览库和表、执行 SQL，支持接入大模型用自然语言生成 SQL",
+  "author": "Kite",
+  "permissions": ["mysql", "llm"],
+  "commands": [
+    {
+      "id": "open",
+      "title": "MySQL",
+      "subtitle": "连接 · 库表 · 执行 SQL · AI 生成 SQL",
+      "keywords": "mysql sql database db 数据库 查询"
+    }
+  ]
+}

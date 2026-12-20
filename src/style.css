@@ -1,0 +1,251 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f7f8fb;
+  --fg: #14161c;
+  --muted: #6f7787;
+  --faint: #9aa1ae;
+  --card: #ffffff;
+  --hover: #f1f3f7;
+  --border: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.14);
+  --accent: #4f6bfe;
+  --accent-2: #7c5cff;
+  --accent-soft: rgba(79, 107, 254, 0.1);
+  --shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+  --kbd-bg: #ffffff;
+  --kbd-shadow: 0 1px 0 rgba(15, 23, 42, 0.12);
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101217;
+    --fg: #eef1f6;
+    --muted: #8e96a5;
+    --faint: #6a7282;
+    --card: #171a21;
+    --hover: #1b1f28;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.14);
+    --accent: #6e86ff;
+    --accent-2: #9b7dff;
+    --accent-soft: rgba(110, 134, 255, 0.14);
+    --shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+    --kbd-bg: #1b1f27;
+    --kbd-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow: hidden;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+#app { display: flex; flex-direction: column; height: 100%; }
+
+.search { display: flex; align-items: center; gap: 12px; padding: 14px 18px 12px; flex: none; }
+
+.brand {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow: 0 6px 16px rgba(79, 107, 254, 0.35);
+}
+.brand svg { width: 19px; height: 19px; }
+
+#q {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 450;
+  color: inherit;
+  letter-spacing: 0.1px;
+}
+#q::placeholder { color: var(--faint); font-weight: 400; }
+
+.hotkey { display: flex; align-items: center; gap: 4px; flex: none; }
+
+kbd {
+  font: 11px/1 ui-monospace, "Cascadia Code", Consolas, monospace;
+  color: var(--muted);
+  background: var(--kbd-bg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 3px 5px;
+  box-shadow: var(--kbd-shadow);
+}
+
+.search-line {
+  height: 1px;
+  flex: none;
+  margin: 0 8px;
+  background: linear-gradient(90deg, transparent, var(--border) 14%, var(--border) 86%, transparent);
+}
+
+.results-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 6px 8px 0; }
+
+.results { list-style: none; margin: 0; padding: 0 0 6px; overflow-y: auto; flex: 1; }
+.results::-webkit-scrollbar { width: 8px; }
+.results::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted) 35%, transparent);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+.item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  cursor: default;
+  animation: rise 0.16s ease both;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+
+.item .glyph {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--hover);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+.item .glyph svg { width: 17px; height: 17px; }
+
+.item.active { background: var(--accent-soft); }
+.item.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, var(--accent), var(--accent-2));
+}
+.item.active .glyph {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #fff;
+  border-color: transparent;
+}
+
+.text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.title {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.title mark { background: transparent; color: var(--accent); }
+.sub {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag {
+  flex: none;
+  font-size: 11px;
+  color: var(--faint);
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+
+.icon-db { color: #2563eb; }
+.icon-zap { color: #e11d48; }
+.item.active .glyph { color: #fff; }
+
+.enter {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.item.active .enter { opacity: 1; }
+
+.empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--muted);
+  padding: 24px;
+  text-align: center;
+}
+.empty[hidden] { display: none; }
+.empty svg { width: 36px; height: 36px; opacity: 0.4; margin-bottom: 4px; }
+.empty b { font-weight: 600; color: var(--fg); font-size: 14px; }
+.empty span { font-size: 12px; }
+
+.result {
+  margin: 0 8px 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  font: 12.5px/1.55 ui-monospace, "Cascadia Code", Consolas, monospace;
+  white-space: pre-wrap;
+  color: var(--fg);
+  max-height: 120px;
+  overflow: auto;
+  animation: rise 0.16s ease both;
+}
+.result[hidden] { display: none; }
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 18px 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+  flex: none;
+}
+.hints { display: flex; gap: 14px; }
+.hints span { display: inline-flex; align-items: center; gap: 4px; }
+.hints kbd { font-size: 10px; padding: 2px 4px; }
+.brandline { letter-spacing: 0.14em; font-size: 10.5px; color: var(--faint); }
+.brandline em { font-style: normal; opacity: 0.7; margin-left: 4px; }

@@ -1,0 +1,131 @@
+# Kite
+
+类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。
+
+## 运行
+
+开发（热重载）：
+
+```sh
+bun install
+bun run generate   # 改了 Go 的导出方法后重新生成 src/mygo.ts
+bun run dev
+```
+
+打包（生成 `build/windows-amd64/kite.exe`）：
+
+```sh
+./node_modules/.bin/mygo build -skip-installer
+```
+
+## 启动器
+
+- 全局快捷键唤起 / 收起：按 `Alt+Shift+Space`、`Ctrl+Alt+Space`、`Alt+Space`、`Ctrl+Shift+Space` 顺序尝试注册，失败自动回退（本机实际生效的是 `Ctrl+Alt+Space`）
+- 无边框、置顶、不占任务栏的 Panel，显示在光标所在显示器从上往下 1/3 处
+- 失焦自动隐藏（开发调试可设 `KITE_KEEP_OPEN=1` 保持窗口）
+- 输入即过滤：内置命令（含「插件管理」）+ 插件命令 + 本机已安装应用，结果按 **命令 / 插件 / 应用** 分组展示，命中文字高亮；应用项显示系统真实图标（`Shell.FileIcon`，按应用缓存 PNG data URL）；回车 / 点击执行
+- Go ↔ TypeScript 类型安全 IPC（`mygo generate` 生成 `src/mygo.ts`）
+- 单实例锁；关窗变隐藏，退出时才真正关闭
+
+## 插件系统
+
+**插件存放在用户插件目录，独立于主程序；不内嵌进 exe 后就不看内嵌版本。**
+
+- 插件目录：`%APPDATA%\kite\plugins\<id>\`（即 `os.UserConfigDir()/kite/plugins`）
+- 出厂插件（MySQL、Redis）放在仓库 `plugins/` 里只作种子：**首次启动**时复制到用户插件目录并写 `.seeded` 标记；此后删掉 = 卸载，不会自动装回。可在「插件管理 → 恢复出厂插件」重新覆盖。
+- **热加载**：后台每 1.5s 比对插件目录签名（路径 + 大小 + mtime）。有任何变化就重扫所有 `plugin.json`：
+  - 新装 / 更新的插件立刻出现在启动器搜索里；
+  - 已打开的插件窗口自动 `location.reload()` 拿到新页面；
+  - 被删掉的插件：窗口自动关闭、命令从启动器消失；
+  - 全程不需要重启主程序。
+- **权限隔离**：每个插件有独立的 API token。`plugin.json` 的 `permissions` 声明可访问的 API scope（如 `mysql`、`llm`、`redis`），访问 `/api/<scope>/*` 时校验所属插件是否声明了该 scope，越权返回 403；`/api/plugins/*` 与 `/api/market/*` 只允许宿主页面（插件管理页）的 token 调用。
+- 插件页面由本地 HTTP 服务提供：`http://127.0.0.1:<随机端口>/plugins/<id>/index.html?token=<插件 token>`，页面用 `X-Kite-Token` 请求业务 API。
+- 运行时新增能力：写一个 `/api/<scope>/...` 的 handler 并在插件 `plugin.json` 的 `permissions` 里声明同样名字即可。
+
+### plugin.json
+
+```json
+{
+  "id": "mysql",
+  "name": "MySQL",
+  "version": "0.1.0",
+  "description": "管理 MySQL 连接，浏览库表、执行 SQL，支持用自然语言生成 SQL",
+  "author": "Kite",
+  "permissions": ["mysql", "llm"],
+  "commands": [
+    { "id": "open", "title": "MySQL", "subtitle": "连接 · 库表 · 执行 SQL · AI 生成 SQL", "keywords": "mysql sql" }
+  ]
+}
+```
+
+## 插件市场
+
+- 管理入口：启动器搜 `plugin` 或 `插件` → 「插件管理」。
+- 市场数据就是一份 `registry.json`（把地址填进「插件市场 → registry.json 地址」并保存）：
+
+```json
+{
+  "plugins": [
+    {
+      "id": "mysql",
+      "name": "MySQL",
+      "version": "0.1.0",
+      "description": "…",
+      "author": "Kite",
+      "permissions": ["mysql", "llm"],
+      "downloadUrl": "https://example.com/kite-market/mysql-0.1.0.zip",
+      "sha256": "<zip 的 sha256（可选，强烈建议）>"
+    }
+  ]
+}
+```
+
+- 页面支持：刷新市场、安装（版本不同即视为更新）、卸载、重新扫描、恢复出厂插件、从本地 zip 安装。
+- 安装流程：下载 zip（或 multipart 上传）→ 校验 `sha256`（若提供）→ 校验 `plugin.json` 的 `id` 与市场条目一致 → 拒绝 zip-slip 路径 → 解压到 `.install-*` 临时目录 → 原子替换 `plugins/<id>/` → 触发热加载。
+- 相关 API（需宿主 token）：`GET/POST /api/market/config`、`GET /api/market/list`、`POST /api/market/install`、`POST /api/market/install-upload`、`GET /api/plugins`、`POST /api/plugins/{reload,uninstall,reset-bundled,open}`。
+
+## 内置插件
+
+### MySQL（`permissions: ["mysql", "llm"]`）
+
+- 连接管理：新建 / 编辑 / 删除 / 测试连接（存到 `%APPDATA%\kite\config.json`）
+- 浏览：数据库 → 表 → 列（类型、主键、注释），点击表自动 `SELECT * FROM <db>.<table> LIMIT 100`
+- 执行 SQL：`Ctrl+Enter`；支持**执行选中片段**；`SELECT/SHOW/DESC/EXPLAIN/WITH/TABLE/VALUES/CALL` 返回结果表（行号、最多 500 行，超出标记截断，**导出 CSV**），其余返回影响行数 / 最后插入 ID
+- 查询历史：成功执行的语句存入 localStorage（最近 30 条，连续重复不记），可从编辑器工具栏「历史」回填
+- 首屏引导：没有连接时显示欢迎页（新建连接 / 配置大模型 + 三项能力说明）
+- AI 生成 SQL：右上角「模型设置」填 OpenAI 兼容接口（Base URL / API Key / Model，如 `https://api.deepseek.com/v1` + `deepseek-chat`）；按当前库的表结构拼上下文，只输出 SQL，可再手工修改后执行
+
+### Redis（`permissions: ["redis"]`）
+
+- 连接管理（host / port / password / 默认 DB）；首屏无连接时显示欢迎引导
+- 数据库列表：`INFO keyspace` 解析每个 db 的 key 数量
+- Key 浏览：`SCAN` + pattern、分页「加载更多」/ 刷新、每行显示类型徽标与 TTL
+- Key 详情：string / hash / list / set / zset / stream；String 值是 JSON 时自动格式化；支持复制 Key / 复制值、删除 key
+- 新建 Key：`POST /api/redis/set` 写入 String（可带 TTL），保存后自动刷新列表
+
+> 本机没有 MySQL / Redis 服务时，连接测试和查询会报错，这属正常；装上服务后即可使用。
+
+## 目录结构
+
+| 路径 | 说明 |
+|---|---|
+| `main.go` | 启动器窗口、全局热键、IPC 服务（`Launcher`） |
+| `plugin_host.go` | 插件目录种子 / 热加载 watcher / 权限校验 / 本地 HTTP / 插件与管理窗口 |
+| `plugin_market.go` | 插件管理 API、市场 registry、zip 安装（含 zip-slip 校验） |
+| `plugin_mysql.go` / `plugin_redis.go` | MySQL、Redis 插件后端 API |
+| `plugin_llm.go` | OpenAI 兼容 `/chat/completions` 调用与通用模型设置 |
+| `plugin_store.go` | `%APPDATA%\kite\config.json` 读写（连接、LLM、市场地址） |
+| `plugin_market_test.go` | zip 安装、id 校验、zip-slip 的单元测试 |
+| `plugins/` | 出厂插件源码（第一次启动复制到用户目录） |
+| `manager/` | 宿主自带的插件管理页面（内嵌） |
+| `index.html` / `src/` / `src/mygo.ts` | 启动器前端（`mygo.ts` 为生成文件） |
+
+## 环境提示
+
+- 需要 Go 1.27+、Bun；Windows 需要 WebView2 Runtime（`mygo doctor` 可检查）
+- 在受限 / 沙箱终端里跑，WebView2 加载页面可能报 `COREWEBVIEW2_WEB_ERROR_STATUS 9`（ConnectionAborted）。
+  此时给进程加 `--no-sandbox` 即可，普通桌面终端一般不用：
+
+```sh
+WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--no-sandbox" bun run dev
+```

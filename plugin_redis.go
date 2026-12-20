@@ -1,0 +1,471 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+)
+
+type redisReq struct {
+	ConnID   string   `json:"connId"`
+	DB       int      `json:"db"`
+	Host     string   `json:"host"`
+	Port     int      `json:"port"`
+	Password string   `json:"password"`
+	Pattern  string   `json:"pattern"`
+	Cursor   string   `json:"cursor"`
+	Key      string   `json:"key"`
+	Keys     []string `json:"keys"`
+	Value    string   `json:"value"`
+	TTL      int64    `json:"ttl"`
+}
+
+func registerRedisRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/redis/conns", handleRedisConns)
+	mux.HandleFunc("/api/redis/test", handleRedisTest)
+	mux.HandleFunc("/api/redis/databases", handleRedisDatabases)
+	mux.HandleFunc("/api/redis/scan", handleRedisScan)
+	mux.HandleFunc("/api/redis/key", handleRedisKey)
+	mux.HandleFunc("/api/redis/set", handleRedisSet)
+	mux.HandleFunc("/api/redis/delete", handleRedisDelete)
+}
+
+// handleRedisSet 新建或覆盖一个 String 类型的 Key（可带秒级 TTL）。
+func handleRedisSet(w http.ResponseWriter, r *http.Request) {
+	if !methodOnly(w, r, http.MethodPost) {
+		return
+	}
+	var req redisReq
+	if err := decodeBody(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if strings.TrimSpace(req.Key) == "" {
+		writeErr(w, http.StatusBadRequest, errors.New("Key 不能为空"))
+		return
+	}
+	conn, err := req.resolveConn()
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	rdb, err := openRedis(conn, req.DB)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("连接失败: %w", err))
+		return
+	}
+	defer rdb.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	var exp time.Duration
+	if req.TTL > 0 {
+		exp = time.Duration(req.TTL) * time.Second
+	}
+	if err := rdb.Set(ctx, req.Key, req.Value, exp).Err(); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func handleRedisConns(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, map[string]any{"conns": loadConfig().RedisConns})
+	case http.MethodPost:
+		var in RedisConn
+		if err := decodeBody(r, &in); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		if strings.TrimSpace(in.Name) == "" {
+			writeErr(w, http.StatusBadRequest, errors.New("请填写连接名称"))
+			return
+		}
+		in.Name = strings.TrimSpace(in.Name)
+		in.Host = defaultStr(in.Host, "127.0.0.1")
+		in.Port = defaultInt(in.Port, 6379)
+		var saved RedisConn
+		_, err := updateConfig(func(c *AppConfig) {
+			if in.ID != "" {
+				for i := range c.RedisConns {
+					if c.RedisConns[i].ID == in.ID {
+						c.RedisConns[i] = in
+						saved = in
+						return
+					}
+				}
+			}
+			in.ID = newID()
+			c.RedisConns = append(c.RedisConns, in)
+			saved = in
+		})
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"conn": saved})
+	case http.MethodDelete:
+		id := r.URL.Query().Get("id")
+		if _, err := updateConfig(func(c *AppConfig) {
+			kept := make([]RedisConn, 0, len(c.RedisConns))
+			for _, x := range c.RedisConns {
+				if x.ID != id {
+					kept = append(kept, x)
+				}
+			}
+			c.RedisConns = kept
+		}); err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	default:
+		writeErr(w, http.StatusMethodNotAllowed, fmt.Errorf("不支持的请求方法 %s", r.Method))
+	}
+}
+
+func (req redisReq) resolveConn() (RedisConn, error) {
+	if req.ConnID != "" {
+		for _, c := range loadConfig().RedisConns {
+			if c.ID == req.ConnID {
+				return c, nil
+			}
+		}
+		return RedisConn{}, errors.New("找不到连接，请重新选择")
+	}
+	return RedisConn{
+		Host:     defaultStr(req.Host, "127.0.0.1"),
+		Port:     defaultInt(req.Port, 6379),
+		Password: req.Password,
+	}, nil
+}
+
+func openRedis(c RedisConn, db int) (*redis.Client, error) {
+	rdb := redis.NewClient(&redis.Options{
+		Addr:         net.JoinHostPort(defaultStr(c.Host, "127.0.0.1"), strconv.Itoa(defaultInt(c.Port, 6379))),
+		Password:     c.Password,
+		DB:           db,
+		DialTimeout:  6 * time.Second,
+		ReadTimeout:  6 * time.Second,
+		WriteTimeout: 6 * time.Second,
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	if err := rdb.Ping(ctx).Err(); err != nil {
+		_ = rdb.Close()
+		return nil, err
+	}
+	return rdb, nil
+}
+
+func handleRedisTest(w http.ResponseWriter, r *http.Request) {
+	if !methodOnly(w, r, http.MethodPost) {
+		return
+	}
+	var req redisReq
+	if err := decodeBody(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	conn, err := req.resolveConn()
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	rdb, err := openRedis(conn, req.DB)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("连接失败: %w", err))
+		return
+	}
+	_ = rdb.Close()
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+type redisDBInfo struct {
+	Index   int   `json:"index"`
+	Keys    int64 `json:"keys"`
+	Expires int64 `json:"expires"`
+}
+
+func handleRedisDatabases(w http.ResponseWriter, r *http.Request) {
+	if !methodOnly(w, r, http.MethodPost) {
+		return
+	}
+	var req redisReq
+	if err := decodeBody(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	conn, err := req.resolveConn()
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	rdb, err := openRedis(conn, 0)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("连接失败: %w", err))
+		return
+	}
+	defer rdb.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	count := 16
+	if cfg, err := rdb.ConfigGet(ctx, "databases").Result(); err == nil {
+		if v, err := strconv.Atoi(cfg["databases"]); err == nil && v > 0 && v <= 1024 {
+			count = v
+		}
+	}
+	list := make([]redisDBInfo, count)
+	for i := range list {
+		list[i].Index = i
+	}
+	if info, err := rdb.Info(ctx, "keyspace").Result(); err == nil {
+		for _, line := range strings.Split(info, "\n") {
+			line = strings.TrimSpace(line)
+			if !strings.HasPrefix(line, "db") {
+				continue
+			}
+			colon := strings.Index(line, ":")
+			if colon < 0 {
+				continue
+			}
+			idx, err := strconv.Atoi(strings.TrimPrefix(line[:colon], "db"))
+			if err != nil || idx < 0 || idx >= count {
+				continue
+			}
+			for _, kv := range strings.Split(line[colon+1:], ",") {
+				parts := strings.SplitN(kv, "=", 2)
+				if len(parts) != 2 {
+					continue
+				}
+				n, _ := strconv.ParseInt(parts[1], 10, 64)
+				switch parts[0] {
+				case "keys":
+					list[idx].Keys = n
+				case "expires":
+					list[idx].Expires = n
+				}
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"databases": list, "count": count})
+}
+
+type redisKeyInfo struct {
+	Key  string `json:"key"`
+	Type string `json:"type"`
+	TTL  int64  `json:"ttl"`
+}
+
+func handleRedisScan(w http.ResponseWriter, r *http.Request) {
+	if !methodOnly(w, r, http.MethodPost) {
+		return
+	}
+	var req redisReq
+	if err := decodeBody(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	conn, err := req.resolveConn()
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	rdb, err := openRedis(conn, req.DB)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("连接失败: %w", err))
+		return
+	}
+	defer rdb.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	cursor, _ := strconv.ParseUint(defaultStr(req.Cursor, "0"), 10, 64)
+	keys, next, err := rdb.Scan(ctx, cursor, defaultStr(req.Pattern, "*"), 100).Result()
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+
+	pipe := rdb.Pipeline()
+	typeCmds := make([]*redis.StatusCmd, len(keys))
+	ttlCmds := make([]*redis.Cmd, len(keys))
+	for i, k := range keys {
+		typeCmds[i] = pipe.Type(ctx, k)
+		ttlCmds[i] = pipe.Do(ctx, "TTL", k)
+	}
+	_, _ = pipe.Exec(ctx)
+
+	out := make([]redisKeyInfo, 0, len(keys))
+	for i, k := range keys {
+		ki := redisKeyInfo{Key: k, Type: typeCmds[i].Val(), TTL: -2}
+		if v, err := ttlCmds[i].Int64(); err == nil {
+			ki.TTL = v
+		}
+		out = append(out, ki)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"keys":   out,
+		"cursor": strconv.FormatUint(next, 10),
+	})
+}
+
+func handleRedisKey(w http.ResponseWriter, r *http.Request) {
+	if !methodOnly(w, r, http.MethodPost) {
+		return
+	}
+	var req redisReq
+	if err := decodeBody(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if req.Key == "" {
+		writeErr(w, http.StatusBadRequest, errors.New("缺少 key"))
+		return
+	}
+	conn, err := req.resolveConn()
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	rdb, err := openRedis(conn, req.DB)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("连接失败: %w", err))
+		return
+	}
+	defer rdb.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	typ, err := rdb.Type(ctx, req.Key).Result()
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	resp := map[string]any{
+		"key":    req.Key,
+		"type":   typ,
+		"ttl":    int64(-2),
+		"exists": typ != "none",
+	}
+	if ttl, err := rdb.Do(ctx, "TTL", req.Key).Int64(); err == nil {
+		resp["ttl"] = ttl
+	}
+
+	switch typ {
+	case "none":
+	case "string":
+		v, err := rdb.Get(ctx, req.Key).Result()
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		resp["length"] = len(v)
+		resp["value"] = truncateStr(v, 200000)
+	case "hash":
+		m, err := rdb.HGetAll(ctx, req.Key).Result()
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		fields := make([]string, 0, len(m))
+		for f := range m {
+			fields = append(fields, f)
+		}
+		sort.Strings(fields)
+		pairs := make([][2]string, 0, len(fields))
+		for _, f := range fields {
+			pairs = append(pairs, [2]string{f, m[f]})
+		}
+		resp["pairs"] = pairs
+		resp["length"] = len(pairs)
+	case "list":
+		arr, err := rdb.LRange(ctx, req.Key, 0, 499).Result()
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		resp["items"] = arr
+		resp["length"] = rdb.LLen(ctx, req.Key).Val()
+	case "set":
+		arr, err := rdb.SMembers(ctx, req.Key).Result()
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		sort.Strings(arr)
+		resp["items"] = arr
+		resp["length"] = rdb.SCard(ctx, req.Key).Val()
+	case "zset":
+		zs, err := rdb.ZRangeWithScores(ctx, req.Key, 0, 499).Result()
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		items := make([]map[string]any, 0, len(zs))
+		for _, z := range zs {
+			items = append(items, map[string]any{"member": z.Member, "score": z.Score})
+		}
+		resp["items"] = items
+		resp["length"] = rdb.ZCard(ctx, req.Key).Val()
+	case "stream":
+		resp["length"] = rdb.XLen(ctx, req.Key).Val()
+		msgs, _ := rdb.XRangeN(ctx, req.Key, "-", "+", 20).Result()
+		items := make([]map[string]any, 0, len(msgs))
+		for _, m := range msgs {
+			items = append(items, map[string]any{"id": m.ID, "values": m.Values})
+		}
+		resp["items"] = items
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func handleRedisDelete(w http.ResponseWriter, r *http.Request) {
+	if !methodOnly(w, r, http.MethodPost) {
+		return
+	}
+	var req redisReq
+	if err := decodeBody(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if len(req.Keys) == 0 {
+		writeErr(w, http.StatusBadRequest, errors.New("没有要删除的 key"))
+		return
+	}
+	conn, err := req.resolveConn()
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	rdb, err := openRedis(conn, req.DB)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, fmt.Errorf("连接失败: %w", err))
+		return
+	}
+	defer rdb.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	n, err := rdb.Del(ctx, req.Keys...).Result()
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": n})
+}

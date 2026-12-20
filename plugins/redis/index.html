@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Redis</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo redis">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M13 3 5 13.5h5L10 21l8-10.5h-5z" />
+          </svg>
+        </span>
+        <div class="brand-text">
+          <b>Redis</b>
+          <span class="conn-state" id="connState">未连接</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="side-head">
+          <span>连接</span>
+          <button class="icon-btn" id="btnNewConn" title="新建连接">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+          </button>
+        </div>
+        <ul id="connList" class="conn-list"></ul>
+      </aside>
+
+      <main class="main" id="main">
+        <section class="welcome" id="welcome" hidden>
+          <span class="welcome-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M13 3 5 13.5h5L10 21l8-10.5h-5z" />
+            </svg>
+          </span>
+          <h1>连接一个 Redis 实例</h1>
+          <p>按 DB 浏览 Key，查看各类型的值与 TTL，也可以直接新建或删除。</p>
+          <div class="welcome-actions">
+            <button class="btn primary" id="btnWelcomeNew">新建连接</button>
+          </div>
+          <ul class="welcome-feats">
+            <li><b>DB 总览</b><span>每个 db 的 key 数量与过期统计</span></li>
+            <li><b>类型化视图</b><span>string / hash / list / set / zset / stream</span></li>
+            <li><b>日常操作</b><span>SCAN 分页、复制、新建与删除 Key</span></li>
+          </ul>
+        </section>
+
+        <div class="toolbar">
+          <select id="dbSelect"><option value="0">db0</option></select>
+          <div class="search-field">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="M16 16l4.5 4.5" />
+            </svg>
+            <input id="pattern" type="text" value="*" placeholder="匹配模式，如 user:*" spellcheck="false" />
+          </div>
+          <button class="btn primary" id="btnScan">搜索</button>
+          <button class="btn ghost icon-only" id="btnRefresh" title="重新扫描当前 DB">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4" />
+            </svg>
+          </button>
+          <span class="spacer"></span>
+          <span class="count" id="keyCount"></span>
+          <button class="btn" id="btnNewKey">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+            新建 Key
+          </button>
+        </div>
+
+        <div class="split">
+          <section class="keys-card">
+            <div class="keys-scroll">
+              <table class="keys-table">
+                <thead>
+                  <tr><th>Key</th><th>类型</th><th>TTL</th></tr>
+                </thead>
+                <tbody id="keysBody"></tbody>
+              </table>
+            </div>
+            <div class="keys-foot"><button class="btn small" id="btnMore" hidden>加载更多</button></div>
+          </section>
+
+          <section class="detail-card" id="detail">
+            <div class="empty">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+                <path d="M3.5 9.5h17M8 14h8" />
+              </svg>
+              <b>选择一个 Key</b>
+              <span>右侧会显示类型、TTL 与具体内容</span>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <div class="modal-mask" id="connModal" hidden>
+      <div class="modal">
+        <div class="modal-head">
+          <h3 id="connModalTitle">新建连接</h3>
+          <button class="icon-btn" id="btnCloseConn" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="field">
+          <label>名称</label>
+          <input type="text" id="fName" placeholder="例如：本地缓存" />
+        </div>
+        <div class="row">
+          <div class="field" style="flex: 2">
+            <label>主机</label>
+            <input type="text" id="fHost" value="127.0.0.1" />
+          </div>
+          <div class="field" style="flex: 1">
+            <label>端口</label>
+            <input type="number" id="fPort" value="6379" />
+          </div>
+        </div>
+        <div class="row">
+          <div class="field" style="flex: 2">
+            <label>密码 <span class="opt">可选</span></label>
+            <input type="password" id="fPass" placeholder="没有密码可留空" />
+          </div>
+          <div class="field" style="flex: 1">
+            <label>默认 DB</label>
+            <input type="number" id="fDb" value="0" min="0" />
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button class="btn" id="btnTestConn">测试连接</button>
+          <span class="spacer"></span>
+          <button class="btn ghost" id="btnCancelConn">取消</button>
+          <button class="btn primary" id="btnSaveConn">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-mask" id="keyModal" hidden>
+      <div class="modal">
+        <div class="modal-head">
+          <h3>新建 Key</h3>
+          <button class="icon-btn" id="btnCloseKey" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <p class="hint">写入一个 String 类型的 Key；同名 Key 会被覆盖。</p>
+        <div class="field">
+          <label>Key</label>
+          <input type="text" id="kKey" placeholder="例如：user:1001" spellcheck="false" />
+        </div>
+        <div class="field">
+          <label>类型</label>
+          <div class="static-value">String</div>
+        </div>
+        <div class="field">
+          <label>值</label>
+          <textarea id="kVal" rows="4" placeholder="要写入的字符串值（支持多行 / JSON）"></textarea>
+        </div>
+        <div class="field">
+          <label>TTL（秒，可选）</label>
+          <input type="number" id="kTTL" min="1" placeholder="留空表示永不过期" />
+        </div>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button class="btn ghost" id="btnCancelKey">取消</button>
+          <button class="btn primary" id="btnSaveKey">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" hidden></div>
+    <script src="app.js"></script>
+  </body>
+</html>

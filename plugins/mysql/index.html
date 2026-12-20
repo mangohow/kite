@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MySQL</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <ellipse cx="12" cy="5.5" rx="7.5" ry="3" />
+            <path d="M4.5 5.5v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6" />
+            <path d="M4.5 11.5v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6" />
+          </svg>
+        </span>
+        <div class="brand-text">
+          <b>MySQL</b>
+          <span class="conn-state" id="connState">未连接</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="btn ghost" id="btnModel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
+          </svg>
+          模型设置
+        </button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="side-section">
+          <div class="side-head">
+            <span>连接</span>
+            <button class="icon-btn" id="btnNewConn" title="新建连接">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+            </button>
+          </div>
+          <ul id="connList" class="conn-list"></ul>
+        </div>
+        <div class="side-section grow">
+          <div class="side-head">
+            <span>数据库</span>
+            <span class="count" id="dbCount"></span>
+          </div>
+          <ul id="dbList" class="tree"></ul>
+        </div>
+      </aside>
+
+      <main class="main" id="main">
+        <section class="welcome" id="welcome" hidden>
+          <span class="welcome-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <ellipse cx="12" cy="5.5" rx="7.5" ry="3" />
+              <path d="M4.5 5.5v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6" />
+              <path d="M4.5 11.5v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6" />
+            </svg>
+          </span>
+          <h1>连接一个 MySQL 实例</h1>
+          <p>浏览库表结构、执行 SQL，或者用自然语言让大模型替你写查询。</p>
+          <div class="welcome-actions">
+            <button class="btn primary" id="btnWelcomeNew">新建连接</button>
+            <button class="btn ghost" id="btnWelcomeModel">配置大模型</button>
+          </div>
+          <ul class="welcome-feats">
+            <li><b>结构浏览</b><span>库 / 表 / 字段一眼看清，点表即查</span></li>
+            <li><b>高效查询</b><span>选中执行、历史记录、CSV 导出</span></li>
+            <li><b>AI 辅助</b><span>按真实表结构生成 SQL，改完即执行</span></li>
+          </ul>
+        </section>
+        <section class="editor-card">
+          <div class="editor-bar">
+            <div class="editor-target">
+              <span class="dot-mini"></span>
+              <span id="editorTarget">选择连接后执行 SQL</span>
+            </div>
+            <div class="editor-tools">
+              <button class="btn ghost small" id="btnHistory" title="查询历史">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                  <path d="M3 4v4h4" />
+                  <path d="M12 8v4l2.5 1.5" />
+                </svg>
+                历史
+              </button>
+              <button class="btn primary" id="btnRun">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z" /></svg>
+                执行 <kbd>Ctrl ↵</kbd>
+              </button>
+            </div>
+          </div>
+          <textarea id="sql" spellcheck="false" placeholder="SELECT 1;"></textarea>
+        </section>
+
+        <section class="ai-bar">
+          <span class="ai-badge">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
+            </svg>
+            AI
+          </span>
+          <input id="nl" type="text" placeholder="描述你想查什么… 例如：查询最近 7 天注册的用户数" />
+          <button class="btn" id="btnGen">生成 SQL</button>
+        </section>
+
+        <section class="result-card">
+          <div class="result-meta" id="resultMeta"><span class="muted">查询结果</span></div>
+          <div class="result-body" id="resultBody">
+            <div class="empty">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3.5" y="5" width="17" height="14" rx="2.5" />
+                <path d="M3.5 9.5h17M9 9.5V19" />
+              </svg>
+              <b>暂无查询结果</b>
+              <span>执行一条 SQL，或点击左侧的表名查看数据</span>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="modal-mask" id="connModal" hidden>
+      <div class="modal">
+        <div class="modal-head">
+          <h3 id="connModalTitle">新建连接</h3>
+          <button class="icon-btn" id="btnCloseConn" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="field">
+          <label>名称</label>
+          <input type="text" id="fName" placeholder="例如：本地开发库" />
+        </div>
+        <div class="row">
+          <div class="field" style="flex: 2">
+            <label>主机</label>
+            <input type="text" id="fHost" value="127.0.0.1" />
+          </div>
+          <div class="field" style="flex: 1">
+            <label>端口</label>
+            <input type="number" id="fPort" value="3306" />
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label>用户名</label>
+            <input type="text" id="fUser" value="root" />
+          </div>
+          <div class="field">
+            <label>密码</label>
+            <input type="password" id="fPass" placeholder="留空表示无密码" />
+          </div>
+        </div>
+        <div class="field">
+          <label>默认数据库 <span class="opt">可选</span></label>
+          <input type="text" id="fDb" placeholder="留空则在连接后选择" />
+        </div>
+        <div class="modal-actions">
+          <button class="btn" id="btnTestConn">测试连接</button>
+          <span class="spacer"></span>
+          <button class="btn ghost" id="btnCancelConn">取消</button>
+          <button class="btn primary" id="btnSaveConn">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-mask" id="modelModal" hidden>
+      <div class="modal">
+        <div class="modal-head">
+          <h3>大模型设置</h3>
+          <button class="icon-btn" id="btnCloseModel" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <p class="hint">用于「自然语言生成 SQL」，填写任意 OpenAI 兼容接口即可。</p>
+        <div class="field">
+          <label>Base URL</label>
+          <input type="text" id="mBase" placeholder="https://api.deepseek.com/v1" />
+        </div>
+        <div class="field">
+          <label>API Key</label>
+          <input type="password" id="mKey" placeholder="sk-…" />
+        </div>
+        <div class="field">
+          <label>模型</label>
+          <input type="text" id="mModel" placeholder="deepseek-chat" />
+        </div>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button class="btn ghost" id="btnCancelModel">取消</button>
+          <button class="btn primary" id="btnSaveModel">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-mask" id="historyModal" hidden>
+      <div class="modal wide">
+        <div class="modal-head">
+          <h3>查询历史</h3>
+          <div class="hist-head-tools">
+            <button class="btn ghost small" id="btnClearHist">清空</button>
+            <button class="icon-btn" id="btnCloseHist" title="关闭">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+            </button>
+          </div>
+        </div>
+        <div class="hist-list" id="histList"></div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" hidden></div>
+    <script src="app.js"></script>
+  </body>
+</html>

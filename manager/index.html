@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>插件管理 · Kite</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <span class="logo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
+            <path d="M12 2.8 19.6 9.6 12 21.4 4.4 9.6z" />
+            <path d="M4.4 9.6h15.2M12 2.8v18.6" />
+          </svg>
+        </span>
+        <div class="brand-text">
+          <b>Kite</b>
+          <span class="sep">/</span>
+          <span class="muted">插件管理</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="btn ghost" id="btnReload">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4" />
+          </svg>
+          重新扫描
+        </button>
+        <button class="btn ghost" id="btnReset">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 4v4h4" />
+          </svg>
+          恢复出厂插件
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <div class="banner">
+        <span class="dot"></span>
+        插件独立存放在磁盘目录，安装、修改或卸载后自动热加载，无需重启 Kite
+      </div>
+      <section class="section">
+        <div class="section-head">
+          <div class="section-title">
+            <h2>已安装插件</h2>
+            <span class="count" id="installedCount"></span>
+          </div>
+          <span class="path" id="pluginsDir"></span>
+        </div>
+        <div id="installedList" class="cards"></div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <div class="section-title">
+            <h2>插件市场</h2>
+            <span class="count">registry.json · 下载 zip 安装</span>
+          </div>
+        </div>
+        <div class="market-bar">
+          <div class="url-field">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+              <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+            </svg>
+            <input id="marketUrl" type="text" placeholder="registry.json 地址，例如 https://example.com/kite-market/registry.json" />
+          </div>
+          <button class="btn ghost" id="btnSaveMarket">保存地址</button>
+          <button class="btn primary" id="btnMarketRefresh">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4" />
+            </svg>
+            刷新市场
+          </button>
+        </div>
+        <div id="marketList" class="cards">
+          <div class="empty-market">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z" />
+              <path d="M4 8.5 12 13l8-4.5M12 13v7" />
+            </svg>
+            <b>配置 registry 地址后点「刷新市场」</b>
+            <span>或者直接从本地 zip 安装插件</span>
+          </div>
+        </div>
+
+        <label class="dropzone" id="dropzone">
+          <input type="file" id="fileInput" accept=".zip" hidden />
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 16V5M7.5 9.5 12 5l4.5 4.5" />
+            <path d="M4 16.5v1A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5v-1" />
+          </svg>
+          <div>
+            <b>从本地 zip 安装</b>
+            <span>点击选择或把 zip 拖到这里，包根目录需包含 plugin.json</span>
+          </div>
+        </label>
+      </section>
+    </main>
+
+    <div id="toast" class="toast" hidden></div>
+    <script src="app.js"></script>
+  </body>
+</html>

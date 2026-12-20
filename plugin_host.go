@@ -1,0 +1,559 @@
+package main
+
+import (
+	"crypto/rand"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/egoist/mygo"
+)
+
+// bundledPlugins 是出厂插件，只用于首次运行时复制到用户插件目录。
+//
+//go:embed plugins
+var bundledPlugins embed.FS
+
+// managerDist 是宿主自带的「插件管理」页面。
+//
+//go:embed manager
+var managerDist embed.FS
+
+// PluginCommand 是插件在 plugin.json 里声明的一条启动器命令。
+type PluginCommand struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Subtitle string `json:"subtitle"`
+	Keywords string `json:"keywords"`
+}
+
+// PluginManifest 是 plugin.json 的内容。
+type PluginManifest struct {
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	Version     string          `json:"version"`
+	Description string          `json:"description"`
+	Author      string          `json:"author"`
+	Permissions []string        `json:"permissions"`
+	Commands    []PluginCommand `json:"commands"`
+}
+
+var (
+	pluginsDir string
+
+	apiBase  string
+	apiToken string
+
+	pluginMu     sync.RWMutex
+	pluginList   []PluginManifest
+	pluginTokens = map[string]string{} // 插件 id -> 该插件专用的 API token
+
+	pluginsWatchMu sync.Mutex
+	lastPluginSigs = map[string]string{}
+
+	pluginWinsMu sync.Mutex
+	pluginWins   = map[string]*mygo.Window{}
+
+	managerWindow *mygo.Window
+)
+
+// configDir 返回用户数据目录（Windows 下为 %APPDATA%\kite）。
+func configDir() string {
+	dir, err := os.UserConfigDir()
+	if err != nil || dir == "" {
+		dir = "."
+	}
+	return filepath.Join(dir, "kite")
+}
+
+func initPluginDir() {
+	pluginsDir = filepath.Join(configDir(), "plugins")
+	if err := os.MkdirAll(pluginsDir, 0o755); err != nil {
+		log.Printf("kite: mkdir plugins: %v", err)
+	}
+}
+
+// bootstrapBundledPlugins 首次运行时把出厂插件复制到用户插件目录。
+// 之后是否保留/卸载由用户决定（卸载后不会再自动装回）。
+func bootstrapBundledPlugins() {
+	marker := filepath.Join(pluginsDir, ".seeded")
+	if _, err := os.Stat(marker); err == nil {
+		return
+	}
+	if err := installBundledPlugins(); err != nil {
+		log.Printf("kite: seed bundled plugins: %v", err)
+		return
+	}
+	_ = os.WriteFile(marker, []byte(time.Now().Format(time.RFC3339)), 0o644)
+}
+
+// installBundledPlugins 用内嵌的出厂插件覆盖写入用户插件目录。
+func installBundledPlugins() error {
+	entries, err := bundledPlugins.ReadDir("plugins")
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		dst := filepath.Join(pluginsDir, name)
+		_ = os.RemoveAll(dst)
+		if err := os.MkdirAll(dst, 0o755); err != nil {
+			return err
+		}
+		src := "plugins/" + name
+		err := fs.WalkDir(bundledPlugins, src, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			rel := strings.TrimPrefix(strings.TrimPrefix(p, src), "/")
+			if rel == "" {
+				return nil
+			}
+			out := filepath.Join(dst, filepath.FromSlash(rel))
+			if d.IsDir() {
+				return os.MkdirAll(out, 0o755)
+			}
+			b, err := bundledPlugins.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(out, b, 0o644)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// loadPlugins 从用户插件目录读取所有插件清单。
+func loadPlugins() {
+	entries, err := os.ReadDir(pluginsDir)
+	if err != nil {
+		log.Printf("kite: read plugins dir: %v", err)
+		return
+	}
+	var list []PluginManifest
+	for _, e := range entries {
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(pluginsDir, e.Name(), "plugin.json"))
+		if err != nil {
+			continue
+		}
+		var m PluginManifest
+		if err := json.Unmarshal(raw, &m); err != nil {
+			log.Printf("kite: plugin %s: bad plugin.json: %v", e.Name(), err)
+			continue
+		}
+		if m.ID == "" {
+			m.ID = e.Name()
+		}
+		list = append(list, m)
+	}
+
+	pluginMu.Lock()
+	pluginList = list
+	for i := range list {
+		if _, ok := pluginTokens[list[i].ID]; !ok {
+			pluginTokens[list[i].ID] = randomHex(16)
+		}
+	}
+	pluginMu.Unlock()
+	log.Printf("kite: plugins loaded from disk: %d", len(list))
+}
+
+// computePluginSigs 计算每个插件目录的内容签名（文件路径+大小+修改时间）。
+func computePluginSigs() map[string]string {
+	sigs := map[string]string{}
+	entries, err := os.ReadDir(pluginsDir)
+	if err != nil {
+		return sigs
+	}
+	for _, e := range entries {
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		dir := filepath.Join(pluginsDir, e.Name())
+		var sb strings.Builder
+		_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return nil
+			}
+			info, err := d.Info()
+			if err != nil {
+				return nil
+			}
+			rel, _ := filepath.Rel(dir, p)
+			fmt.Fprintf(&sb, "%s:%d:%d;", filepath.ToSlash(rel), info.ModTime().UnixNano(), info.Size())
+			return nil
+		})
+		sigs[e.Name()] = sb.String()
+	}
+	return sigs
+}
+
+// pluginSigsChanged 比较当前签名与上次记录，返回变化的插件 id 集合。
+func pluginSigsChanged() map[string]bool {
+	pluginsWatchMu.Lock()
+	defer pluginsWatchMu.Unlock()
+	cur := computePluginSigs()
+	changed := map[string]bool{}
+	for k, v := range cur {
+		if lastPluginSigs[k] != v {
+			changed[k] = true
+		}
+	}
+	for k := range lastPluginSigs {
+		if _, ok := cur[k]; !ok {
+			changed[k] = true
+		}
+	}
+	lastPluginSigs = cur
+	return changed
+}
+
+// reloadPlugins 强制重新扫描插件目录，返回发生变化的插件 id 集合。
+func reloadPlugins() map[string]bool {
+	changed := pluginSigsChanged()
+	loadPlugins()
+	return changed
+}
+
+// watchPlugins 轮询插件目录，发现变化才热加载，并刷新已打开的插件窗口。
+func watchPlugins() {
+	// 基线：记录启动时签名，避免自己触发一次热重载
+	pluginSigsChanged()
+	go func() {
+		for {
+			time.Sleep(1500 * time.Millisecond)
+			changed := pluginSigsChanged()
+			if len(changed) == 0 {
+				continue
+			}
+			ids := make([]string, 0, len(changed))
+			for id := range changed {
+				ids = append(ids, id)
+			}
+			log.Printf("kite: plugins changed on disk, hot-reloading: %v", ids)
+			loadPlugins()
+			syncPluginWindows(changed)
+		}
+	}()
+}
+
+// syncPluginWindows 刷新受影响的插件窗口：插件没了就关闭，否则刷新页面。
+func syncPluginWindows(changed map[string]bool) {
+	pluginWinsMu.Lock()
+	defer pluginWinsMu.Unlock()
+	for id := range changed {
+		w, ok := pluginWins[id]
+		if !ok {
+			continue
+		}
+		if w.IsDestroyed() {
+			delete(pluginWins, id)
+			continue
+		}
+		if findPlugin(id) == nil {
+			w.Close()
+			delete(pluginWins, id)
+			continue
+		}
+		if p := w.Page(); p != nil {
+			_, _ = p.Eval("location.reload()")
+		}
+	}
+}
+
+// pluginCommands 把插件声明的命令转成启动器命令。
+func pluginCommands() []Command {
+	pluginMu.RLock()
+	defer pluginMu.RUnlock()
+	out := make([]Command, 0, len(pluginList))
+	for _, p := range pluginList {
+		for _, c := range p.Commands {
+			out = append(out, Command{
+				ID:       "plugin:" + p.ID + ":" + c.ID,
+				Title:    c.Title,
+				Subtitle: c.Subtitle,
+				Keyword:  strings.ToLower(c.Keywords + " " + p.Name + " " + p.ID),
+				Kind:     "plugin",
+				Icon:     pluginIcon(p.ID),
+			})
+		}
+	}
+	return out
+}
+
+func pluginIcon(id string) string {
+	switch id {
+	case "mysql":
+		return "db"
+	case "redis":
+		return "zap"
+	}
+	return "puzzle"
+}
+
+func findPlugin(id string) *PluginManifest {
+	pluginMu.RLock()
+	defer pluginMu.RUnlock()
+	for i := range pluginList {
+		if pluginList[i].ID == id {
+			m := pluginList[i]
+			return &m
+		}
+	}
+	return nil
+}
+
+func pluginSnapshot() []map[string]any {
+	pluginMu.RLock()
+	defer pluginMu.RUnlock()
+	out := make([]map[string]any, 0, len(pluginList))
+	for _, p := range pluginList {
+		out = append(out, map[string]any{
+			"id":          p.ID,
+			"name":        p.Name,
+			"version":     p.Version,
+			"description": p.Description,
+			"author":      p.Author,
+			"permissions": p.Permissions,
+			"commands":    p.Commands,
+		})
+	}
+	return out
+}
+
+// pluginToken 返回某个插件专属的 API token（重载时保持不变）。
+func pluginToken(id string) string {
+	pluginMu.Lock()
+	defer pluginMu.Unlock()
+	t := pluginTokens[id]
+	if t == "" {
+		t = randomHex(16)
+		pluginTokens[id] = t
+	}
+	return t
+}
+
+// authorizeAPI 校验请求的 token 与权限：
+//   - 宿主 token → 全部权限（仅管理页面持有）
+//   - 插件 token → 只能访问 manifest.permissions 里声明的 /api/<scope>/*
+func authorizeAPI(r *http.Request) error {
+	tok := r.Header.Get("X-Kite-Token")
+	if tok == "" {
+		return errors.New("未授权的请求")
+	}
+	if tok == apiToken {
+		return nil
+	}
+
+	pluginMu.RLock()
+	defer pluginMu.RUnlock()
+	owner := ""
+	for id, t := range pluginTokens {
+		if t == tok {
+			owner = id
+			break
+		}
+	}
+	if owner == "" {
+		return errors.New("未授权的请求")
+	}
+
+	scope := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/"), "/")[0]
+	// 插件系统与市场相关的接口只允许宿主页面访问
+	if scope == "plugins" || scope == "market" {
+		return fmt.Errorf("插件 %s 没有权限访问 /api/%s", owner, scope)
+	}
+	for _, p := range pluginList {
+		if p.ID != owner {
+			continue
+		}
+		for _, perm := range p.Permissions {
+			if perm == scope || perm == "*" {
+				return nil
+			}
+		}
+		return fmt.Errorf("插件 %s 未声明 %s 权限", owner, scope)
+	}
+	return errors.New("未授权的请求")
+}
+
+// startPluginServer 启动仅监听本机的 HTTP 服务：
+// 静态资源直接读用户插件目录（热更新即时生效），/api/* 走 token + 权限校验。
+func startPluginServer() {
+	apiToken = randomHex(16)
+
+	mux := http.NewServeMux()
+	mux.Handle("/plugins/", http.StripPrefix("/plugins/", http.FileServerFS(os.DirFS(pluginsDir))))
+	if sub, err := fs.Sub(managerDist, "manager"); err == nil {
+		mux.Handle("/manager/", http.StripPrefix("/manager/", http.FileServerFS(sub)))
+	}
+	registerMySQLRoutes(mux)
+	registerRedisRoutes(mux)
+	registerLLMRoutes(mux)
+	registerPluginManageRoutes(mux)
+	registerMarketRoutes(mux)
+
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			if err := authorizeAPI(r); err != nil {
+				writeErr(w, http.StatusForbidden, err)
+				return
+			}
+		}
+		mux.ServeHTTP(w, r)
+	})
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		log.Printf("kite: plugin server listen: %v", err)
+		return
+	}
+	apiBase = "http://" + ln.Addr().String()
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Printf("kite: plugin server: %v", err)
+		}
+	}()
+	log.Printf("kite: plugin server on %s", apiBase)
+}
+
+// openPluginWindow 打开（或聚焦）一个插件窗口。
+func openPluginWindow(id string) *PluginManifest {
+	p := findPlugin(id)
+	if p == nil {
+		log.Printf("kite: unknown plugin %q", id)
+		return nil
+	}
+	if apiBase == "" {
+		log.Printf("kite: plugin server is not running")
+		return nil
+	}
+
+	pluginWinsMu.Lock()
+	w := pluginWins[id]
+	pluginWinsMu.Unlock()
+	if w != nil && !w.IsDestroyed() {
+		w.Show()
+		w.Focus()
+		return p
+	}
+
+	u := fmt.Sprintf("%s/plugins/%s/index.html?token=%s&v=%d", apiBase, id, pluginToken(id), time.Now().UnixMilli())
+	w = mygo.NewWindow(mygo.WindowOptions{
+		Title:           p.Name,
+		Width:           1200,
+		Height:          780,
+		MinWidth:        900,
+		MinHeight:       580,
+		URL:             u,
+		BackgroundColor: "light-dark(#f5f6f8, #14171c)",
+	})
+	pluginWinsMu.Lock()
+	pluginWins[id] = w
+	pluginWinsMu.Unlock()
+	w.OnClosed(func() {
+		pluginWinsMu.Lock()
+		delete(pluginWins, id)
+		pluginWinsMu.Unlock()
+	})
+	return p
+}
+
+// openManagerWindow 打开宿主自带的插件管理页面。
+func openManagerWindow() *mygo.Window {
+	if managerWindow != nil && !managerWindow.IsDestroyed() {
+		managerWindow.Show()
+		managerWindow.Focus()
+		return managerWindow
+	}
+	if apiBase == "" {
+		return nil
+	}
+	u := fmt.Sprintf("%s/manager/index.html?token=%s", apiBase, apiToken)
+	managerWindow = mygo.NewWindow(mygo.WindowOptions{
+		Title:           "插件管理 · Kite",
+		Width:           900,
+		Height:          720,
+		MinWidth:        720,
+		MinHeight:       480,
+		URL:             u,
+		BackgroundColor: "light-dark(#f5f6f8, #14171c)",
+	})
+	return managerWindow
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeErr(w http.ResponseWriter, status int, err error) {
+	writeJSON(w, status, map[string]string{"error": err.Error()})
+}
+
+func decodeBody(r *http.Request, v any) error {
+	return json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(v)
+}
+
+func methodOnly(w http.ResponseWriter, r *http.Request, method string) bool {
+	if r.Method != method {
+		writeErr(w, http.StatusMethodNotAllowed, fmt.Errorf("不支持的请求方法 %s", r.Method))
+		return false
+	}
+	return true
+}
+
+func defaultStr(s, fallback string) string {
+	if strings.TrimSpace(s) == "" {
+		return fallback
+	}
+	return strings.TrimSpace(s)
+}
+
+func defaultInt(n, fallback int) int {
+	if n <= 0 {
+		return fallback
+	}
+	return n
+}
+
+func truncateStr(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n]) + "…"
+}
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func newID() string {
+	return randomHex(5)
+}

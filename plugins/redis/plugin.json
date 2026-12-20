@@ -1,0 +1,16 @@
+{
+  "id": "redis",
+  "name": "Redis",
+  "version": "0.1.0",
+  "description": "连接 Redis，浏览数据库、Key 列表与各类型的值",
+  "author": "Kite",
+  "permissions": ["redis"],
+  "commands": [
+    {
+      "id": "open",
+      "title": "Redis",
+      "subtitle": "连接 · 数据库 · Key 浏览",
+      "keywords": "redis cache kv 缓存 键值"
+    }
+  ]
+}
