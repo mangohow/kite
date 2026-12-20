@@ -82,6 +82,8 @@ func permissionInfo(scope string) permScopeInfo {
 		return permScopeInfo{scope, "MySQL 数据库", "使用你保存的连接访问 MySQL：浏览库表结构、执行任意 SQL（含增删改）"}
 	case "redis":
 		return permScopeInfo{scope, "Redis 数据库", "使用你保存的连接访问 Redis：浏览、写入与删除 Key，执行命令"}
+	case "docker":
+		return permScopeInfo{scope, "Docker 守护进程", "使用你保存的远程连接访问 Docker：查看与管理容器、镜像、数据卷、网络，并可执行容器内命令"}
 	case "llm":
 		return permScopeInfo{scope, "大模型接口", "使用你配置的模型 API Key，把提问与相关表结构发送给模型服务以生成 SQL"}
 	case "kv":

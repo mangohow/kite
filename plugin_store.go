@@ -45,11 +45,30 @@ type RedisConn struct {
 	HasPassword bool `json:"hasPassword,omitempty"`
 }
 
+// DockerConn 是一条远程 Docker 连接配置。
+//   - mode = "ssh"：SSH 登录远程主机，再通过 /var/run/docker.sock 访问 Docker（推荐，无需暴露 TCP 端口）；
+//   - mode = "tcp"：直接访问远程 Docker Engine HTTP API（2375 / TLS 2376）。
+type DockerConn struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Mode     string `json:"mode"` // ssh | tcp
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	TLS      bool   `json:"tls,omitempty"` // tcp 模式下使用 https
+	User     string `json:"user,omitempty"`
+	Password string `json:"password,omitempty"` // ssh 密码（加密存储，不返回前端）
+	KeyPath  string `json:"keyPath,omitempty"`  // ssh 私钥文件路径（本机路径，可选）
+	Socket   string `json:"socket,omitempty"`   // ssh 模式下 Docker socket，默认 /var/run/docker.sock
+	// HasPassword 仅用于接口响应，告知前端已保存密码（密码本身永不回显）。
+	HasPassword bool `json:"hasPassword,omitempty"`
+}
+
 // AppConfig 是落在用户配置目录下的全部设置。
 type AppConfig struct {
-	LLM        LLMConfig   `json:"llm"`
-	MySQLConns []MySQLConn `json:"mysqlConns"`
-	RedisConns []RedisConn `json:"redisConns"`
+	LLM         LLMConfig    `json:"llm"`
+	MySQLConns  []MySQLConn  `json:"mysqlConns"`
+	RedisConns  []RedisConn  `json:"redisConns"`
+	DockerConns []DockerConn `json:"dockerConns,omitempty"`
 	// MarketURL 是插件市场 registry.json 的地址。
 	MarketURL string `json:"marketUrl"`
 	// DisabledPlugins 是用户禁用的插件 id 列表。
@@ -93,6 +112,20 @@ func sanitizeRedisConns(list []RedisConn) []RedisConn {
 	out := make([]RedisConn, len(list))
 	for i, c := range list {
 		out[i] = sanitizeRedisConn(c)
+	}
+	return out
+}
+
+func sanitizeDockerConn(c DockerConn) DockerConn {
+	c.HasPassword = c.Password != ""
+	c.Password = ""
+	return c
+}
+
+func sanitizeDockerConns(list []DockerConn) []DockerConn {
+	out := make([]DockerConn, len(list))
+	for i, c := range list {
+		out[i] = sanitizeDockerConn(c)
 	}
 	return out
 }
@@ -167,6 +200,9 @@ func migrateConfigSecrets() {
 		needs = needs || secretNeedsEncrypt(c.Password)
 	}
 	for _, c := range raw.RedisConns {
+		needs = needs || secretNeedsEncrypt(c.Password)
+	}
+	for _, c := range raw.DockerConns {
 		needs = needs || secretNeedsEncrypt(c.Password)
 	}
 	if !needs {

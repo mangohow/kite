@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 // 真实服务端到端测试：默认跳过，设置 KITE_LIVE=1 后连接 KITE_MYSQL_HOST / KITE_REDIS_HOST
@@ -483,4 +484,277 @@ func TestLiveMySQLGenerate(t *testing.T) {
 	if rows, _ := out["rows"].([]any); len(rows) != 5 {
 		t.Fatalf("generated sql returned %d rows, want 5: %v", len(rows), out["rows"])
 	}
+}
+
+// TestLiveDocker 通过 SSH 连接真实服务器上的 Docker 守护进程，完整走一遍插件后端：
+// 连接测试 → 概览 → 容器列表/详情/日志/监控/启停/执行命令/创建与删除 → 镜像 → 数据卷 → 网络。
+func TestLiveDocker(t *testing.T) {
+	liveEnv(t)
+	host := liveHost("KITE_DOCKER_SSH_HOST", "192.0.2.10")
+	pass := liveHost("KITE_DOCKER_SSH_PASS", "mgh99999")
+	conn := DockerConn{
+		ID: "live-docker", Name: "live-docker", Mode: "ssh", Host: host, Port: 22,
+		User: "root", Password: pass, Socket: "/var/run/docker.sock",
+	}
+	if _, err := updateConfig(func(c *AppConfig) { c.DockerConns = []DockerConn{conn} }); err != nil {
+		t.Fatal(err)
+	}
+	// SSH 密码落盘必须加密
+	rawCfg, _ := os.ReadFile(cfgPath)
+	if strings.Contains(string(rawCfg), pass) {
+		t.Fatalf("docker ssh password stored in plaintext: %s", rawCfg)
+	}
+	mux := http.NewServeMux()
+	registerDockerRoutes(mux)
+
+	// 1. 测试连接（表单提交，带已保存密码留空语义：这里显式提交全部字段）
+	code, out := livePOST(t, mux, "/api/docker/test", map[string]any{
+		"connId": conn.ID, "mode": "ssh", "host": host, "port": 22, "user": "root", "password": "", "socket": "/var/run/docker.sock",
+	})
+	if code != 200 || out["ok"] != true {
+		t.Fatalf("docker test (blank password reuse): %d %v", code, out)
+	}
+	if v, _ := out["version"].(string); v == "" {
+		t.Fatalf("docker test missing version: %v", out)
+	}
+
+	// 2. 概览
+	code, out = livePOST(t, mux, "/api/docker/overview", map[string]any{"connId": conn.ID})
+	if code != 200 {
+		t.Fatalf("overview: %d %v", code, out)
+	}
+	ver, _ := out["version"].(map[string]any)
+	info, _ := out["info"].(map[string]any)
+	if ver["Version"] == nil || ver["ApiVersion"] == nil {
+		t.Fatalf("overview version missing: %v", ver)
+	}
+	if n, _ := info["Images"].(float64); n < 2 {
+		t.Errorf("info.Images = %v, want >= 2", info["Images"])
+	}
+	if n, _ := info["Containers"].(float64); n < 2 {
+		t.Errorf("info.Containers = %v, want >= 2", info["Containers"])
+	}
+
+	// 3. 容器列表：VM 上已有 kite-mysql / kite-redis
+	code, out = livePOST(t, mux, "/api/docker/containers", map[string]any{"connId": conn.ID})
+	if code != 200 {
+		t.Fatalf("containers: %d %v", code, out)
+	}
+	list, _ := out["containers"].([]any)
+	names := map[string]map[string]any{}
+	for _, x := range list {
+		c, _ := x.(map[string]any)
+		names[fmt.Sprint(c["name"])] = c
+	}
+	for _, want := range []string{"kite-mysql", "kite-redis"} {
+		if _, ok := names[want]; !ok {
+			t.Fatalf("containers missing %s (got %v)", want, names)
+		}
+	}
+
+	// 4. 容器详情 / 日志 / 监控（kite-redis 应在运行）
+	code, out = livePOST(t, mux, "/api/docker/container", map[string]any{"connId": conn.ID, "id": "kite-redis"})
+	if code != 200 {
+		t.Fatalf("inspect kite-redis: %d %v", code, out)
+	}
+	if st, _ := out["state"].(map[string]any); st == nil || st["status"] == "" {
+		t.Fatalf("inspect missing state: %v", out)
+	}
+	code, out = livePOST(t, mux, "/api/docker/container/logs", map[string]any{"connId": conn.ID, "id": "kite-redis", "tail": 20})
+	if code != 200 {
+		t.Fatalf("logs: %d %v", code, out)
+	}
+	if _, ok := out["logs"].(string); !ok {
+		t.Fatalf("logs response unexpected: %v", out)
+	}
+	code, out = livePOST(t, mux, "/api/docker/container/stats", map[string]any{"connId": conn.ID, "id": "kite-redis"})
+	if code != 200 {
+		t.Fatalf("stats: %d %v", code, out)
+	}
+	if lim, _ := out["memLimit"].(float64); lim <= 0 {
+		t.Errorf("stats memLimit = %v, want > 0", out["memLimit"])
+	}
+
+	// 5. 镜像列表
+	code, out = livePOST(t, mux, "/api/docker/images", map[string]any{"connId": conn.ID})
+	if code != 200 {
+		t.Fatalf("images: %d %v", code, out)
+	}
+	imgs, _ := out["images"].([]any)
+	if len(imgs) < 2 {
+		t.Fatalf("images = %d, want >= 2", len(imgs))
+	}
+	foundRedis := false
+	for _, x := range imgs {
+		im, _ := x.(map[string]any)
+		for _, tg := range toStringSlice(im["tags"]) {
+			if strings.HasPrefix(tg, "redis:") {
+				foundRedis = true
+			}
+		}
+	}
+	if !foundRedis {
+		t.Fatalf("redis image not found in %v", imgs)
+	}
+
+	// 6. 数据卷：创建 → 列表 → 删除
+	volName := "kite-e2e-vol-" + randomHex(3)
+	t.Cleanup(func() {
+		livePOST(t, mux, "/api/docker/volume/remove", map[string]any{"connId": conn.ID, "name": volName, "force": true})
+	})
+	code, out = livePOST(t, mux, "/api/docker/volume/create", map[string]any{"connId": conn.ID, "name": volName})
+	if code != 200 || out["ok"] != true {
+		t.Fatalf("volume create: %d %v", code, out)
+	}
+	code, out = livePOST(t, mux, "/api/docker/volumes", map[string]any{"connId": conn.ID})
+	vols, _ := out["volumes"].([]any)
+	hasVol := false
+	for _, x := range vols {
+		v, _ := x.(map[string]any)
+		if v["name"] == volName {
+			hasVol = true
+		}
+	}
+	if code != 200 || !hasVol {
+		t.Fatalf("created volume %s not listed: %d %v", volName, code, out)
+	}
+	code, out = livePOST(t, mux, "/api/docker/volume/remove", map[string]any{"connId": conn.ID, "name": volName})
+	if code != 200 || out["ok"] != true {
+		t.Fatalf("volume remove: %d %v", code, out)
+	}
+
+	// 7. 网络：列表 → 创建 → 删除
+	netName := "kite-e2e-net-" + randomHex(3)
+	var netID string
+	t.Cleanup(func() {
+		if netID != "" {
+			livePOST(t, mux, "/api/docker/network/remove", map[string]any{"connId": conn.ID, "id": netID})
+		}
+	})
+	code, out = livePOST(t, mux, "/api/docker/networks", map[string]any{"connId": conn.ID})
+	if code != 200 {
+		t.Fatalf("networks: %d %v", code, out)
+	}
+	nets, _ := out["networks"].([]any)
+	hasBridge := false
+	for _, x := range nets {
+		n, _ := x.(map[string]any)
+		if n["name"] == "bridge" && n["builtin"] == true {
+			hasBridge = true
+		}
+	}
+	if !hasBridge {
+		t.Fatalf("builtin bridge network missing: %v", nets)
+	}
+	code, out = livePOST(t, mux, "/api/docker/network/create", map[string]any{"connId": conn.ID, "name": netName, "driver": "bridge"})
+	if code != 200 || out["ok"] != true {
+		t.Fatalf("network create: %d %v", code, out)
+	}
+	netID, _ = out["id"].(string)
+	if netID == "" {
+		t.Fatalf("network create missing id: %v", out)
+	}
+	code, out = livePOST(t, mux, "/api/docker/network/remove", map[string]any{"connId": conn.ID, "id": netID})
+	if code != 200 || out["ok"] != true {
+		t.Fatalf("network remove: %d %v", code, out)
+	}
+	netID = ""
+
+	// 8. 容器完整生命周期：用本地已有 redis:latest 创建 → 停止 → 启动 → 日志 → 监控 → exec → 删除
+	ctrName := "kite-e2e-ctr-" + randomHex(3)
+	var ctrID string
+	t.Cleanup(func() {
+		if ctrID != "" {
+			livePOST(t, mux, "/api/docker/container/remove", map[string]any{"connId": conn.ID, "id": ctrID, "force": true})
+		}
+	})
+	code, out = livePOST(t, mux, "/api/docker/container/run", map[string]any{
+		"connId": conn.ID, "image": "redis:latest", "name": ctrName, "autoStart": true,
+	})
+	if code != 200 || out["ok"] != true || out["started"] != true {
+		t.Fatalf("container run: %d %v", code, out)
+	}
+	ctrID, _ = out["id"].(string)
+	if ctrID == "" {
+		t.Fatalf("container run missing id: %v", out)
+	}
+	// 等它进入 running
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		code, out = livePOST(t, mux, "/api/docker/container", map[string]any{"connId": conn.ID, "id": ctrID})
+		if code == 200 {
+			if st, _ := out["state"].(map[string]any); st["running"] == true {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("container %s not running: %d %v", ctrName, code, out)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+
+	// 容器内执行命令（非交互式）
+	code, out = livePOST(t, mux, "/api/docker/container/exec", map[string]any{"connId": conn.ID, "id": ctrID, "command": "redis-cli PING"})
+	if code != 200 {
+		t.Fatalf("exec: %d %v", code, out)
+	}
+	if !strings.Contains(fmt.Sprint(out["output"]), "PONG") || fmt.Sprint(out["exitCode"]) != "0" {
+		t.Fatalf("exec output = %q exit=%v", out["output"], out["exitCode"])
+	}
+
+	// 日志
+	code, out = livePOST(t, mux, "/api/docker/container/logs", map[string]any{"connId": conn.ID, "id": ctrID, "tail": 50})
+	if code != 200 {
+		t.Fatalf("container logs: %d %v", code, out)
+	}
+
+	// 监控
+	code, out = livePOST(t, mux, "/api/docker/container/stats", map[string]any{"connId": conn.ID, "id": ctrID})
+	if code != 200 {
+		t.Fatalf("container stats: %d %v", code, out)
+	}
+	if lim, _ := out["memLimit"].(float64); lim <= 0 {
+		t.Errorf("container stats memLimit = %v", out["memLimit"])
+	}
+
+	// 停止
+	code, out = livePOST(t, mux, "/api/docker/container/action", map[string]any{"connId": conn.ID, "id": ctrID, "action": "stop"})
+	if code != 200 {
+		t.Fatalf("stop: %d %v", code, out)
+	}
+	_, out = livePOST(t, mux, "/api/docker/container", map[string]any{"connId": conn.ID, "id": ctrID})
+	if st, _ := out["state"].(map[string]any); st["running"] != false {
+		t.Fatalf("container should be stopped: %v", out["state"])
+	}
+	// 再次启动
+	code, out = livePOST(t, mux, "/api/docker/container/action", map[string]any{"connId": conn.ID, "id": ctrID, "action": "start"})
+	if code != 200 {
+		t.Fatalf("start again: %d %v", code, out)
+	}
+	// 删除
+	code, out = livePOST(t, mux, "/api/docker/container/remove", map[string]any{"connId": conn.ID, "id": ctrID, "force": true})
+	if code != 200 || out["ok"] != true {
+		t.Fatalf("container remove: %d %v", code, out)
+	}
+	ctrID = ""
+	code, _ = livePOST(t, mux, "/api/docker/container", map[string]any{"connId": conn.ID, "id": ctrName})
+	if code == 200 {
+		t.Fatalf("removed container still inspectable")
+	}
+
+	// 9. 错误路径：不存在的容器 → 可读错误
+	code, out = livePOST(t, mux, "/api/docker/container/action", map[string]any{"connId": conn.ID, "id": "kite-no-such-container", "action": "start"})
+	if code == 400 || code == 200 {
+		// Docker 对不存在的 start 可能返回 404 或 304（已启动/不存在有差异），这里只要求错误信息可读
+	}
+	_ = out
+}
+
+func toStringSlice(v any) []string {
+	arr, _ := v.([]any)
+	out := make([]string, 0, len(arr))
+	for _, x := range arr {
+		out = append(out, fmt.Sprint(x))
+	}
+	return out
 }

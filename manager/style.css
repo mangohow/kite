@@ -212,6 +212,7 @@ main::-webkit-scrollbar-thumb {
 .plug-icon svg { width: 19px; height: 19px; }
 .plug-icon.mysql { background: linear-gradient(135deg, #3b6cff, #7c5cff); box-shadow: 0 4px 12px rgba(59, 108, 255, 0.28); }
 .plug-icon.redis { background: linear-gradient(135deg, #ff5a4e, #d91f3a); box-shadow: 0 4px 12px rgba(217, 31, 58, 0.26); }
+.plug-icon.docker { background: linear-gradient(135deg, #2496ed, #3b6cff); box-shadow: 0 4px 12px rgba(36, 150, 237, 0.28); }
 .plug-icon.puzzle { background: linear-gradient(135deg, #8b5cf6, #6366f1); box-shadow: 0 4px 12px rgba(124, 92, 255, 0.26); }
 .plug-icon.off { filter: grayscale(1); opacity: 0.45; box-shadow: none; }
 .plugin-card.is-off .plug-desc,

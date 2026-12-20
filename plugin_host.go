@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -102,8 +103,72 @@ func initPluginDir() {
 	}
 }
 
-// bootstrapBundledPlugins 首次运行时把出厂插件复制到用户插件目录；
-// 之后运行时若内置的出厂插件版本更高，会自动用新版覆盖（用户卸载过的插件不会装回）。
+type seedMarker struct {
+	SeededIDs []string `json:"seededIds"`
+	UpdatedAt string   `json:"updatedAt,omitempty"`
+}
+
+// legacySeededIDs 是 0.3.0 及以前内置的插件。那些版本的 .seeded 只是时间戳文本，
+// 升级后按此推断哪些插件是「用户可能主动卸载过的」，避免把用户卸载的旧插件装回。
+var legacySeededIDs = []string{"mysql", "redis"}
+
+// readSeedMarker 读取 .seeded：返回已播种过的插件 id 集合，以及标记是否为旧格式。
+func readSeedMarker(path string) (map[string]bool, bool) {
+	seeded := map[string]bool{}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return seeded, false
+	}
+	var m seedMarker
+	if json.Unmarshal(b, &m) == nil && len(m.SeededIDs) > 0 {
+		for _, id := range m.SeededIDs {
+			seeded[id] = true
+		}
+		return seeded, false
+	}
+	for _, id := range legacySeededIDs {
+		seeded[id] = true
+	}
+	return seeded, true
+}
+
+func writeSeedMarker(path string, seeded map[string]bool) {
+	ids := make([]string, 0, len(seeded))
+	for id, ok := range seeded {
+		if ok {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	b, err := json.MarshalIndent(seedMarker{SeededIDs: ids, UpdatedAt: time.Now().Format(time.RFC3339)}, "", "  ")
+	if err != nil {
+		return
+	}
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		log.Printf("kite: write seed marker: %v", err)
+	}
+}
+
+// bundledDirNames 返回内嵌出厂插件的目录名列表。
+func bundledDirNames() []string {
+	entries, err := bundledPlugins.ReadDir("plugins")
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, e := range entries {
+		if e.IsDir() {
+			names = append(names, e.Name())
+		}
+	}
+	return names
+}
+
+// bootstrapBundledPlugins 首次运行时把全部出厂插件复制到用户插件目录；
+// 之后每次启动：
+//   - 新版本新增的出厂插件（从未播种过）自动安装；
+//   - 已安装的出厂插件若内置版本更高，自动用新版覆盖；
+//   - 用户主动卸载过的插件（在 .seeded 里记录过但现在目录不存在）不会装回。
 func bootstrapBundledPlugins() {
 	marker := filepath.Join(pluginsDir, ".seeded")
 	if _, err := os.Stat(marker); err != nil {
@@ -111,12 +176,101 @@ func bootstrapBundledPlugins() {
 			log.Printf("kite: seed bundled plugins: %v", err)
 			return
 		}
-		_ = os.WriteFile(marker, []byte(time.Now().Format(time.RFC3339)), 0o644)
+		seeded := map[string]bool{}
+		for _, id := range bundledDirNames() {
+			seeded[id] = true
+		}
+		writeSeedMarker(marker, seeded)
 		return
 	}
-	if upgraded := upgradeBundledPlugins(); len(upgraded) > 0 {
+	seeded, legacy := readSeedMarker(marker)
+	added, upgraded, dirty := syncBundledPlugins(seeded, legacy)
+	if len(added) > 0 {
+		log.Printf("kite: new bundled plugins installed: %v", added)
+	}
+	if len(upgraded) > 0 {
 		log.Printf("kite: bundled plugins upgraded: %v", upgraded)
 	}
+	if dirty {
+		writeSeedMarker(marker, seeded)
+	}
+}
+
+// syncBundledPlugins 对照内嵌插件与用户目录：
+//   - 用户目录缺少且从未播种过 → 新增安装并记入 seeded；
+//   - 用户目录存在但内置版本更高 → 覆盖升级；
+//   - 用户目录缺少但已播种过 → 视为用户卸载，跳过。
+//
+// legacy 为 true 表示标记是旧版格式（仅含 legacySeededIDs），需要写回新格式。
+func syncBundledPlugins(seeded map[string]bool, legacy bool) (added, upgraded []string, dirty bool) {
+	entries, err := bundledPlugins.ReadDir("plugins")
+	if err != nil {
+		return nil, nil, legacy
+	}
+	dirty = legacy
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		raw, err := bundledPlugins.ReadFile("plugins/" + name + "/plugin.json")
+		if err != nil {
+			continue
+		}
+		var bundled PluginManifest
+		if json.Unmarshal(raw, &bundled) != nil {
+			continue
+		}
+		installedRaw, err := os.ReadFile(filepath.Join(pluginsDir, name, "plugin.json"))
+		if err != nil {
+			if seeded[name] {
+				continue // 用户主动卸载过，不自动装回
+			}
+			if err := installBundledPlugin(name); err != nil {
+				log.Printf("kite: install new bundled plugin %s: %v", name, err)
+				continue
+			}
+			seeded[name] = true
+			added = append(added, fmt.Sprintf("%s %s", name, bundled.Version))
+			dirty = true
+			continue
+		}
+		if !seeded[name] {
+			seeded[name] = true
+			dirty = true
+		}
+		var installed PluginManifest
+		if json.Unmarshal(installedRaw, &installed) != nil {
+			// 清单损坏：用内置版本修复
+			installed.Version = "0.0.0"
+		}
+		if !versionNewer(bundled.Version, installed.Version) {
+			continue
+		}
+		if err := installBundledPlugin(name); err != nil {
+			log.Printf("kite: upgrade bundled plugin %s: %v", name, err)
+			continue
+		}
+		upgraded = append(upgraded, fmt.Sprintf("%s %s -> %s", name, installed.Version, bundled.Version))
+		dirty = true
+	}
+	return added, upgraded, dirty
+}
+
+// upgradeBundledPlugins 兼容旧调用：同步内置插件并返回变更描述（新增 / 升级）。
+func upgradeBundledPlugins() []string {
+	marker := filepath.Join(pluginsDir, ".seeded")
+	seeded, legacy := readSeedMarker(marker)
+	added, upgraded, dirty := syncBundledPlugins(seeded, legacy)
+	if dirty {
+		writeSeedMarker(marker, seeded)
+	}
+	out := make([]string, 0, len(added)+len(upgraded))
+	for _, a := range added {
+		out = append(out, "added "+a)
+	}
+	out = append(out, upgraded...)
+	return out
 }
 
 // installBundledPlugins 用内嵌的出厂插件覆盖写入用户插件目录。
@@ -162,46 +316,6 @@ func installBundledPlugin(name string) error {
 		}
 		return os.WriteFile(out, b, 0o644)
 	})
-}
-
-// upgradeBundledPlugins 检查每个内置插件的版本号，比用户目录里的更高时自动更新。
-// 用户主动卸载（目录已不存在）的插件不会被装回。
-func upgradeBundledPlugins() []string {
-	entries, err := bundledPlugins.ReadDir("plugins")
-	if err != nil {
-		return nil
-	}
-	var upgraded []string
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		name := e.Name()
-		raw, err := bundledPlugins.ReadFile("plugins/" + name + "/plugin.json")
-		if err != nil {
-			continue
-		}
-		var bundled, installed PluginManifest
-		if json.Unmarshal(raw, &bundled) != nil {
-			continue
-		}
-		installedRaw, err := os.ReadFile(filepath.Join(pluginsDir, name, "plugin.json"))
-		if err != nil {
-			continue // 未安装或已被用户卸载
-		}
-		if json.Unmarshal(installedRaw, &installed) != nil {
-			continue
-		}
-		if !versionNewer(bundled.Version, installed.Version) {
-			continue
-		}
-		if err := installBundledPlugin(name); err != nil {
-			log.Printf("kite: upgrade bundled plugin %s: %v", name, err)
-			continue
-		}
-		upgraded = append(upgraded, fmt.Sprintf("%s %s -> %s", name, installed.Version, bundled.Version))
-	}
-	return upgraded
 }
 
 // versionNewer 比较 x.y.z 形式的版本号，a 比 b 新返回 true。
@@ -483,6 +597,8 @@ func pluginIcon(id string) string {
 		return "db"
 	case "redis":
 		return "zap"
+	case "docker":
+		return "docker"
 	}
 	return "puzzle"
 }
@@ -618,6 +734,7 @@ func startPluginServer() {
 	}
 	registerMySQLRoutes(mux)
 	registerRedisRoutes(mux)
+	registerDockerRoutes(mux)
 	registerLLMRoutes(mux)
 	registerPluginManageRoutes(mux)
 	registerMarketRoutes(mux)

@@ -1,6 +1,6 @@
 # Kite
 
-类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.3.0**（P0 安全加固版）。
+类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.4.0**（新增 Docker 远程容器管理插件）。
 
 ## 运行
 
@@ -43,8 +43,11 @@ kite.exe --serve
 **插件存放在用户插件目录，独立于主程序；改文件即生效。**
 
 - 插件目录：`%APPDATA%\kite\plugins\<id>\`（即 `os.UserConfigDir()/kite/plugins`）
-- 出厂插件（MySQL、Redis）放在仓库 `plugins/` 里，**首次启动**时复制到用户插件目录并写 `.seeded` 标记；此后删掉 = 卸载，不会自动装回。可在「插件管理 → 恢复出厂插件」重新覆盖。
-- **出厂插件自动升级**：每次启动会比较 `plugins/<name>/plugin.json` 中的内置版本与用户目录里的已安装版本；内置版本更高时自动用新文件覆盖（已卸载的跳过），不会覆盖同版本下的本地修改。
+- 出厂插件（MySQL、Redis、Docker）放在仓库 `plugins/` 里，**首次启动**时复制到用户插件目录并写 `.seeded` 标记（JSON 记录已播种过的插件 id）；此后删掉 = 卸载，不会自动装回。可在「插件管理 → 恢复出厂插件」重新覆盖。
+- **出厂插件自动升级 / 新增下发**：每次启动比较内置插件与用户目录：
+  - 已安装但内置版本更高 → 自动用新版覆盖（已卸载的跳过），不会覆盖同版本下的本地修改；
+  - 应用更新新增的内置插件（从未播种过，如旧版用户升级到 0.4.0 新增的 Docker）→ 自动安装；
+  - 用户卸载过的插件（`.seeded` 里记录过但目录已删除）→ 不会装回；旧版时间戳格式的 `.seeded` 自动迁移。
 - **热加载**：`fsnotify` 事件驱动（约 350ms 防抖；监听创建失败时退回 1.5s 轮询），再比对插件目录签名（路径 + 大小 + mtime）确认变化，重扫所有 `plugin.json`：
   - 新装 / 更新的插件立刻出现在启动器搜索里；
   - 已打开的插件窗口自动 `location.reload()` 拿到新页面；
@@ -113,9 +116,9 @@ go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.3.0 -sha256 
 
 ## 安全与隐私
 
-- **敏感信息落盘加密**：`config.json` 里的 MySQL / Redis 密码与模型 API Key 不再明文保存。Windows 用 **DPAPI**（`CryptProtectData`，绑定当前 Windows 用户，带 `kite.config.v1` 熵）；DPAPI 不可用时以及 macOS / Linux 用 **AES-256-GCM**，密钥在 `%APPDATA%\kite\secret.key`（0600）。存储格式 `enc:v1:<base64>`。
+- **敏感信息落盘加密**：`config.json` 里的 MySQL / Redis 密码、Docker 连接（SSH 密码）与模型 API Key 不再明文保存。Windows 用 **DPAPI**（`CryptProtectData`，绑定当前 Windows 用户，带 `kite.config.v1` 熵）；DPAPI 不可用时以及 macOS / Linux 用 **AES-256-GCM**，密钥在 `%APPDATA%\kite\secret.key`（0600）。存储格式 `enc:v1:<base64>`。
 - **旧配置自动迁移**：启动时若发现历史明文密码 / API Key，会就地重写为密文（日志 `plaintext secrets in config.json encrypted at rest`），无需重填。
-- **接口不回显**：`GET /api/mysql/conns`、`/api/redis/conns` 只返回 `hasPassword: true/false`，不返回密码；LLM 配置只返回 `hasKey`，不返回 Key。编辑连接 / 模型设置时密码与 Key 留空表示保持不变（编辑连接测试也复用已保存密码）。
+- **接口不回显**：`GET /api/mysql/conns`、`/api/redis/conns`、`/api/docker/conns` 只返回 `hasPassword: true/false`，不返回密码；LLM 配置只返回 `hasKey`，不返回 Key。编辑连接 / 模型设置时密码与 Key 留空表示保持不变（编辑连接测试也复用已保存密码）。
 - **清除 API Key**：`/api/llm/config` 传 `clearKey: true` 可清除已保存的模型 Key。
 
 ## 内置插件
@@ -140,7 +143,27 @@ go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.3.0 -sha256 
 - Key 详情：string / hash / list / set / zset / stream；String 值是 JSON 时自动格式化；支持复制 Key / 复制值、删除 key
 - 新建 Key：`POST /api/redis/set` 写入 String（可带 TTL），保存后自动刷新列表
 
-> 本机没有 MySQL / Redis 服务时，连接测试和查询会报错，这属正常；装上服务后即可使用。
+### Docker（`permissions: ["docker"]`）
+
+连接远程服务器上的 Docker 守护进程并做日常运维，支持两种连接方式：
+
+- **SSH 隧道（推荐）**：SSH 登录（密码，或本机私钥文件路径 / `~/` 展开）后访问远端 Docker Socket（默认 `/var/run/docker.sock`）。优先用 OpenSSH `direct-streamlocal` 转发；服务器禁止转发（`AllowStreamLocalForwarding no`）时自动回退到 SSH exec `docker system dial-stdio` 通道，无需在服务器暴露 2375。主机密钥不做校验（便捷运维定位）。
+- **Docker API（TCP / TLS）**：直连 `http://host:2375` 或 `https://host:2376`（TLS 跳过自签证书校验）。
+- 密码加密保存、接口不回显、编辑留空不变；连接池按 connId 缓存，SSH/TCP 断线自动重连一次。
+
+功能：
+
+- **概览**：运行中 / 已停止容器、镜像数、数据卷数、磁盘占用（`/system/df`）、Docker 版本；「主机信息」页展示引擎、主机、资源统计与磁盘占用明细。
+- **容器**：列表（运行中优先，搜索 + 全部 / 运行中 / 已停止筛选，端口映射去重合并）、启动 / 停止 / 重启 / 继续 / 强制删除；详情弹窗含状态与配置、网络与端口、挂载、环境变量、标签。
+- **日志 / 监控 / 命令**：容器日志（尾部 100–2000 行，自动解复用 Docker 多路复用流，TTY 容器按原文显示，可复制）；每 2.5 秒自动刷新的 CPU / 内存 / 网络 / 进程 / 磁盘 I/O 监控；在容器内一次性执行命令（`redis-cli PING`、`ls -la /`，含管道 / 重定向 / 变量时经 `/bin/sh -c` 执行，否则直接 argv，兼容无 shell 镜像）。
+- **运行容器**：镜像、名称、启动命令、端口映射（`8080:80`、`127.0.0.1:5353:53/udp`）、环境变量（`KEY=VALUE`）、创建后立即启动；参数在后端校验，失败给出 Docker 原始错误。
+- **镜像**：列表（标签 / 短 ID / 大小 / 创建时间 / 使用容器数）、搜索、拉取（`nginx:latest`、带仓库端口或 digest）、删除、清理悬空镜像（`/images/prune`）；镜像行可直接「运行」。
+- **数据卷**：列表（驱动 / 占用 / 引用 / 挂载点）、新建、删除（被引用时后端拒绝并提示）。
+- **网络**：列表（内置标记、已连接容器）、新建（bridge / overlay / macvlan / ipvlan）、删除（内置或仍有容器连接时禁用按钮）。
+
+对应后端：`plugin_docker.go`（19 个 `/api/docker/*` 接口）与 `docker_client.go`（HTTP over TCP/TLS/SSH 传输、流解复用、命令 argv 规则）。
+
+> 本机没有 MySQL / Redis 服务时，连接测试和查询会报错，这属正常；装上服务后即可使用。Docker 插件推荐用 SSH 连接；也可用 `--serve` 模式在浏览器中直接调试。
 
 ## 目录结构
 
@@ -150,6 +173,7 @@ go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.3.0 -sha256 
 | `plugin_host.go` | 插件目录种子 / 热加载 watcher / 权限校验 / 本地 HTTP / 插件与管理窗口 |
 | `plugin_market.go` | 插件管理 API、市场 registry、zip 安装（含 zip-slip 校验） |
 | `plugin_mysql.go` / `plugin_redis.go` | MySQL、Redis 插件后端 API |
+| `plugin_docker.go` / `docker_client.go` | Docker 插件后端 API（容器/镜像/卷/网络/执行命令）与 TCP/TLS/SSH（streamlocal + dial-stdio 回退）传输层 |
 | `plugin_llm.go` | OpenAI 兼容 `/chat/completions` 调用与通用模型设置 |
 | `plugin_store.go` | `%APPDATA%\kite\config.json` 读写（连接、LLM、市场、授权、快捷键） |
 | `secret.go` / `secret_windows.go` / `secret_other.go` | 敏感字段加密：Windows DPAPI / AES-256-GCM 回退，历史明文迁移 |
@@ -157,12 +181,13 @@ go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.3.0 -sha256 
 | `plugin_sign.go` | 市场条目 Ed25519 签名校验 |
 | `settings.go` / `tray.go` | 设置接口与窗口、快捷键注册 / 切换、托盘图标与菜单、通知、图标资源 |
 | `p0_test.go` | P0 单元测试：加密存储、接口脱敏、授权闸门、签名校验、签名安装 |
+| `docker_test.go` | Docker 单元测试：连接脱敏、端口解析、镜像引用拆分、argv 规则、日志解复用、mock Docker API（TCP 模式全流程）、旧标记新增内置插件 |
 | `plugin_market_test.go` | zip 安装、id 校验、zip-slip 的单元测试 |
 | `plugin_kv.go` | 插件 KV 存储（`/api/kv/*`，按插件隔离） |
 | `extra_test.go` | 计算器、拼音匹配、Redis 命令解析、KV、权限、出厂插件升级的单元测试 |
 | `e2e_live_test.go` | 真实 MySQL/Redis 端到端测试 + mock 大模型生成 SQL 链路（默认跳过，`KITE_LIVE=1 go test -run TestLive -v .` 开启） |
 | `devserver.go` | `kite --serve` 无界面插件服务模式（供浏览器调试 / 自动化走查） |
-| `plugins/` | 出厂插件源码（第一次启动复制到用户目录） |
+| `plugins/` | 出厂插件源码（MySQL、Redis、Docker；首次启动复制到用户目录，新增内置插件会自动下发） |
 | `manager/` | 宿主自带的插件管理页面（内嵌） |
 | `consent/` / `settings/` | 权限授权页、设置页（内嵌；与插件共用 CSP 与 token 传入方式） |
 | `cmd/kitesign/` | 插件市场发布者签名工具（keygen / sign / verify） |
@@ -174,15 +199,18 @@ go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.3.0 -sha256 
 
 ## 真实服务端到端测试
 
-`e2e_live_test.go` 会在真实 MySQL 8 / Redis 上走完接口：连接测试、库表/列、聚合与 JOIN 查询、DDL + 索引、DML、错误 SQL；Redis 自包含夹具覆盖 DB 概览、SCAN、string/hash/list/set/zset/stream 详情、命令台、新建与删除；`TestLiveMySQLGenerate` 用本地 mock 的 OpenAI 兼容服务验证「真实表结构 → 带鉴权请求 → 去除 markdown 围栏 → 返回 SQL → 在真实 MySQL 上执行成功」，不依赖外部模型服务和真实 Key。
+`e2e_live_test.go` 会在真实服务上走完接口：连接测试、库表/列、聚合与 JOIN 查询、DDL + 索引、DML、错误 SQL；Redis 自包含夹具覆盖 DB 概览、SCAN、string/hash/list/set/zset/stream 详情、命令台、新建与删除；`TestLiveMySQLGenerate` 用本地 mock 的 OpenAI 兼容服务验证「真实表结构 → 带鉴权请求 → 去除 markdown 围栏 → 返回 SQL → 在真实 MySQL 上执行成功」，不依赖外部模型服务和真实 Key。
 
 ```sh
-KITE_LIVE=1 KITE_MYSQL_HOST=192.0.2.10 KITE_MYSQL_PASS=*** \
-KITE_REDIS_HOST=192.0.2.10 KITE_REDIS_PASS=*** \
+KITE_LIVE=1 KITE_MYSQL_HOST=<host> KITE_MYSQL_PASS=*** \
+KITE_REDIS_HOST=<host> KITE_REDIS_PASS=*** \
+KITE_DOCKER_SSH_HOST=<host> KITE_DOCKER_SSH_PASS=*** \
 go test -run TestLive -v .
 ```
 
-不设 `KITE_LIVE=1` 时这两条测试自动跳过，CI 不依赖外部服务。
+`TestLiveDocker` 通过 SSH 连接真实服务器上的 Docker：测试连接、概览、容器列表/详情/日志/监控、镜像列表、数据卷与网络创建删除，并用本地镜像完整跑一遍「创建 → 运行 → exec → 停止 → 启动 → 强制删除」；`TestDockerMockServerTCP`（不需真实 Docker）用 mock Engine API 覆盖 TCP 模式的同组接口。
+
+不设 `KITE_LIVE=1` 时真实服务测试自动跳过，CI 不依赖外部服务。
 
 ## 环境提示
 

@@ -85,6 +85,7 @@ async function api(path, body, method = body ? "POST" : "GET") {
 |---|---|---|
 | `mysql` | `/api/mysql/*` | MySQL 连接、库表、查询、DDL、AI 生成 |
 | `redis` | `/api/redis/*` | Redis 连接、DB、扫描、Key 详情、写入、命令台 |
+| `docker` | `/api/docker/*` | Docker 连接（SSH / TCP·TLS）、概览、容器 / 镜像 / 数据卷 / 网络、日志 / 监控 / exec |
 | `llm` | `/api/llm/config` | 大模型配置（OpenAI 兼容） |
 | `kv` | `/api/kv/*` | **默认授予**，每插件独立 KV 存储 |
 | — | `/api/plugins/*`、`/api/market/*` | 仅宿主（插件管理页）可调用，插件 token 一律 403 |
@@ -144,6 +145,7 @@ go run ./cmd/kitesign sign -key <PRIVATE_KEY> -id my-plugin -version 0.1.0 -sha2
 - 直接改 `%APPDATA%\kite\plugins\<id>\` 下的文件，保存即生效（窗口自动刷新）。
 - 无界面调试：`kite --serve` 只启动插件 HTTP 服务，打印管理页 / 各插件页 / 授权页 / 设置页的完整地址（含 token），可在普通浏览器或自动化工具里直接打开；不会创建窗口、不注册热键。
 - 如果改了插件的权限声明，需要把 `plugin.json` 的 `version` 调高：内置插件按版本升级，授权也会因权限签名变化而重新询问。
+- 应用升级新增内置插件时不用手动处理 `.seeded`：新插件的 id 不在已播种集合里，启动时会自动安装；用户卸载后（id 已记录）不会再装回。
 - 也可在仓库里写插件、复制到该目录；`plugins/` 下的 MySQL / Redis 是出厂种子（首次启动时才复制）。
 - 调试输出可以在页面里用 `console.log`，或在 Kite 插件公共 API 返回 400 时看响应里的 `error` 字段。
 - 想卸载重来：在「插件管理」里点卸载；或用「恢复出厂插件」把内置的两个覆盖回来。

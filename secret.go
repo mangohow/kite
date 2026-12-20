@@ -77,6 +77,13 @@ func encryptConfigForDisk(c AppConfig) (AppConfig, error) {
 			return c, err
 		}
 	}
+	disk.DockerConns = make([]DockerConn, len(c.DockerConns))
+	for i, dc := range c.DockerConns {
+		disk.DockerConns[i] = dc
+		if disk.DockerConns[i].Password, err = encryptSecret(dc.Password); err != nil {
+			return c, err
+		}
+	}
 	return disk, nil
 }
 
@@ -97,6 +104,12 @@ func decryptConfigFromDisk(c AppConfig) AppConfig {
 		if c.RedisConns[i].Password, err = decryptSecret(c.RedisConns[i].Password); err != nil {
 			log.Printf("kite: 无法解密 Redis 连接 %s 的密码（已忽略）: %v", c.RedisConns[i].ID, err)
 			c.RedisConns[i].Password = ""
+		}
+	}
+	for i := range c.DockerConns {
+		if c.DockerConns[i].Password, err = decryptSecret(c.DockerConns[i].Password); err != nil {
+			log.Printf("kite: 无法解密 Docker 连接 %s 的密码（已忽略）: %v", c.DockerConns[i].ID, err)
+			c.DockerConns[i].Password = ""
 		}
 	}
 	return c

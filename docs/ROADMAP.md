@@ -1,6 +1,6 @@
 # Kite 路线图
 
-> 状态基线：**0.3.0** — 启动器 + 热加载插件系统 + 插件市场（强制签名）+ MySQL / Redis 插件；P0 安全 / 可交付全部完成，并在真实 MySQL 8.0 / Redis 上完成接口与界面端到端走查。
+> 状态基线：**0.4.0** — 启动器 + 热加载插件系统 + 插件市场（强制签名）+ MySQL / Redis / Docker 插件；P0 安全 / 可交付全部完成，真实 MySQL 8.0 / Redis / Docker（SSH）端到端走查通过。
 > 下表按「不补就会挡路」到「锦上添花」排序。
 
 ## P0 — 正确性 / 安全 / 可交付
@@ -46,6 +46,18 @@
 - [ ] 扫描增强：COUNT 可调、停止扫描、按类型过滤、批量删除、导出。
 - [ ] Key 详情支持 stream 分组 / 消费组与超长值的分段加载。
 
+## P1 — Docker 插件
+
+- [x] 连接方式：SSH 隧道（密码 / 本机私钥路径；`direct-streamlocal` 优先，被禁止时回退 `docker system dial-stdio`）与 TCP / TLS 直连；密码加密、接口脱敏、连接复用与断线重连。
+- [x] 概览与主机信息：容器 / 镜像 / 数据卷 / 磁盘占用（`/system/df`）、引擎 / 主机 / 资源明细。
+- [x] 容器：列表（运行中优先、搜索、状态筛选、端口去重）、启停 / 重启 / 继续 / 强制删除、详情（状态、网络端口、挂载、环境变量、标签）。
+- [x] 日志 / 监控 / 命令：日志尾部加载与解复用、2.5s 自动刷新 CPU / 内存 / 网络 / 进程 / 磁盘 I/O、容器内一次性执行命令（shell / 直接 argv 自适应）。
+- [x] 运行容器：镜像、名称、命令、端口映射、环境变量、自动启动；镜像列表 / 搜索 / 拉取 / 删除 / 清理悬空镜像；数据卷与网络的列表 / 新建 / 删除。
+- [x] 内置插件演进：新增出厂插件自动下发（`.seeded` 记录已播种 id），旧时间戳标记自动迁移；用户卸载过的插件不装回。
+- [x] 测试：`docker_test.go`（mock Engine API 覆盖 TCP 全流程）+ `TestLiveDocker`（真实 SSH Docker 全生命周期）+ 无头浏览器界面走查。
+- [ ] 深度能力：交互式终端（exec TTY + WebSocket 流）、日志实时跟随（logs follow）、镜像拉取进度流、容器重命名 / 更新资源限制、Compose 项目视图、多主机并发操作。
+- [ ] 连接增强：SSH 带口令私钥 / 证书、主机指纹 TOFU、TLS 客户端证书（mTLS）、Windows npipe / 本机 Docker Desktop、Docker Context 导入、集群（Swarm）概览。
+
 ## P2 — 工程化
 
 - [x] CI（GitHub Actions）：`go vet`、`go test`、`go build`、`tsc --noEmit`、`vite build`。
@@ -57,7 +69,7 @@
 
 ## 建议的下一步（顺序）
 
-1. MySQL 编辑器（高亮 / 补全 / 格式化）、多语句与事务、AI 解释/优化/流式输出；Redis 全类型编辑（hash/list/set/zset）与 INFO 面板。
+1. Docker 深度能力：日志跟随 / 拉取进度流 / 交互式终端；MySQL 编辑器（高亮 / 补全 / 格式化）、多语句与事务、AI 流式；Redis 全类型编辑与 INFO。
 2. 启动器：剪贴板历史、文件搜索、窗口切换、首屏常用项、主题与多语言。
 3. 插件市场：托管示例 registry + GitHub Actions 发布、semver 更新提示、本地开发模式。
 4. 工程化：前端 e2e 冒烟（复用 `--serve` + CDP）、应用图标 / 代码签名、自动更新（mygo updater）。

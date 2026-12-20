@@ -136,6 +136,11 @@ func handlePluginsResetBundled(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
+	seeded := map[string]bool{}
+	for _, id := range bundledDirNames() {
+		seeded[id] = true
+	}
+	writeSeedMarker(filepath.Join(pluginsDir, ".seeded"), seeded)
 	changed := reloadPlugins()
 	syncPluginWindows(changed)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
