@@ -1,6 +1,6 @@
 # Kite
 
-类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.6.0**（启动器首页图标网格 + 宿主多模型管理与插件免 Key 调用）。
+类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.7.0**（MySQL 插件全面升级：专业 SQL 编辑器、对象与结构管理、行编辑、导入导出、SSH 隧道、服务器面板与 AI 生成 / 解释 / 优化 / 修复）。
 
 ## 运行
 
@@ -85,12 +85,12 @@ go build -o kite ./cmd/kite && node scripts/e2e-smoke.mjs   # 前端 e2e 冒烟�
 {
   "id": "mysql",
   "name": "MySQL",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "管理 MySQL 连接，浏览库表、执行 SQL，支持用自然语言生成 SQL",
   "author": "Kite",
   "permissions": ["mysql", "llm"],
   "commands": [
-    { "id": "open", "title": "MySQL", "subtitle": "连接 · 库表 · 执行 SQL · AI 生成 SQL", "keywords": "mysql sql" }
+    { "id": "open", "title": "MySQL", "subtitle": "连接 · 编辑器 · 结构与数据管理 · 导入导出 · AI 助手", "keywords": "mysql sql" }
   ]
 }
 ```
@@ -106,11 +106,11 @@ go build -o kite ./cmd/kite && node scripts/e2e-smoke.mjs   # 前端 e2e 冒烟�
     {
       "id": "mysql",
       "name": "MySQL",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "description": "…",
       "author": "Kite",
       "permissions": ["mysql", "llm"],
-      "downloadUrl": "https://example.com/kite-market/mysql-0.3.0.zip",
+      "downloadUrl": "https://example.com/kite-market/mysql-0.4.0.zip",
       "sha256": "<zip 的 sha256，必填>",
       "signature": "<Ed25519 签名 base64，必填>"
     }
@@ -123,8 +123,8 @@ go build -o kite ./cmd/kite && node scripts/e2e-smoke.mjs   # 前端 e2e 冒烟�
 
 ```sh
 go run ./cmd/kitesign keygen                       # 生成 PRIVATE_KEY / PUBLIC_KEY（public 填到管理页）
-go run ./cmd/kitesign sign -key <PRIVATE_KEY> -id mysql -version 0.3.0 -sha256 <zip的sha256>
-go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.3.0 -sha256 <...> -sig <...>
+go run ./cmd/kitesign sign -key <PRIVATE_KEY> -id mysql -version 0.4.0 -sha256 <zip的sha256>
+go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.4.0 -sha256 <...> -sig <...>
 ```
 
 - 页面支持：刷新市场、安装（版本不同即视为更新）、一键 / 全部更新（有更新时显示版本对比）、回滚到上一历史版本（每次安装前自动备份，最多保留 3 份）、卸载、重新扫描、恢复出厂插件、从本地 zip 安装。管理页显示插件来源标签（出厂 / 市场 / 上传 / 本地开发），并可「本地开发绑定」把某个插件 id 指向本机源码目录（改动即时热加载，绑定期间不可被市场覆盖）。
@@ -155,14 +155,19 @@ go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.3.0 -sha256 
 
 ### MySQL（`permissions: ["mysql", "llm"]`）
 
-- 连接管理：新建 / 编辑 / 删除 / 测试连接（存到 `%APPDATA%\kite\config.json`，密码加密存储且编辑时不回显）
-- 浏览：数据库 → 表 → 列（类型、主键、注释），点击表自动 `SELECT * FROM <db>.<table> LIMIT 100`
-- 执行 SQL：`Ctrl+Enter`；支持**执行选中片段**；`SELECT/SHOW/DESC/EXPLAIN/WITH/TABLE/VALUES/CALL` 返回结果表（行号、最多 500 行，超出标记截断、**点击表头排序、筛选框、点击单元格复制、导出 CSV**），其余返回影响行数 / 最后插入 ID
-- 表结构：表行悬停出现「结构」按钮（或双击表行）查看建表语句与索引（`SHOW CREATE TABLE` / `SHOW INDEX`），可一键复制
-- 连接：TLS 选项（跳过 / 校验证书）；连接池按 connId+db 复用，保存 / 删除连接时自动关闭旧池
-- 查询历史：成功执行的语句存入 localStorage（最近 30 条，连续重复不记），可从编辑器工具栏「历史」回填
-- 首屏引导：没有连接时显示欢迎页（新建连接 / 选择模型 + 三项能力说明）
-- AI 生成 SQL：右上角「选择模型」从宿主「设置 → 大模型」里已配置的模型中选择（或跟随默认），插件本身不保存也不接触 API Key；生成时按当前库的表结构拼上下文交给宿主调用模型，只输出 SQL，可再手工修改后执行
+连接远程或本机 MySQL：直连、TLS（跳过 / 校验证书）、**SSH 隧道**（密码或本机私钥路径）；MySQL 密码与 SSH 密码分别加密保存、接口永不回显（只返回 `hasPassword` / `hasSshPassword`），编辑留空保持不变；连接池按 connId + db 复用。
+
+- **SQL 编辑器**：行号、语法高亮（关键字 / 函数 / 字符串 / 数字 / 注释 / 反引号标识符）、自动补全（关键字 / 函数 / 当前库的表与列，`Ctrl+Space` 或输入触发）、格式化（`Ctrl+Shift+F`）、注释切换（`Ctrl+/`）、Tab 缩进、多查询标签（双击重命名）、选中片段执行；编辑内容自动保存。
+- **执行与结果**：`Ctrl+Enter` 执行选中 / 全部；**多语句**一次执行（整批复用同一条连接，`START TRANSACTION; …; COMMIT/ROLLBACK`、会话变量、临时表、`USE` 都一致），多结果集分页签切换；**超时可选** 30s / 60s / 5min / 10min；**取消正在执行的查询**；**只读模式**（拒绝所有写语句，可在连接里设为默认）；`DROP / TRUNCATE`、无 `WHERE` 的 `UPDATE / DELETE` 执行前二次确认。
+- **结果面板**：列排序 / 筛选、行号选中、**继续加载更多行**（每次 +200，最多 5000）、`NULL` 与空字符串区分展示；双击单元格查看详情（文本 / JSON 美化 / 十六进制）；复制 / 导出菜单支持 TSV / JSON / CSV / Markdown / INSERT 语句与文件导出。
+- **对象树与管理**：库 → 表 / 视图 / 存储过程 / 函数 / 触发器 / 事件分组展示，支持表名搜索与刷新、右键菜单；按条件打开表（WHERE / ORDER BY / LIMIT 实时预览）；表结构弹窗分「列 / 索引 / 建表语句」页签，可**添加 / 修改 / 删除列、添加 / 删除索引**；新建表（列定义表单）、重命名、清空、删除表 / 视图、新建 / 删除数据库；查看对象定义（`SHOW CREATE ...`）。
+- **行编辑**：点击表或按条件查询得到可编辑结果时，可直接**新增行 / 编辑行 / 删除行**（主键定位、NULL 勾选；无主键表按整行原值定位）。
+- **导入导出**：导出当前库（或指定表）为 `.sql`（结构 + INSERT，可选 DROP，自动下载，单次上限 10 万行 / 16MB）；导入 `.sql` 脚本（多语句、注释、`DELIMITER` 存储过程脚本，逐条报告失败位置）；CSV / TSV 导入（首行表头、引号 / 转义 / 换行解析、分批写入）。
+- **服务器面板**：版本、字符集、时区、只读、`sql_mode`、运行指标（连接数 / 查询数 / 慢查询 / 流量 / COM 统计）、权限（`SHOW GRANTS`）、数据库体积；**进程列表**（`SHOW FULL PROCESSLIST`）支持终止会话。
+- **查询历史**：记录 SQL / 库 / 耗时 / 成功失败 / 行数，支持搜索、筛选（全部 / 收藏 / 成功 / 失败）、收藏、删除、回填编辑器（保留全部收藏 + 最近 100 条）。
+- **AI 助手**（模型来自宿主「设置 → 大模型」，插件不接触 Key）：自然语言**生成 SQL**、**解释当前 SQL**、**优化当前 SQL**（自动 `EXPLAIN` 把执行计划交给模型）与**修复报错**（查询失败后一键修复）；输出**流式显示**、可停止、可应用到编辑器并执行；大库按问题相关性裁剪表结构（最多 30 张表 / 约 2 万字符）再发送给模型。
+
+> 后端拆分为 `plugin_mysql.go`（连接 / 查询 / DDL）、`plugin_mysql_admin.go`（对象树 / 建表改表 / 行编辑 / 导入导出 / 状态进程）、`plugin_mysql_ai.go`（AI 动作 / 流式 / schema 裁剪）、`plugin_mysql_ssh.go`（SSH 隧道拨号）；`plugin_llm.go` 新增宿主侧流式模型调用 `chatCompletionStream`。
 
 ### Redis（`permissions: ["redis"]`）
 
@@ -203,7 +208,7 @@ kite/
 │   ├── kite/                  # 应用主程序（Go 主包，mygo.config.ts 的 main）
 │   │   ├── main.go            #   启动器窗口、全局热键、IPC（Launcher）、托盘入口
 │   │   ├── plugin_*.go        #   插件宿主 / 市场 / 授权 / 通用 API / 设置 / 脚手架
-│   │   ├── plugin_mysql.go / plugin_redis.go / plugin_docker.go / plugin_llm.go
+│   │   ├── plugin_mysql*.go / plugin_redis.go / plugin_docker.go / plugin_llm.go
 │   │   ├── docker_client.go   #   Docker TCP/TLS/SSH 传输层
 │   │   ├── secret*.go         #   敏感字段加密（DPAPI / AES-256-GCM 回退）
 │   │   ├── settings.go / tray.go / devserver.go
@@ -248,7 +253,9 @@ bun run build:web                  # 前端类型检查 + 构建到 dist/
 | `plugin_kv.go` | 插件 KV 存储（`/api/kv/*`，按插件隔离） |
 | `plugin_consent.go` | 权限授权状态机、授权页接口、授权窗口 |
 | `plugin_sign.go` | 市场条目 Ed25519 签名校验 |
-| `plugin_mysql.go` / `plugin_redis.go` | MySQL、Redis 插件后端 API |
+| `plugin_mysql.go` / `plugin_mysql_admin.go` / `plugin_mysql_ai.go` / `plugin_mysql_ssh.go` | MySQL 插件后端：连接与查询（多语句单连接 / 取消 / 只读 / 超时 / DDL）、对象树与建表改表 / 行编辑 / 导入导出 / 状态进程、AI 动作与流式 / schema 裁剪、SSH 隧道 |
+| `plugin_redis.go` | Redis 插件后端 API |
+| `plugin_mysql_ext_test.go` / `mysql_ext_live_test.go` | MySQL 扩展单测（语句拆分 / 只读判定 / 行 SQL / 列定义 / 加密 / AI 流式）与真实库实时测试（含 SSH 隧道 / 事务 / 导入导出） |
 | `plugin_llm_test.go` / `launcher_home_test.go` | 多模型 CRUD / 加密 / 迁移 / 插件调用权限、启动器首页分组与固定单测 |
 | `plugin_docker.go` / `docker_client.go` | Docker 插件后端 API 与 TCP/TLS/SSH（streamlocal + dial-stdio 回退）传输层 |
 | `plugin_llm.go` | 宿主多模型管理（`/api/llm/profiles`、`default`、`test`）与插件调用接口（`/api/llm/models`、`/api/llm/chat`），OpenAI 兼容调用 |
