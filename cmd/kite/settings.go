@@ -203,9 +203,9 @@ func openSettingsWindow(tab string) *mygo.Window {
 	}
 	settingsWindow = mygo.NewWindow(mygo.WindowOptions{
 		Title:           "设置 · Kite",
-		Width:           760,
+		Width:           820,
 		Height:          640,
-		MinWidth:        600,
+		MinWidth:        680,
 		MinHeight:       480,
 		URL:             u,
 		BackgroundColor: "light-dark(#f5f6f8, #14171c)",
