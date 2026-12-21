@@ -1,6 +1,6 @@
 # Kite
 
-类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.8.0**（Docker 插件新增交互式容器终端：xterm.js + WebSocket + PTY，支持 bash/sh 自动回退、窗口自适应、重连与复制粘贴）。
+类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.9.0**（设置页精简为快捷键 / 外观 / 大模型三栏；启动器支持**不透明度**与**预设 / 自定义壁纸**，壁纸下自动切换玻璃拟态主题）。
 
 ## 运行
 
@@ -42,10 +42,11 @@ go build -o kite ./cmd/kite && node scripts/e2e-smoke.mjs   # 前端 e2e 冒烟�
 ## 启动器
 
 - 全局快捷键唤起 / 收起：优先使用设置里保存的自定义组合；未自定义时按 `Alt+Shift+Space`、`Ctrl+Alt+Space`、`Alt+Space`、`Ctrl+Shift+Space` 顺序尝试注册，失败自动回退（本机实际生效的是 `Ctrl+Alt+Space`）
-- 快捷键冲突提示与设置：发生回退时启动后发一条静音系统通知；启动器右上角的按键提示可点击 → 打开「设置」窗口（录制 / 手动输入 / 保存生效 / 恢复自动选择）；也可在启动器输入 `设置` 或 `settings` 进入
+- 快捷键冲突提示与设置：发生回退时启动后发一条静音系统通知；启动器右上角的按键提示可点击 → 打开「设置」窗口；也可在启动器输入 `设置` 或 `settings` 进入。设置页精简为左侧「快捷键 / 外观 / 大模型」三项 + 右侧单卡片，去掉冗长说明（快捷键录制 / 外观不透明度与壁纸 / 大模型列表与表单），窗口 860×650
 - 托盘图标：打开启动器 / 插件管理 / 快捷键设置 / 退出 Kite（可正常退出，不再依赖任务管理器）
 - 无边框、置顶、不占任务栏的 Panel，显示在光标所在显示器从上往下 1/3 处
 - 失焦自动隐藏（开发调试可设 `KITE_KEEP_OPEN=1` 保持窗口）
+- **外观**（设置 → 外观）：窗口**不透明度** 30%–100%（原生 `SetOpacity`，实时生效并持久化到 `config.json` 的 `launcherOpacity`）；**壁纸**支持默认、极光 / 暮色 / 深海 / 薄荷 / 余烬 / 午夜 6 款预设与**自定义图片**（上传后前端缩放到最长边 1920 并转 JPEG 保存到数据目录 `launcher-wallpaper.bin`，不写入 config；`launcherWallpaper` 记录预设 id 或 `custom`）。启用壁纸后启动器自动切换「玻璃拟态 + 浅色文字」主题：顶部搜索栏毛玻璃胶囊、图标标签/分区标题白字、结果卡片半透明，任何壁纸上都清晰；设置页提供实时缩略预览，修改立即应用到启动器窗口。
 - **首页图标网格**（空查询时）：按 **最近使用 / 已固定 / 工具与插件** 分区，大图标圆角色块 + 名称标签；右键图标固定 / 取消固定（写入 config 的 `pinned`）；`↑ ↓ ↵` 键盘操作、鼠标悬停即选中
 - 输入即过滤：内置命令（含「插件管理」「大模型」）+ 插件命令 + 本机已安装应用，切换为列表结果并按 **最近使用 / 命令 / 插件 / 应用 / 网页** 分组展示，命中文字高亮；应用项显示系统真实图标（`Shell.FileIcon`，按应用缓存 PNG data URL）；回车 / 点击执行
 - 搜索增强：应用支持**拼音全拼 / 首字母**（`wx` → 微信、`vsc` → Visual Studio Code）并按**使用频率（frecency）**排序；最近使用记录覆盖插件命令与内置工具；输入算式直接计算（如 `12*(3+4)`）；兜底提供「在浏览器中搜索」（Bing）
@@ -212,7 +213,7 @@ kite/
 │   │   ├── plugin_mysql*.go / plugin_redis.go / plugin_docker*.go / plugin_llm.go
 │   │   ├── docker_client.go   #   Docker TCP/TLS/SSH 传输层
 │   │   ├── secret*.go         #   敏感字段加密（DPAPI / AES-256-GCM 回退）
-│   │   ├── settings.go / tray.go / devserver.go
+│   │   ├── settings.go / appearance.go / tray.go / devserver.go
 │   │   ├── *_test.go          #   Go 单测 + KITE_LIVE=1 真实服务端到端
 │   │   ├── manager/ consent/ settings/   # 内嵌宿主页面（管理 / 授权 / 设置）
 │   │   ├── plugins/           #   出厂插件源码（MySQL / Redis / Docker）
@@ -264,6 +265,7 @@ bun run build:web                  # 前端类型检查 + 构建到 dist/
 | `plugin_store.go` | `%APPDATA%\kite\config.json` 读写（连接、LLM、市场、授权、快捷键） |
 | `secret*.go` | 敏感字段加密：Windows DPAPI / AES-256-GCM 回退，历史明文迁移 |
 | `settings.go` / `tray.go` | 设置接口与窗口、快捷键注册 / 切换、托盘图标与菜单、通知 |
+| `appearance.go` | 启动器外观：不透明度 / 预设与自定义壁纸（`/api/appearance`、`Launcher.Appearance`、窗口实时应用）与 `appearance_test.go` |
 | `devserver.go` | `kite --serve` 无界面插件服务模式（供浏览器调试 / 自动化走查） |
 | `manager/` / `consent/` / `settings/` | 内嵌宿主页面（与插件共用 CSP 与 token 传入方式） |
 | `plugins/` | 出厂插件源码（MySQL、Redis、Docker；首次启动复制到用户目录） |
