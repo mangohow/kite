@@ -1,6 +1,6 @@
 # Kite
 
-类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.7.0**（MySQL 插件全面升级：专业 SQL 编辑器、对象与结构管理、行编辑、导入导出、SSH 隧道、服务器面板与 AI 生成 / 解释 / 优化 / 修复）。
+类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.8.0**（Docker 插件新增交互式容器终端：xterm.js + WebSocket + PTY，支持 bash/sh 自动回退、窗口自适应、重连与复制粘贴）。
 
 ## 运行
 
@@ -191,12 +191,13 @@ go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.4.0 -sha256 
 - **概览**：运行中 / 已停止容器、镜像数、数据卷数、磁盘占用（`/system/df`）、Docker 版本；「主机信息」页展示引擎、主机、资源统计与磁盘占用明细。
 - **容器**：列表（运行中优先，搜索 + 全部 / 运行中 / 已停止筛选，端口映射去重合并）、启动 / 停止 / 重启 / 继续 / 强制删除；详情弹窗含状态与配置、网络与端口、挂载、环境变量、标签。
 - **日志 / 监控 / 命令**：容器日志（尾部 100–2000 行，自动解复用 Docker 多路复用流，TTY 容器按原文显示，可复制）；每 2.5 秒自动刷新的 CPU / 内存 / 网络 / 进程 / 磁盘 I/O 监控；在容器内一次性执行命令（`redis-cli PING`、`ls -la /`，含管道 / 重定向 / 变量时经 `/bin/sh -c` 执行，否则直接 argv，兼容无 shell 镜像）。
+- **交互式终端（exec TTY）**：容器列表运行中容器一键打开（详情「命令」页签亦可）；基于 xterm.js + WebSocket + Docker exec PTY，经 `/api/docker/exec/ws` 双向流（SSH 隧道 / TCP·TLS 原始连接劫持）。自动选择 shell（优先 bash，依次回退 sh / ash），也可手动选择 `/bin/sh`、`/bin/bash`、`/bin/ash`、`/bin/zsh` 并指定运行用户；支持窗口自适应 resize（`/exec/{id}/resize`）、重连、清屏、选中复制（`Ctrl+Shift+C`）与粘贴（`Ctrl+Shift+V` / `Ctrl+V` / 右键）、进程退出码提示。WebSocket 必须同源并携带有效 Kite token（通过 `Sec-WebSocket-Protocol` 子协议传递，不暴露在 URL），终端关闭即断开 exec 会话。
 - **运行容器**：镜像、名称、启动命令、端口映射（`8080:80`、`127.0.0.1:5353:53/udp`）、环境变量（`KEY=VALUE`）、创建后立即启动；参数在后端校验，失败给出 Docker 原始错误。
 - **镜像**：列表（标签 / 短 ID / 大小 / 创建时间 / 使用容器数）、搜索、拉取（`nginx:latest`、带仓库端口或 digest）、删除、清理悬空镜像（`/images/prune`）；镜像行可直接「运行」。
 - **数据卷**：列表（驱动 / 占用 / 引用 / 挂载点）、新建、删除（被引用时后端拒绝并提示）。
 - **网络**：列表（内置标记、已连接容器）、新建（bridge / overlay / macvlan / ipvlan）、删除（内置或仍有容器连接时禁用按钮）。
 
-对应后端：`plugin_docker.go`（19 个 `/api/docker/*` 接口）与 `docker_client.go`（HTTP over TCP/TLS/SSH 传输、流解复用、命令 argv 规则）。
+对应后端：`plugin_docker.go`（19 个 `/api/docker/*` HTTP 接口）、`plugin_docker_terminal.go`（`/api/docker/exec/ws` 交互终端 WebSocket 与 exec TTY 协议）与 `docker_client.go`（HTTP over TCP/TLS/SSH 传输、原始连接劫持、流解复用、命令 argv 规则）。终端前端使用 vendored xterm.js 5.5.0 与 addon-fit 0.10.0（MIT，许可证在 `cmd/kite/plugins/docker/vendor/`）。
 
 > 本机没有 MySQL / Redis 服务时，连接测试和查询会报错，这属正常；装上服务后即可使用。Docker 插件推荐用 SSH 连接；也可用 `--serve` 模式在浏览器中直接调试。
 
@@ -208,7 +209,7 @@ kite/
 │   ├── kite/                  # 应用主程序（Go 主包，mygo.config.ts 的 main）
 │   │   ├── main.go            #   启动器窗口、全局热键、IPC（Launcher）、托盘入口
 │   │   ├── plugin_*.go        #   插件宿主 / 市场 / 授权 / 通用 API / 设置 / 脚手架
-│   │   ├── plugin_mysql*.go / plugin_redis.go / plugin_docker.go / plugin_llm.go
+│   │   ├── plugin_mysql*.go / plugin_redis.go / plugin_docker*.go / plugin_llm.go
 │   │   ├── docker_client.go   #   Docker TCP/TLS/SSH 传输层
 │   │   ├── secret*.go         #   敏感字段加密（DPAPI / AES-256-GCM 回退）
 │   │   ├── settings.go / tray.go / devserver.go
@@ -257,7 +258,8 @@ bun run build:web                  # 前端类型检查 + 构建到 dist/
 | `plugin_redis.go` | Redis 插件后端 API |
 | `plugin_mysql_ext_test.go` / `mysql_ext_live_test.go` | MySQL 扩展单测（语句拆分 / 只读判定 / 行 SQL / 列定义 / 加密 / AI 流式）与真实库实时测试（含 SSH 隧道 / 事务 / 导入导出） |
 | `plugin_llm_test.go` / `launcher_home_test.go` | 多模型 CRUD / 加密 / 迁移 / 插件调用权限、启动器首页分组与固定单测 |
-| `plugin_docker.go` / `docker_client.go` | Docker 插件后端 API 与 TCP/TLS/SSH（streamlocal + dial-stdio 回退）传输层 |
+| `plugin_docker.go` / `docker_client.go` / `plugin_docker_terminal.go` | Docker 插件后端 API、TCP/TLS/SSH（streamlocal + dial-stdio 回退）传输层与交互式终端 WebSocket（xterm.js 资源在插件 `vendor/`） |
+| `plugin_docker_terminal_test.go` | 终端参数 / 原始 Upgrade 解析 / WebSocket token 子协议单测 + 真实容器交互终端实时测试 |
 | `plugin_llm.go` | 宿主多模型管理（`/api/llm/profiles`、`default`、`test`）与插件调用接口（`/api/llm/models`、`/api/llm/chat`），OpenAI 兼容调用 |
 | `plugin_store.go` | `%APPDATA%\kite\config.json` 读写（连接、LLM、市场、授权、快捷键） |
 | `secret*.go` | 敏感字段加密：Windows DPAPI / AES-256-GCM 回退，历史明文迁移 |

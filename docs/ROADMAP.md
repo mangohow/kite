@@ -1,6 +1,6 @@
 # Kite 路线图
 
-> 状态基线：**0.7.0** — 启动器（首页图标网格）+ 热加载插件系统 + 插件市场 + 宿主多模型管理 + Docker / Redis 插件 + **MySQL 插件全面升级**（专业编辑器、对象与结构管理、行编辑、导入导出、SSH 隧道、服务器面板、AI 生成 / 解释 / 优化 / 修复流式输出）；CI 含前端 e2e 冒烟（`--serve` + 无头 Chrome/CDP）。
+> 状态基线：**0.8.0** — 启动器（首页图标网格）+ 热加载插件系统 + 插件市场 + 宿主多模型管理 + MySQL 插件全面升级 + **Docker 插件交互式终端**（xterm.js + WebSocket + exec TTY）+ Redis 插件；CI 含前端 e2e 冒烟（`--serve` + 无头 Chrome/CDP）。
 > 下表按「不补就会挡路」到「锦上添花」排序。
 
 ## P0 — 正确性 / 安全 / 可交付
@@ -60,9 +60,13 @@
 - [x] 日志 / 监控 / 命令：日志尾部加载与解复用、2.5s 自动刷新 CPU / 内存 / 网络 / 进程 / 磁盘 I/O、容器内一次性执行命令（shell / 直接 argv 自适应）。
 - [x] 运行容器：镜像、名称、命令、端口映射、环境变量、自动启动；镜像列表 / 搜索 / 拉取 / 删除 / 清理悬空镜像；数据卷与网络的列表 / 新建 / 删除。
 - [x] 内置插件演进：新增出厂插件自动下发（`.seeded` 记录已播种 id），旧时间戳标记自动迁移；用户卸载过的插件不装回。
-- [x] 测试：`docker_test.go`（mock Engine API 覆盖 TCP 全流程）+ `TestLiveDocker`（真实 SSH Docker 全生命周期）+ 无头浏览器界面走查。
-- [ ] 深度能力：交互式终端（exec TTY + WebSocket 流）、日志实时跟随（logs follow）、镜像拉取进度流、容器重命名 / 更新资源限制、Compose 项目视图、多主机并发操作。
-- [ ] 连接增强：SSH 带口令私钥 / 证书、主机指纹 TOFU、TLS 客户端证书（mTLS）、Windows npipe / 本机 Docker Desktop、Docker Context 导入、集群（Swarm）概览。
+- [x] **交互式终端（exec TTY）**：容器列表 / 详情打开；xterm.js 5.5 + WebSocket + Docker exec TTY（SSH/TCP·TLS 原始连接 HTTP Upgrade 劫持）；自动 shell（bash → sh/ash）、可选 sh/bash/ash/zsh 与运行用户；窗口 resize、重连、清屏、复制/粘贴、退出码；WebSocket 同源校验 + token 子协议鉴权。
+- [x] 测试：`docker_test.go`（mock Engine API 覆盖 TCP 全流程）+ `plugin_docker_terminal_test.go`（终端参数 / 原始 Upgrade 解析 / token 子协议单测）+ `TestLiveDocker`（真实 SSH Docker 全生命周期）+ `TestLiveDockerTerminal`（真实容器输入输出 / resize / exit code / 错误容器）+ 无头浏览器界面走查（12 项）。
+- [ ] 日志与事件：实时跟随（logs follow 流式）、关键字 / 时间范围过滤、日志下载；Docker events 事件流。
+- [ ] 镜像工作流：Dockerfile 构建（上下文 / 标签 / 构建参数）、打标签、推送（私有仓库认证）、导出 / 导入 tar、镜像层历史、拉取进度流。
+- [ ] 容器文件与运行参数：容器内文件浏览 / 上传 / 下载（archive / cp）、运行表单补充数据卷挂载 / 网络 / 重启策略 / 用户 / 工作目录 / 资源限制 / 健康检查 / 只读根 / `--rm`。
+- [ ] 批量与聚合：多选批量启停 / 重启 / 删除、container / volume / network prune、Compose 项目（up / down / ps / logs）、多主机视图与监控历史曲线。
+- [ ] 连接与安全：SSH 带口令私钥 / 证书、主机指纹 TOFU、TLS 客户端证书（mTLS）、Windows npipe / Docker Desktop / Docker Context、Swarm 服务视图；危险操作统一二次确认、终端会话审计。
 
 ## P2 — 工程化
 
@@ -75,7 +79,7 @@
 
 ## 建议的下一步（顺序）
 
-1. Redis 深度能力：全类型结构化编辑（hash / list / set / zset / stream）、INFO 面板、批量删除与导出；Docker 深度能力：日志跟随 / 拉取进度流 / 交互式终端；MySQL 后续：外键页签、ER 图、手动事务按钮、大表后台导出。
+1. Redis 深度能力：全类型结构化编辑（hash / list / set / zset / stream）、INFO 面板、批量删除与导出；Docker 后续：日志实时跟随与过滤 / 镜像构建与推送 / 容器文件浏览 / 运行参数扩展 / 批量操作 / 拉取进度；MySQL 后续：外键页签、ER 图、手动事务按钮、大表后台导出。
 2. 启动器：剪贴板历史、文件搜索、窗口切换、首屏常用项、主题与多语言。
 3. 插件生态：市场分类、SDK 模板、启动器本体窗口 e2e 冒烟。
 4. 工程化：应用图标 / 代码签名、自动更新（mygo updater）与发布流程。
