@@ -14,6 +14,21 @@ Kite 监听该目录（fsnotify，约 350ms 防抖）：新增 / 修改 / 删除
 └── style.css
 ```
 
+## 快速开始：脚手架
+
+```sh
+kite plugin new my-plugin
+```
+
+会在当前目录生成 `my-plugin/`（含 `plugin.json`、`index.html`、`style.css`、`app.js`），骨架已带：
+
+- token 鉴权与 `api()` 调用助手；
+- 一个示例设置项 `greeting` 与读取它的代码；
+- KV 读写示例、独立 origin 说明；
+- 一条可在启动器里搜索到的 `open` 命令。
+
+id 只能是小写字母 / 数字 / `.` `_` `-`；目标目录已存在且非空时会拒绝覆盖。生成后在「插件管理 → 本地开发绑定」把它指向该目录即可边改边调（也可以用 `kite --serve` 直接在浏览器里打开）。
+
 ## plugin.json
 
 ```json
@@ -23,9 +38,16 @@ Kite 监听该目录（fsnotify，约 350ms 防抖）：新增 / 修改 / 删除
   "version": "0.1.0",
   "description": "一句话说明",
   "author": "you",
-  "permissions": ["mysql", "llm"],
+  "icon": "icon.svg",
+  "homepage": "https://github.com/you/my-plugin",
+  "minAppVersion": "0.5.0",
+  "permissions": ["mysql", "llm", "clipboard"],
   "commands": [
     { "id": "open", "title": "我的插件", "subtitle": "在启动器里显示的一行", "keywords": "demo 示例" }
+  ],
+  "settings": [
+    { "key": "greeting", "label": "问候语", "type": "string", "default": "你好" },
+    { "key": "apiKey", "label": "API Key", "type": "password", "description": "加密保存，不回显" }
   ]
 }
 ```
@@ -33,6 +55,10 @@ Kite 监听该目录（fsnotify，约 350ms 防抖）：新增 / 修改 / 删除
 - `id`：小写字母 / 数字 / `.` `_` `-`，同时是目录名与数据隔离键。
 - `permissions`：需要访问的 API scope（见下表）。没声明的 scope 会返回 403；`kv`（插件独立存储）无需声明即可用。
 - `commands`：启动器命令，出现在「插件」分组。
+- `icon`：插件目录内图标文件路径（svg / png / jpg / webp），显示在启动器、管理页与授权页。
+- `homepage`：插件主页 / 文档地址，管理页可一键在浏览器中打开。
+- `minAppVersion`：要求的 Kite 最低版本（如 `0.5.0`）；当前版本低于它时插件不加载、不能打开。
+- `settings[]`：声明插件配置项，管理页自动渲染设置表单（详见下文「插件设置」）。
 
 ## 页面如何调用 API
 
@@ -44,6 +70,10 @@ http://127.0.0.1:<随机端口>/plugins/<id>/index.html#token=<plugin-token>
 
 token 放在 URL fragment（`#` 之后），不会发送到服务器，也不会出现在 Referer 里。
 所有 `/api/*` 请求都必须带请求头 `X-Kite-Token: <token>`：
+
+> **独立 origin**：宿主给每个插件分配一个独立的 `127.0.0.1:<端口>` 来源。浏览器的同源策略因此天然隔离了 `localStorage` / `sessionStorage` / `IndexedDB`，插件之间互不可见，也不再和宿主页面共享存储。
+>
+> 业务代码对宿主 API 的 `fetch` 用相对路径（如 `/api/kv/note`）即可——插件页与 API 同源。
 
 ```js
 const TOKEN =
@@ -88,6 +118,10 @@ async function api(path, body, method = body ? "POST" : "GET") {
 | `docker` | `/api/docker/*` | Docker 连接（SSH / TCP·TLS）、概览、容器 / 镜像 / 数据卷 / 网络、日志 / 监控 / exec |
 | `llm` | `/api/llm/config` | 大模型配置（OpenAI 兼容） |
 | `kv` | `/api/kv/*` | **默认授予**，每插件独立 KV 存储 |
+| `clipboard` | `GET /api/clipboard`、`POST /api/clipboard {text}` | 读 / 写系统剪贴板 |
+| `notification` | `POST /api/notification {title, body, silent}` | 发系统通知 |
+| `shell` | `POST /api/shell/open-external {url}` | 用系统默认程序打开 http(s) / mailto 链接 |
+| `dialog` | `POST /api/dialog/open {title, directory, multiple, filters}` | 打开文件 / 目录选择框，返回 `{paths}` |
 | — | `/api/plugins/*`、`/api/market/*` | 仅宿主（插件管理页）可调用，插件 token 一律 403 |
 
 ### KV 存储（`/api/kv`）
@@ -100,6 +134,39 @@ const { exists, value } = await api("/api/kv/theme");   // GET 读取；不存�
 const { keys } = await api("/api/kv");                  // GET 列出所有 key
 await api("/api/kv/theme", undefined, "DELETE");        // DELETE 删除
 ```
+
+### 插件设置（`/api/plugin/settings`）
+
+`plugin.json` 里声明 `settings[]`，管理页会为插件渲染「设置」弹窗；插件页读取有效值（默认值 + 用户保存值）：
+
+```js
+const { settings } = await api("/api/plugin/settings");  // 如 { greeting: "你好，Kite" }
+```
+
+- 支持类型：`string`、`text`（多行）、`number`、`boolean`、`select`（带 `options: [{label, value}]`）、`password`。
+- `password` 类型加密落盘（DPAPI / AES-256-GCM），宿主接口只返回 `secretsSet`，更新时留空表示保持原值。
+- 插件设置只有该插件自己的 token 与宿主页面能读写；插件 token 访问 `/api/plugins/*` 一律 403。
+
+### 通用能力 API（按 scope 授权）
+
+```js
+const { text } = await api("/api/clipboard");                      // 读剪贴板（需 clipboard）
+await api("/api/clipboard", { text: "hello" });                    // 写剪贴板（需 clipboard）
+await api("/api/notification", { title: "完成", body: "…" });      // 发通知（需 notification）
+await api("/api/shell/open-external", { url: "https://kite.run" }); // 打开链接（需 shell）
+const { paths } = await api("/api/dialog/open", {                  // 选文件（需 dialog）
+  title: "选择文件",
+  filters: [{ name: "文本", extensions: ["txt", "md"] }],
+});
+```
+
+没在 `permissions` 里声明的 scope 会返回 403，所以记得在 `plugin.json` 里同时声明。这些系统能力在 `--serve` 无界面模式下返回 503。
+
+### 本地开发与热更新提示
+
+- 在「插件管理」里点「本地开发绑定」，把插件 id 指向本机源码目录：静态文件直接从源码目录读，改动即时热加载（fsnotify 监听源码目录），不需要反复复制到 `%APPDATA%\kite\plugins\`。
+- 已打开的插件窗口在文件变动后会**在顶部显示「插件已更新，点击刷新」提示条**，由用户自己决定何时刷新，不打断正在进行的输入。
+- 调试插件时也可用 `KITE_DATA_DIR=<目录> kite --serve` 隔离一套临时数据目录，避免动到日常配置。
 
 ## 打包与发布（插件市场）
 
@@ -142,8 +209,11 @@ go run ./cmd/kitesign sign -key <PRIVATE_KEY> -id my-plugin -version 0.1.0 -sha2
 
 ## 本地开发技巧
 
-- 直接改 `%APPDATA%\kite\plugins\<id>\` 下的文件，保存即生效（窗口自动刷新）。
-- 无界面调试：`kite --serve` 只启动插件 HTTP 服务，打印管理页 / 各插件页 / 授权页 / 设置页的完整地址（含 token），可在普通浏览器或自动化工具里直接打开；不会创建窗口、不注册热键。
+- 从零开始：`kite plugin new my-plugin` 生成骨架，再「插件管理 → 本地开发绑定」指向源码目录。
+- 直接改 `%APPDATA%\kite\plugins\<id>\` 下的文件，保存即生效；已打开的插件窗口顶部会提示「插件已更新，点击刷新」，不会强行刷新打断输入。
+- 无界面调试：`kite --serve` 只启动插件 HTTP 服务，打印管理页 / 各插件页（独立端口）/ 授权页 / 设置页的完整地址（含 token），可在普通浏览器或自动化工具里直接打开；不会创建窗口、不注册热键。用 `KITE_DATA_DIR=<目录>` 可隔离数据目录。
+- 冒烟测试：`go build -o kite . && node scripts/e2e-smoke.mjs`（需要 Node 22+ 与本机 Chrome / Chromium，可用 `CHROME_PATH` 指定）；它在临时数据目录里走完脚手架 → 加载 → 授权 → 设置 → KV → 存储隔离的整条链路。
+- 打包：`go run ./cmd/marketbuild -plugins plugins -out dist-market -base-url <zip 前缀>` 生成带签名的 `registry.json` 与各插件 zip（本地也可直接打包 zip 拖进管理页离线安装）。
 - 如果改了插件的权限声明，需要把 `plugin.json` 的 `version` 调高：内置插件按版本升级，授权也会因权限签名变化而重新询问。
 - 应用升级新增内置插件时不用手动处理 `.seeded`：新插件的 id 不在已播种集合里，启动时会自动安装；用户卸载后（id 已记录）不会再装回。
 - 也可在仓库里写插件、复制到该目录；`plugins/` 下的 MySQL / Redis 是出厂种子（首次启动时才复制）。

@@ -1,6 +1,6 @@
 # Kite
 
-类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.4.0**（新增 Docker 远程容器管理插件）。
+类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.5.0**（插件平台完善：独立 origin 存储隔离、通用能力 API、插件设置、市场更新 / 回滚 / 本地开发绑定、`kite plugin new` 脚手架与 e2e 冒烟）。
 
 ## 运行
 
@@ -23,8 +23,21 @@ bun run dev
 
 ```sh
 kite.exe --serve
-# 输出 KITE_DEV plugin mysql http://127.0.0.1:<port>/plugins/mysql/index.html?token=...
+# 输出 KITE_DEV plugin mysql http://127.0.0.1:<独立端口>/plugins/mysql/index.html#token=...
+# 每个插件分配独立 origin 端口；管理 / 授权 / 设置页共用宿主端口
 ```
+
+- 数据目录默认 `%APPDATA%\kite`；设置环境变量 `KITE_DATA_DIR=<目录>` 可隔离运行（多实例、便携模式、e2e 测试）。
+
+## 脚手架与 e2e
+
+```sh
+kite plugin new my-plugin        # 在当前目录生成插件骨架（plugin.json / index.html / style.css / app.js）
+go build -o kite . && node scripts/e2e-smoke.mjs   # 前端 e2e 冒烟：--serve + 无头 Chrome（CDP）
+```
+
+- 脚手架生成的骨架演示了 KV 存储、插件设置读取与剪贴板能力，可直接在「插件管理 → 本地开发绑定」指向该目录调试。
+- e2e 冒烟（`scripts/e2e-smoke.mjs`，Node 22 内置 WebSocket，无第三方依赖）覆盖：脚手架生成插件 → `--serve` 加载 → 管理页渲染 → 授权页点击允许 → 设置写入与插件页回显 → KV 保存与 token 回读 → 两个插件 localStorage 隔离 → 设置页渲染。CI 的 `e2e` job 会执行它。
 
 ## 启动器
 
@@ -50,7 +63,7 @@ kite.exe --serve
   - 用户卸载过的插件（`.seeded` 里记录过但目录已删除）→ 不会装回；旧版时间戳格式的 `.seeded` 自动迁移。
 - **热加载**：`fsnotify` 事件驱动（约 350ms 防抖；监听创建失败时退回 1.5s 轮询），再比对插件目录签名（路径 + 大小 + mtime）确认变化，重扫所有 `plugin.json`：
   - 新装 / 更新的插件立刻出现在启动器搜索里；
-  - 已打开的插件窗口自动 `location.reload()` 拿到新页面；
+  - 已打开的插件窗口顶部出现「插件已更新，点击刷新」提示条（**不强制刷新**，避免打断用户输入），点击后才重新加载；
   - 被删掉的插件：窗口自动关闭、命令从启动器消失；
   - 全程不需要重启主程序。
 - **启用 / 禁用**：插件管理页可禁用插件（写入 config 的 `disabledPlugins`）；禁用后从启动器隐藏、已打开窗口被关闭，数据保留。
@@ -58,6 +71,9 @@ kite.exe --serve
 - **权限隔离**：每个插件有独立的 API token。`plugin.json` 的 `permissions` 声明可访问的 API scope（如 `mysql`、`llm`、`redis`），访问 `/api/<scope>/*` 时校验所属插件是否声明了该 scope，越权返回 403；`/api/plugins/*` 与 `/api/market/*` 只允许宿主页面（插件管理页）的 token 调用。
 - **权限知情同意**：声明了 `permissions` 的插件首次打开（或权限清单变化）时，先弹出独立授权窗口，逐项说明用途；允许后才写入 `approvedPlugins`，拒绝记为 `deny`。未获允许（或已拒绝）的插件，其 token 调用任何 `/api/*` 都返回 403；管理页显示「待授权 / 已拒绝」标记，按钮变为「授权并打开 / 重新授权」。没有声明权限的插件不需要授权。
 - 插件页面由本地 HTTP 服务提供：`http://127.0.0.1:<随机端口>/plugins/<id>/index.html#token=<插件 token>`（token 放在 URL fragment，不发送到服务器、不进 Referer），页面用 `X-Kite-Token` 请求业务 API。
+- **独立 origin 存储隔离**：每个插件分配独立的 `127.0.0.1:<端口>` 来源，`localStorage` / `sessionStorage` / `IndexedDB` 天然按插件隔离，互不可见。
+- **通用能力 API**（按 scope 授权）：`/api/clipboard`（GET 读 / POST 写剪贴板）、`/api/notification`（POST 系统通知）、`/api/shell/open-external`（POST 用系统默认程序打开 http(s) / mailto 链接）、`/api/dialog/open`（POST 打开文件 / 目录选择框），需在 `permissions` 声明 `clipboard` / `notification` / `shell` / `dialog`；`--serve` 无界面模式下返回 503。
+- **插件设置**：`plugin.json` 的 `settings[]` 声明配置项（string / text / number / boolean / select / password），管理页自动渲染设置弹窗；插件页用 `GET /api/plugin/settings` 读取生效值（`{settings:{...}}`），`password` 类型加密保存且不回显。
 - **页面安全**：所有插件页 / 管理页 / 授权页 / 设置页响应带严格 CSP（`default-src 'none'`、仅同源脚本与 API、`connect-src 'self'`、禁内联脚本）、`Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff`；静态文件 `Cache-Control: no-cache`。
 - **出错兜底**：HTTP handler 统一 `recover`（panic → 500 JSON + 堆栈日志）；插件渲染进程崩溃 / 页面加载失败时显示兜底页（可一键重新加载），不影响宿主与其他插件窗口；启动器命令执行 panic 转成错误提示。
 - 运行时新增能力：写一个 `/api/<scope>/...` 的 handler 并在插件 `plugin.json` 的 `permissions` 里声明同样名字即可。
@@ -110,7 +126,9 @@ go run ./cmd/kitesign sign -key <PRIVATE_KEY> -id mysql -version 0.3.0 -sha256 <
 go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.3.0 -sha256 <...> -sig <...>
 ```
 
-- 页面支持：刷新市场、安装（版本不同即视为更新）、卸载、重新扫描、恢复出厂插件、从本地 zip 安装。本地 zip 由用户主动选择，不强制签名，但安装后同样需要权限授权。
+- 页面支持：刷新市场、安装（版本不同即视为更新）、一键 / 全部更新（有更新时显示版本对比）、回滚到上一历史版本（每次安装前自动备份，最多保留 3 份）、卸载、重新扫描、恢复出厂插件、从本地 zip 安装。管理页显示插件来源标签（出厂 / 市场 / 上传 / 本地开发），并可「本地开发绑定」把某个插件 id 指向本机源码目录（改动即时热加载，绑定期间不可被市场覆盖）。
+- 市场发布工具：`go run ./cmd/marketbuild -plugins plugins -out dist-market -base-url <zip 前缀>` 生成带签名的 `registry.json` 与各插件 zip；`.github/workflows/market.yml` 在打 `market-v*` 标签或手动触发时构建产物（需配置 Secret `KITESIGN_KEY`）。
+- 本地 zip 由用户主动选择，不强制签名，但安装后同样需要权限授权。
 - 安装流程：校验清单签名与摘要格式 → 下载 zip → 校验 `sha256` → 校验 `plugin.json` 的 `id` 与市场条目一致 → 拒绝 zip-slip 路径 → 解压到 `.install-*` 临时目录 → 原子替换 `plugins/<id>/` → 触发热加载。
 - 相关 API（需宿主 token）：`GET/POST /api/market/config`、`GET /api/market/list`、`POST /api/market/install`、`POST /api/market/install-upload`、`GET /api/plugins`、`POST /api/plugins/{reload,uninstall,reset-bundled,open}`、`GET/POST /api/plugins/consent`。
 
@@ -184,6 +202,13 @@ go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.3.0 -sha256 
 | `docker_test.go` | Docker 单元测试：连接脱敏、端口解析、镜像引用拆分、argv 规则、日志解复用、mock Docker API（TCP 模式全流程）、旧标记新增内置插件 |
 | `plugin_market_test.go` | zip 安装、id 校验、zip-slip 的单元测试 |
 | `plugin_kv.go` | 插件 KV 存储（`/api/kv/*`，按插件隔离） |
+| `plugin_install.go` | 市场安装（sha256 + 签名校验、备份 / 回滚、来源与更新检测） |
+| `plugin_dev.go` | 本地开发绑定（`/api/plugins/dev-links`，指向源码目录热调试） |
+| `plugin_generic.go` | 通用能力 API（剪贴板 / 通知 / 外链 / 对话框） |
+| `plugin_settings.go` | 插件设置（schema、密码加密保存、宿主 / 插件读取接口） |
+| `plugin_scaffold.go` | `kite plugin new` 脚手架（生成插件骨架模板） |
+| `plugin_ext_test.go` / `plugin_market_ext_test.go` / `plugin_scaffold_test.go` | 插件扩展 API、市场安装回滚、脚手架单测 |
+| `scripts/e2e-smoke.mjs` | 前端 e2e 冒烟（`--serve` + 无头 Chrome / CDP，CI `e2e` job 执行） |
 | `extra_test.go` | 计算器、拼音匹配、Redis 命令解析、KV、权限、出厂插件升级的单元测试 |
 | `e2e_live_test.go` | 真实 MySQL/Redis 端到端测试 + mock 大模型生成 SQL 链路（默认跳过，`KITE_LIVE=1 go test -run TestLive -v .` 开启） |
 | `devserver.go` | `kite --serve` 无界面插件服务模式（供浏览器调试 / 自动化走查） |

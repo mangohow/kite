@@ -1,6 +1,6 @@
 # Kite 路线图
 
-> 状态基线：**0.4.0** — 启动器 + 热加载插件系统 + 插件市场（强制签名）+ MySQL / Redis / Docker 插件；P0 安全 / 可交付全部完成，真实 MySQL 8.0 / Redis / Docker（SSH）端到端走查通过。
+> 状态基线：**0.5.0** — 启动器 + 热加载插件系统 + 插件市场（强制签名 / 更新 / 回滚 / 本地开发绑定）+ 独立 origin 存储隔离 + 通用能力 API + 插件设置 + `kite plugin new` 脚手架 + MySQL / Redis / Docker 插件；CI 含前端 e2e 冒烟（`--serve` + 无头 Chrome/CDP）。
 > 下表按「不补就会挡路」到「锦上添花」排序。
 
 ## P0 — 正确性 / 安全 / 可交付
@@ -24,10 +24,11 @@
 ## P1 — 插件平台
 
 - [x] **插件数据存储 API**：每插件独立的 KV 存储（`/api/kv/*` → `plugin-data/<id>/kv.json`，按 token 归属隔离）。
-- [ ] **插件市场**：托管一份示例 `registry.json` + GitHub Actions 打包发布；semver 比较与「有更新」提示、一键更新、分类。
-- [x] **插件管理页**：禁用/启用；待做：安装来源、版本回滚、本地开发模式（指向源码目录）。
-- [x] **热加载**：`fsnotify` 事件驱动（约 350ms 防抖，失败回退轮询）；待做：更新提示代替自动刷新。
-- [x] 插件开发文档 `docs/PLUGIN_DEV.md`；待做：`kite plugin new` 脚手架与 SDK 模板。
+- [x] **插件隔离与能力扩展**：每插件独立 `127.0.0.1:<端口>` origin（localStorage / IndexedDB 隔离）；通用 API（`/api/clipboard`、`/api/notification`、`/api/shell/open-external`、`/api/dialog/open`）；`settings[]` schema + 管理页设置弹窗 + password 加密保存；manifest `icon` / `homepage` / `minAppVersion`。
+- [x] **插件市场**：`cmd/marketbuild` 生成带签名 `registry.json` + 插件 zip、`.github/workflows/market.yml`（`market-v*` 标签或手动触发）、示例 `market/registry.example.json`；semver 比较与「有更新」提示、单条 / 全部更新、回滚（最多 3 份备份）、来源标签；待做：分类。
+- [x] **插件管理页**：禁用 / 启用、安装来源标签、版本回滚、本地开发绑定（指向源码目录、改动热加载）、设置弹窗、更新提示 / 全部更新。
+- [x] **热加载**：`fsnotify` 事件驱动（约 350ms 防抖，失败回退轮询）；更新时在插件窗口顶部注入「插件已更新，点击刷新」提示条，不再强制刷新打断输入。
+- [x] 插件开发文档 `docs/PLUGIN_DEV.md`；`kite plugin new` 脚手架（生成可运行骨架 + KV / 设置 / 剪贴板示例）；待做：SDK 模板。
 
 ## P1 — MySQL 插件
 
@@ -61,7 +62,7 @@
 ## P2 — 工程化
 
 - [x] CI（GitHub Actions）：`go vet`、`go test`、`go build`、`tsc --noEmit`、`vite build`。
-- [ ] 前端 e2e 冒烟（打开启动器 → 打开插件 → 关键按钮）。
+- [x] 前端 e2e 冒烟：`scripts/e2e-smoke.mjs`（`--serve` + 无头 Chrome/CDP，Node 22 原生 WebSocket 无三方依赖）覆盖脚手架生成插件 → 管理页渲染 → 授权页点击允许 → 设置写入与插件页回显 → KV 保存与 token 回读 → 两插件 localStorage 隔离 → 设置页渲染；已接入 CI `e2e` job。待做：启动器本体窗口冒烟（需要原生窗口环境）。
 - [x] 打包：已开启 NSIS 安装包（`mygo build` 产出 `kite-setup-<ver>-amd64.exe`）、应用版本信息；待做：应用图标、代码签名。
 - [ ] 自动更新（mygo updater）与发布流程。
 - [x] 单元测试扩充：计算器 / 拼音匹配 / Redis 命令解析 / KV 与权限（`extra_test.go`）。
@@ -71,5 +72,5 @@
 
 1. Docker 深度能力：日志跟随 / 拉取进度流 / 交互式终端；MySQL 编辑器（高亮 / 补全 / 格式化）、多语句与事务、AI 流式；Redis 全类型编辑与 INFO。
 2. 启动器：剪贴板历史、文件搜索、窗口切换、首屏常用项、主题与多语言。
-3. 插件市场：托管示例 registry + GitHub Actions 发布、semver 更新提示、本地开发模式。
-4. 工程化：前端 e2e 冒烟（复用 `--serve` + CDP）、应用图标 / 代码签名、自动更新（mygo updater）。
+3. 插件生态：市场分类、SDK 模板、启动器本体窗口 e2e 冒烟。
+4. 工程化：应用图标 / 代码签名、自动更新（mygo updater）与发布流程。
