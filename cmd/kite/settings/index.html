@@ -15,29 +15,37 @@
             <path d="M4.4 9.6h15.2M12 2.8v18.6" />
           </svg>
         </span>
-        <div class="brand-text"><b>Kite</b><span class="muted">设置</span></div>
+        <div class="brand-text"><b>Kite</b><span>设置</span></div>
       </div>
-      <div class="side-divider"></div>
-      <div class="side-caption">首选项</div>
 
+      <div class="side-caption">偏好设置</div>
       <nav class="side-nav" role="tablist" aria-label="设置分类">
         <button class="tab active" data-tab="general" role="tab" type="button">
           <span class="tab-ic">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="6" width="18" height="12" rx="2.5" />
+              <rect x="3" y="6" width="18" height="12" rx="2.6" />
               <path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8" />
             </svg>
           </span>
-          <span class="tab-tx"><b>快捷键</b><small>唤起与收起启动器</small></span>
+          <span class="tab-tx">快捷键</span>
+        </button>
+        <button class="tab" data-tab="appearance" role="tab" type="button">
+          <span class="tab-ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l1.7 5 5 1.7-5 1.7L12 16.4l-1.7-5-5-1.7 5-1.7z" />
+              <path d="M18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" />
+            </svg>
+          </span>
+          <span class="tab-tx">外观</span>
         </button>
         <button class="tab" data-tab="llm" role="tab" type="button">
           <span class="tab-ic">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
-              <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />
+              <path d="M12 4.5a3.5 3.5 0 0 1 3.4 4.3A3.5 3.5 0 0 1 18.5 12a3.5 3.5 0 0 1-3.1 3.2A3.5 3.5 0 0 1 12 19a3.5 3.5 0 0 1-3.4-3.8A3.5 3.5 0 0 1 5.5 12a3.5 3.5 0 0 1 3.1-3.2A3.5 3.5 0 0 1 12 4.5z" />
+              <path d="M12 8.5v7M8.5 12h7" />
             </svg>
           </span>
-          <span class="tab-tx"><b>大模型</b><small>多模型与插件调用</small></span>
+          <span class="tab-tx">大模型</span>
         </button>
       </nav>
 
@@ -48,14 +56,13 @@
 
     <div class="content">
       <main>
-        <div class="tab-panel" id="panel-general">
-          <div id="notice" class="notice warn" hidden></div>
-
-          <section class="card">
+        <!-- 快捷键 -->
+        <section class="tab-panel" id="panel-general">
+          <div class="card">
             <div class="card-head">
               <div>
                 <h2>全局快捷键</h2>
-                <p>在任何窗口下按一次唤起启动器，再按一次收起。</p>
+                <p>随时唤起启动器</p>
               </div>
               <div class="current">
                 <span class="current-label">当前生效</span>
@@ -63,50 +70,133 @@
               </div>
             </div>
 
-            <div class="field">
-              <label for="shortcutInput">自定义快捷键</label>
-              <div class="input-row" id="inputRow">
-                <input id="shortcutInput" type="text" spellcheck="false" autocomplete="off" placeholder="例如 Ctrl+Alt+Space；留空保存表示自动选择" />
-                <button class="btn" id="btnRecord" type="button">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" /></svg>
-                  <span id="recordLabel">录制</span>
-                </button>
+            <div id="notice" class="notice warn" hidden></div>
+
+            <div class="input-row" id="inputRow">
+              <input id="shortcutInput" type="text" spellcheck="false" autocomplete="off" placeholder="例如 Ctrl+Alt+Space" />
+              <button class="btn" id="btnRecord" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" /></svg>
+                <span id="recordLabel">录制</span>
+              </button>
+            </div>
+            <div class="row-foot">
+              <span class="hint">点击录制后直接按组合键；留空保存为自动选择</span>
+              <div class="row-actions">
+                <button class="btn ghost" id="btnReset" type="button">恢复自动</button>
+                <button class="btn primary" id="btnSave" type="button">保存</button>
               </div>
-              <p class="hint">
-                点击「录制」后直接按下组合键（需包含 Ctrl / Alt / Shift / Win 中至少一个，Esc 取消）；也可以手动输入。留空保存会按
-                <code>Alt+Shift+Space → Ctrl+Alt+Space → Alt+Space → Ctrl+Shift+Space</code> 顺序自动选择可用组合。
-              </p>
+            </div>
+            <div id="msg" class="msg" hidden></div>
+          </div>
+        </section>
+
+        <!-- 外观 -->
+        <section class="tab-panel" id="panel-appearance" hidden>
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>启动器外观</h2>
+                <p>窗口不透明度与壁纸</p>
+              </div>
+              <button class="btn ghost small" id="btnAppearanceReset" type="button">恢复默认</button>
             </div>
 
-            <div id="msg" class="msg" hidden></div>
-          </section>
-        </div>
+            <div class="wp-preview" id="wpPreview" data-wp="">
+              <div class="wp-desktop"></div>
+              <div class="wp-window" id="wpPreviewWindow">
+                <div class="wp-window-bg" id="wpPreviewBg"></div>
+                <div class="wp-mini">
+                  <div class="wp-mini-search">
+                    <span class="wp-mini-logo">✦</span>
+                    <span class="wp-mini-placeholder">搜索命令、插件和应用…</span>
+                    <span class="wp-mini-kbd">Ctrl Space</span>
+                  </div>
+                  <div class="wp-mini-tiles">
+                    <span class="wp-mini-tile"><i class="mt-a"></i>MySQL</span>
+                    <span class="wp-mini-tile"><i class="mt-b"></i>Redis</span>
+                    <span class="wp-mini-tile"><i class="mt-c"></i>Docker</span>
+                    <span class="wp-mini-tile"><i class="mt-d"></i>插件</span>
+                    <span class="wp-mini-tile"><i class="mt-e"></i>设置</span>
+                  </div>
+                </div>
+              </div>
+              <span class="wp-preview-tag">实时预览</span>
+            </div>
 
-        <div class="tab-panel" id="panel-llm" hidden>
+            <div class="setting-row">
+              <div class="sr-label"><b>不透明度</b><span>整个启动器窗口</span></div>
+              <input type="range" id="opacityRange" min="30" max="100" step="1" value="100" aria-label="启动器不透明度" />
+              <output id="opacityValue">100%</output>
+            </div>
+
+            <div class="setting-block">
+              <div class="sr-label"><b>壁纸</b><span>选择预设或自己的图片</span></div>
+              <div class="wp-grid" id="wpGrid">
+                <button class="wp-tile" data-wp="" type="button" title="默认">
+                  <span class="wp-thumb wp-thumb-default"></span>
+                  <span class="wp-name">默认</span>
+                </button>
+                <button class="wp-tile" data-wp="aurora" type="button" title="极光">
+                  <span class="wp-thumb"></span>
+                  <span class="wp-name">极光</span>
+                </button>
+                <button class="wp-tile" data-wp="dusk" type="button" title="暮色">
+                  <span class="wp-thumb"></span>
+                  <span class="wp-name">暮色</span>
+                </button>
+                <button class="wp-tile" data-wp="ocean" type="button" title="深海">
+                  <span class="wp-thumb"></span>
+                  <span class="wp-name">深海</span>
+                </button>
+                <button class="wp-tile" data-wp="mint" type="button" title="薄荷">
+                  <span class="wp-thumb"></span>
+                  <span class="wp-name">薄荷</span>
+                </button>
+                <button class="wp-tile" data-wp="ember" type="button" title="余烬">
+                  <span class="wp-thumb"></span>
+                  <span class="wp-name">余烬</span>
+                </button>
+                <button class="wp-tile" data-wp="night" type="button" title="午夜">
+                  <span class="wp-thumb"></span>
+                  <span class="wp-name">午夜</span>
+                </button>
+                <button class="wp-tile wp-custom" id="wpCustomBtn" type="button" title="上传自定义图片">
+                  <span class="wp-thumb wp-thumb-custom" id="wpCustomThumb">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5" /><circle cx="9" cy="10" r="1.4" /><path d="M4 16.5l4.5-4.2 3.5 3.2 3-2.8 4.5 4" /></svg>
+                  </span>
+                  <span class="wp-name">自定义</span>
+                </button>
+              </div>
+              <input type="file" id="wpFile" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden />
+            </div>
+
+            <div id="appearanceMsg" class="msg" hidden></div>
+          </div>
+        </section>
+
+        <!-- 大模型 -->
+        <section class="tab-panel" id="panel-llm" hidden>
           <section class="card">
             <div class="card-head">
               <div>
-                <h2>大模型管理</h2>
-                <p>配置多个 OpenAI 兼容大模型。API Key 加密保存在本机且永不回显；插件只能通过宿主接口调用模型，拿不到 Key，也不能修改这里。</p>
+                <h2>大模型</h2>
+                <p>OpenAI 兼容接口 · API Key 仅保存在本机</p>
               </div>
-              <button class="btn primary small" id="btnAddModel" type="button">+ 添加模型</button>
+              <button class="btn small" id="btnAddModel" type="button">＋ 添加模型</button>
             </div>
             <div id="llmMsg" class="msg" hidden></div>
             <div id="llmList" class="llm-list"></div>
             <div id="llmEmpty" class="llm-empty" hidden>
-              <b>还没有配置大模型</b>
-              <span>添加一个模型后，MySQL 等声明了 llm 权限的插件即可通过宿主接口生成 SQL / 对话。</span>
+              <b>还没有模型</b>
+              <span>添加后可在这里设为默认、测试连通性或编辑</span>
             </div>
-            <p class="hint">
-              插件调用方式：<code>GET /api/llm/models</code> 列出可用模型，<code>POST /api/llm/chat</code> 发起对话（<code>{ "prompt": "…", "model": "可选" }</code> 或 <code>{ "messages": [...] }</code>），接口不会返回 API Key。
-            </p>
           </section>
 
           <section class="card llm-form" id="llmForm" hidden>
             <div class="card-head">
               <div>
                 <h2 id="llmFormTitle">添加模型</h2>
-                <p>接口需兼容 OpenAI 的 <code>/chat/completions</code>；Base URL 一般以 <code>/v1</code> 结尾。</p>
+                <p>兼容 OpenAI <code>/chat/completions</code></p>
               </div>
             </div>
 
@@ -115,7 +205,7 @@
               <button type="button" class="chip" data-preset="deepseek">DeepSeek</button>
               <button type="button" class="chip" data-preset="openai">OpenAI</button>
               <button type="button" class="chip" data-preset="dashscope">通义千问</button>
-              <button type="button" class="chip" data-preset="ollama">Ollama（本地）</button>
+              <button type="button" class="chip" data-preset="ollama">Ollama</button>
             </div>
 
             <div class="form-grid">
@@ -125,18 +215,18 @@
               </div>
               <div class="field">
                 <label for="fModel">模型名</label>
-                <input id="fModel" type="text" placeholder="例如：deepseek-chat" autocomplete="off" spellcheck="false" />
+                <input id="fModel" type="text" placeholder="deepseek-chat" autocomplete="off" spellcheck="false" />
               </div>
             </div>
             <div class="field">
-              <label for="fBase">接口地址（Base URL）</label>
+              <label for="fBase">接口地址</label>
               <input id="fBase" type="text" placeholder="https://api.deepseek.com/v1" autocomplete="off" spellcheck="false" />
             </div>
             <div class="field">
               <label for="fKey">API Key</label>
               <input id="fKey" type="password" placeholder="sk-…（本地模型可留空）" autocomplete="new-password" spellcheck="false" />
               <label class="check" id="fClearWrap" hidden><input type="checkbox" id="fClearKey" /> 清除已保存的 API Key</label>
-              <p class="hint" id="fKeyHint">Key 加密保存，保存后不会再回显。</p>
+              <p class="hint" id="fKeyHint">加密保存，保存后不再回显。</p>
             </div>
             <div class="llm-form-actions">
               <button class="btn ghost" id="btnCancelModel" type="button">取消</button>
@@ -146,14 +236,8 @@
             </div>
             <div id="llmFormMsg" class="msg" hidden></div>
           </section>
-        </div>
+        </section>
       </main>
-
-      <footer class="actions" id="generalActions">
-        <button class="btn ghost" id="btnReset" type="button">恢复自动选择</button>
-        <span class="spacer"></span>
-        <button class="btn primary" id="btnSave" type="button">保存并生效</button>
-      </footer>
     </div>
 
     <script src="app.js"></script>

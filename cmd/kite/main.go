@@ -569,6 +569,15 @@ func (Launcher) Settings() bool {
 	return w != nil
 }
 
+// Appearance 返回启动器外观设置（不透明度、壁纸与自定义壁纸 data URL），供前端初始化时读取。
+func (Launcher) Appearance() string {
+	b, err := json.Marshal(launcherAppearancePayload())
+	if err != nil {
+		return "{}"
+	}
+	return string(b)
+}
+
 // showLauncher 把面板放到光标所在显示器从上往下三分之一处，像 Spotlight 那样。
 func showLauncher() {
 	if launcherWindow == nil {
@@ -638,6 +647,7 @@ func main() {
 	mygo.Bind(Launcher{})
 
 	mygo.App.WhenReady(func() {
+		opacity, bgColor := launcherAppearanceInit()
 		launcherWindow = mygo.NewWindow(mygo.WindowOptions{
 			Title:           "Kite",
 			Width:           760,
@@ -649,7 +659,8 @@ func main() {
 			Panel:           true,
 			Hidden:          true,
 			DisableResize:   true,
-			BackgroundColor: "light-dark(#f7f8fb, #101217)",
+			Opacity:         opacity,
+			BackgroundColor: bgColor,
 			URL:             "/",
 		})
 		applyWindowIcon(launcherWindow)

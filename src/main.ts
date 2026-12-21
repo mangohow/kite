@@ -8,6 +8,34 @@ const list = document.querySelector<HTMLUListElement>("#results")!;
 const empty = document.querySelector<HTMLDivElement>("#empty")!;
 const result = document.querySelector<HTMLPreElement>("#result")!;
 const hotkey = document.querySelector<HTMLDivElement>("#hotkey")!;
+const bgLayer = document.querySelector<HTMLDivElement>("#kite-bg")!;
+
+type LauncherAppearance = { opacity?: number; wallpaper?: string; customUrl?: string };
+
+function applyAppearance(a: LauncherAppearance | null | undefined) {
+  if (!a) return;
+  const wp = typeof a.wallpaper === "string" ? a.wallpaper : "";
+  if (wp) {
+    bgLayer.dataset.wp = wp;
+    if (wp === "custom" && a.customUrl) {
+      bgLayer.style.setProperty("--wp-custom", `url("${a.customUrl}")`);
+    } else {
+      bgLayer.style.removeProperty("--wp-custom");
+    }
+  } else {
+    delete bgLayer.dataset.wp;
+    bgLayer.style.removeProperty("--wp-custom");
+  }
+}
+(window as unknown as { __kiteApplyAppearance?: (a: LauncherAppearance) => void }).__kiteApplyAppearance = applyAppearance;
+
+Launcher.appearance()
+  .then((raw) => {
+    try {
+      applyAppearance(JSON.parse(raw) as LauncherAppearance);
+    } catch {}
+  })
+  .catch(() => {});
 
 const ICONS: Record<string, string> = {
   spark:

@@ -344,3 +344,121 @@ kbd {
 .hints kbd { font-size: 10px; padding: 2px 4px; }
 .brandline { letter-spacing: 0.14em; font-size: 10.5px; color: var(--faint); }
 .brandline em { font-style: normal; opacity: 0.7; margin-left: 4px; }
+
+/* ============ 启动器壁纸与玻璃主题 ============ */
+#kite-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: var(--bg);
+  pointer-events: none;
+}
+#kite-bg[data-wp] { background: #0a1020; }
+#kite-bg[data-wp]::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+#kite-bg[data-wp]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(155deg, rgba(7, 11, 20, 0.32) 0%, rgba(7, 11, 20, 0.46) 48%, rgba(7, 11, 20, 0.58) 100%);
+}
+#kite-bg[data-wp="aurora"]::before {
+  background-image: radial-gradient(85% 80% at 12% 16%, rgba(52, 211, 153, 0.92) 0%, transparent 54%),
+    radial-gradient(80% 85% at 84% 18%, rgba(139, 92, 246, 0.9) 0%, transparent 56%),
+    radial-gradient(95% 95% at 52% 105%, rgba(59, 130, 246, 0.88) 0%, transparent 62%),
+    linear-gradient(135deg, #071226, #141c3a);
+}
+#kite-bg[data-wp="dusk"]::before {
+  background-image: radial-gradient(80% 80% at 16% 88%, rgba(249, 115, 22, 0.85) 0%, transparent 55%),
+    radial-gradient(85% 85% at 82% 14%, rgba(236, 72, 153, 0.78) 0%, transparent 55%),
+    radial-gradient(75% 80% at 50% 50%, rgba(99, 102, 241, 0.55) 0%, transparent 62%),
+    linear-gradient(140deg, #160f26, #2a1430);
+}
+#kite-bg[data-wp="ocean"]::before {
+  background-image: radial-gradient(90% 80% at 18% 20%, rgba(34, 211, 238, 0.8) 0%, transparent 55%),
+    radial-gradient(95% 85% at 86% 78%, rgba(37, 99, 235, 0.88) 0%, transparent 58%),
+    linear-gradient(150deg, #051826, #0a2140);
+}
+#kite-bg[data-wp="mint"]::before {
+  background-image: radial-gradient(90% 85% at 20% 22%, rgba(52, 211, 153, 0.86) 0%, transparent 56%),
+    radial-gradient(90% 85% at 82% 80%, rgba(132, 204, 22, 0.72) 0%, transparent 56%),
+    linear-gradient(145deg, #06201b, #0b2f2a);
+}
+#kite-bg[data-wp="ember"]::before {
+  background-image: radial-gradient(90% 90% at 18% 82%, rgba(249, 115, 22, 0.9) 0%, transparent 58%),
+    radial-gradient(85% 85% at 84% 20%, rgba(239, 68, 68, 0.82) 0%, transparent 55%),
+    linear-gradient(140deg, #1c0c0a, #2d120d);
+}
+#kite-bg[data-wp="night"]::before {
+  background-image: radial-gradient(70% 70% at 78% 12%, rgba(124, 58, 237, 0.55) 0%, transparent 60%),
+    radial-gradient(60% 60% at 20% 85%, rgba(30, 64, 175, 0.6) 0%, transparent 62%),
+    radial-gradient(rgba(255, 255, 255, 0.55) 1px, transparent 1.2px),
+    linear-gradient(160deg, #050915, #0c1428);
+  background-size: cover, cover, 18px 18px, cover;
+}
+#kite-bg[data-wp="custom"]::before {
+  background-image: var(--wp-custom, none);
+}
+#app { position: relative; z-index: 1; }
+
+/* 有壁纸时自动切换为「玻璃 + 浅色文字」主题，任何壁纸上都清晰可读 */
+#kite-bg[data-wp] ~ #app {
+  --fg: #f6f8fc;
+  --muted: rgba(244, 247, 255, 0.78);
+  --faint: rgba(244, 247, 255, 0.58);
+  --hover: rgba(255, 255, 255, 0.16);
+  --card: rgba(14, 20, 33, 0.56);
+  --border: rgba(255, 255, 255, 0.18);
+  --border-strong: rgba(255, 255, 255, 0.3);
+  --accent: #a3b7ff;
+  --accent-2: #c5adff;
+  --accent-soft: rgba(148, 170, 255, 0.22);
+  --kbd-bg: rgba(255, 255, 255, 0.16);
+  --kbd-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+  --shadow: 0 16px 42px rgba(0, 0, 0, 0.35);
+  color: var(--fg);
+}
+#kite-bg[data-wp] ~ #app .search {
+  margin: 10px 12px 8px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: rgba(13, 19, 31, 0.38);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 28px rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+}
+#kite-bg[data-wp] ~ #app .search-line { display: none; }
+#kite-bg[data-wp] ~ #app #q::placeholder { color: rgba(255, 255, 255, 0.62); }
+#kite-bg[data-wp] ~ #app .brand {
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+#kite-bg[data-wp] ~ #app .home { padding-top: 4px; }
+#kite-bg[data-wp] ~ #app .sec-head h3 { color: #fff; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); }
+#kite-bg[data-wp] ~ #app .sec-tip { color: rgba(255, 255, 255, 0.62); }
+#kite-bg[data-wp] ~ #app .tile-ic { box-shadow: 0 6px 14px rgba(0, 0, 0, 0.28); }
+#kite-bg[data-wp] ~ #app .tile.active { background: rgba(255, 255, 255, 0.16); }
+#kite-bg[data-wp] ~ #app .tile-tx { color: #fff; opacity: 0.95; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35); }
+#kite-bg[data-wp] ~ #app .item { color: #fff; }
+#kite-bg[data-wp] ~ #app .item.active { background: rgba(255, 255, 255, 0.16); }
+#kite-bg[data-wp] ~ #app .item .tag { border-color: rgba(255, 255, 255, 0.24); color: rgba(255, 255, 255, 0.72); }
+#kite-bg[data-wp] ~ #app .item .sub { color: rgba(255, 255, 255, 0.72); }
+#kite-bg[data-wp] ~ #app .result {
+  background: rgba(12, 18, 30, 0.72);
+  border-color: rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  color: #f1f5fb;
+}
+#kite-bg[data-wp] ~ #app kbd { color: rgba(255, 255, 255, 0.88); }
+#kite-bg[data-wp] ~ #app .footer { color: rgba(255, 255, 255, 0.66); }
+#kite-bg[data-wp] ~ #app .brandline { color: rgba(255, 255, 255, 0.55); }
+#kite-bg[data-wp] ~ #app .empty { color: rgba(255, 255, 255, 0.74); }
+#kite-bg[data-wp] ~ #app .empty b { color: #fff; }

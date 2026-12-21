@@ -219,14 +219,15 @@ $("#btnReset").addEventListener("click", () => {
 
 // ---------- 页签 ----------
 const tabs = Array.from(document.querySelectorAll(".tab"));
-const panels = { general: $("#panel-general"), llm: $("#panel-llm") };
+const panels = { general: $("#panel-general"), appearance: $("#panel-appearance"), llm: $("#panel-llm") };
+let appearanceLoaded = false;
 
 function setTab(name) {
-  const tab = name === "llm" ? "llm" : "general";
+  const tab = panels[name] ? name : "general";
   for (const t of tabs) t.classList.toggle("active", t.dataset.tab === tab);
   for (const [k, el] of Object.entries(panels)) el.hidden = k !== tab;
-  $("#generalActions").hidden = tab !== "general";
   if (recording && tab !== "general") stopRecord();
+  if (tab === "appearance" && !appearanceLoaded) void loadAppearance();
   if (tab === "llm") void loadLLM();
   return tab;
 }
@@ -444,5 +445,176 @@ $("#llmList").addEventListener("click", async (e) => {
   }
 });
 
-// 初始页签：hash 里的 tab=llm 直接打开大模型页（启动器「大模型」命令）。
+// ---------- 外观：不透明度 + 壁纸 ----------
+const appearance = { opacity: 1, wallpaper: "", customUrl: "" };
+let appearanceTimer = null;
+let appearanceMsgTimer = null;
+
+function showAppearanceMsg(text, kind, autoHideMs) {
+  const el = $("#appearanceMsg");
+  clearTimeout(appearanceMsgTimer);
+  if (!text) {
+    el.hidden = true;
+    return;
+  }
+  el.textContent = text;
+  el.className = "msg " + (kind === "err" ? "err" : "ok");
+  el.hidden = false;
+  if (autoHideMs > 0) {
+    appearanceMsgTimer = setTimeout(() => {
+      el.hidden = true;
+    }, autoHideMs);
+  }
+}
+
+function applyAppearanceState(data) {
+  if (!data) return;
+  if (typeof data.opacity === "number") appearance.opacity = Math.min(1, Math.max(0.3, data.opacity));
+  if (typeof data.wallpaper === "string") appearance.wallpaper = data.wallpaper;
+  if (typeof data.customUrl === "string") appearance.customUrl = data.customUrl;
+  else if (data.customUrl === undefined && data.wallpaper !== "custom") {
+    // 保留已有自定义图；首次加载时后端会返回 customUrl（存在文件时）
+  }
+  renderAppearance();
+}
+
+function renderAppearance() {
+  const pct = Math.round(appearance.opacity * 100);
+  const range = $("#opacityRange");
+  range.value = String(pct);
+  range.style.setProperty("--pct", pct + "%");
+  $("#opacityValue").textContent = pct + "%";
+
+  const preview = $("#wpPreview");
+  const wp = appearance.wallpaper || "";
+  const customUsable = wp === "custom" && !!appearance.customUrl;
+  preview.dataset.wp = customUsable ? "custom" : wp === "custom" ? "" : wp;
+  $("#wpPreviewWindow").style.opacity = String(appearance.opacity);
+  const bg = $("#wpPreviewBg");
+  if (customUsable) {
+    bg.style.backgroundImage = `url("${appearance.customUrl}")`;
+  } else {
+    bg.style.backgroundImage = "";
+  }
+
+  for (const tile of document.querySelectorAll(".wp-tile")) {
+    if (tile.id === "wpCustomBtn") tile.classList.toggle("active", wp === "custom");
+    else tile.classList.toggle("active", wp === (tile.dataset.wp || ""));
+  }
+  const customThumb = $("#wpCustomThumb");
+  if (appearance.customUrl) {
+    customThumb.style.backgroundImage = `url("${appearance.customUrl}")`;
+    customThumb.classList.add("has-img");
+  } else {
+    customThumb.style.backgroundImage = "";
+    customThumb.classList.remove("has-img");
+  }
+}
+
+async function loadAppearance() {
+  try {
+    const r = await api("/api/appearance");
+    appearanceLoaded = true;
+    applyAppearanceState(r);
+  } catch (e) {
+    showAppearanceMsg(e.message, "err");
+  }
+}
+
+async function saveAppearance(patch) {
+  clearTimeout(appearanceTimer);
+  try {
+    const r = await api("/api/appearance", patch);
+    applyAppearanceState(r);
+    showAppearanceMsg("已应用", "ok", 1400);
+  } catch (e) {
+    showAppearanceMsg(e.message, "err");
+    void loadAppearance();
+  }
+}
+
+$("#opacityRange").addEventListener("input", () => {
+  const pct = Math.min(100, Math.max(30, Number($("#opacityRange").value) || 100));
+  appearance.opacity = Math.round(pct) / 100;
+  renderAppearance();
+  clearTimeout(appearanceTimer);
+  appearanceTimer = setTimeout(() => void saveAppearance({ opacity: appearance.opacity }), 160);
+});
+$("#opacityRange").addEventListener("change", () => {
+  clearTimeout(appearanceTimer);
+  void saveAppearance({ opacity: appearance.opacity });
+});
+
+$("#wpGrid").addEventListener("click", (e) => {
+  const customBtn = e.target.closest("#wpCustomBtn");
+  if (customBtn) {
+    $("#wpFile").click();
+    return;
+  }
+  const tile = e.target.closest(".wp-tile[data-wp]");
+  if (!tile) return;
+  const wp = tile.dataset.wp || "";
+  appearance.wallpaper = wp;
+  renderAppearance();
+  void saveAppearance({ wallpaper: wp });
+});
+
+async function wallpaperFromFile(file) {
+  if (!file) throw new Error("没有选择图片");
+  if (!/^image\//.test(file.type || "")) throw new Error("请选择图片文件（PNG / JPEG / WebP / GIF / BMP）");
+  if (file.size > 15 * 1024 * 1024) throw new Error("图片过大（上限 15 MB）");
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => reject(new Error("无法读取这张图片"));
+      im.src = url;
+    });
+    const iw = img.naturalWidth || img.width || 1;
+    const ih = img.naturalHeight || img.height || 1;
+    const maxSide = 1920;
+    const scale = Math.min(1, maxSide / Math.max(iw, ih));
+    const w = Math.max(1, Math.round(iw * scale));
+    const h = Math.max(1, Math.round(ih * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#0b1120";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    return canvas.toDataURL("image/jpeg", 0.86);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+$("#wpFile").addEventListener("change", async () => {
+  const file = $("#wpFile").files && $("#wpFile").files[0];
+  $("#wpFile").value = "";
+  if (!file) return;
+  showAppearanceMsg("正在处理图片…", "ok");
+  try {
+    const dataUrl = await wallpaperFromFile(file);
+    appearance.wallpaper = "custom";
+    appearance.customUrl = dataUrl;
+    renderAppearance();
+    const r = await api("/api/appearance", { wallpaper: "custom", wallpaperData: dataUrl });
+    applyAppearanceState(r);
+    showAppearanceMsg("壁纸已更新", "ok", 1600);
+  } catch (e) {
+    showAppearanceMsg(e.message, "err");
+  }
+});
+
+$("#btnAppearanceReset").addEventListener("click", () => {
+  appearance.opacity = 1;
+  appearance.wallpaper = "";
+  renderAppearance();
+  void saveAppearance({ opacity: 1, wallpaper: "" });
+});
+
+// 初始页签：hash 里的 tab=llm / tab=appearance 直接打开对应页签。
 setTab(params.get("tab") || "general");
+if (TOKEN) void loadAppearance();

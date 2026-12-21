@@ -24,6 +24,8 @@ export interface Command {
 
 /** Launcher 的导出方法会被 mygo generate 变成前端的类型化函数。 */
 export const Launcher = {
+  /** Appearance 返回启动器外观设置（不透明度、壁纸与自定义壁纸 data URL），供前端初始化时读取。 */
+  appearance: bind<[], string>("Launcher.Appearance", () => []),
   /** Hide 让前端可以在按 Esc 时收起窗口。 */
   hide: bind<[], boolean>("Launcher.Hide", () => []),
   /** Run 执行一条命令。任何意外 panic 都转成错误结果返回给界面，避免拖垮主进程。 */

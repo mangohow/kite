@@ -110,6 +110,10 @@ type AppConfig struct {
 	DevPlugins map[string]string `json:"devPlugins,omitempty"`
 	// Pinned 是启动器首页「已固定」的命令 id 列表（app:<id> / plugin:<插件>:<命令> / 内置命令 id）。
 	Pinned []string `json:"pinned,omitempty"`
+	// LauncherOpacity 是启动器窗口不透明度（0.3–1，缺省 1）。
+	LauncherOpacity float64 `json:"launcherOpacity,omitempty"`
+	// LauncherWallpaper 是启动器壁纸：空串为默认，或预设 id / "custom"。
+	LauncherWallpaper string `json:"launcherWallpaper,omitempty"`
 }
 
 var (

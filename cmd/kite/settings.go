@@ -27,7 +27,7 @@ var (
 	settingsWindow     *mygo.Window
 )
 
-const appVersion = "0.8.0"
+const appVersion = "0.9.0"
 
 func shortcutState() (registered, notice string) {
 	shortcutMu.RLock()
@@ -203,10 +203,10 @@ func openSettingsWindow(tab string) *mygo.Window {
 	}
 	settingsWindow = mygo.NewWindow(mygo.WindowOptions{
 		Title:           "设置 · Kite",
-		Width:           820,
-		Height:          640,
-		MinWidth:        680,
-		MinHeight:       480,
+		Width:           860,
+		Height:          650,
+		MinWidth:        720,
+		MinHeight:       520,
 		URL:             u,
 		BackgroundColor: "light-dark(#f5f6f8, #14171c)",
 	})
