@@ -40,8 +40,17 @@ type MySQLConn struct {
 	Database string `json:"database"`
 	// TLS 为空表示不加密；"skip-verify" / "true" 与 go-sql-driver 的 TLSConfig 取值一致。
 	TLS string `json:"tls,omitempty"`
-	// HasPassword 仅用于接口响应，告知前端已保存密码（密码本身永不回显）。
-	HasPassword bool `json:"hasPassword,omitempty"`
+	// SSH 隧道（可选）：填写 SSHHost 后先通过 SSH 登录跳板机，再从跳板机连接 MySQL；为空表示直连。
+	SSHHost     string `json:"sshHost,omitempty"`
+	SSHPort     int    `json:"sshPort,omitempty"`
+	SSHUser     string `json:"sshUser,omitempty"`
+	SSHPassword string `json:"sshPassword,omitempty"`
+	SSHKeyPath  string `json:"sshKeyPath,omitempty"`
+	// ReadOnly 为该连接默认的只读模式开关（前端可临时切换）。
+	ReadOnly bool `json:"readOnly,omitempty"`
+	// HasPassword / HasSSHPassword 仅用于接口响应，告知前端已保存密码（密码本身永不回显）。
+	HasPassword    bool `json:"hasPassword,omitempty"`
+	HasSSHPassword bool `json:"hasSshPassword,omitempty"`
 }
 
 // RedisConn 是一条 Redis 连接配置。
@@ -112,6 +121,8 @@ var (
 func sanitizeMySQLConn(c MySQLConn) MySQLConn {
 	c.HasPassword = c.Password != ""
 	c.Password = ""
+	c.HasSSHPassword = c.SSHPassword != ""
+	c.SSHPassword = ""
 	return c
 }
 
@@ -221,7 +232,7 @@ func migrateConfigSecrets() {
 		needs = needs || secretNeedsEncrypt(p.APIKey)
 	}
 	for _, c := range raw.MySQLConns {
-		needs = needs || secretNeedsEncrypt(c.Password)
+		needs = needs || secretNeedsEncrypt(c.Password) || secretNeedsEncrypt(c.SSHPassword)
 	}
 	for _, c := range raw.RedisConns {
 		needs = needs || secretNeedsEncrypt(c.Password)

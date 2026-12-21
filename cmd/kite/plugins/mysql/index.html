@@ -22,7 +22,31 @@
         </div>
       </div>
       <div class="top-actions">
-        <button class="btn ghost" id="btnModel">
+        <button class="btn ghost toggle" id="btnReadOnly" title="只读模式：拒绝一切写语句（增删改、DDL、导入）">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="5" y="10.5" width="14" height="9.5" rx="2" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+          </svg>
+          只读
+        </button>
+        <button class="btn ghost" id="btnStatus" title="服务器状态与进程列表">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3.5 12h4l2.5-6 4 12 2.5-6h4" />
+          </svg>
+          状态
+        </button>
+        <button class="btn ghost" id="btnImport" title="导入 SQL 脚本 / CSV">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />
+          </svg>
+          导入
+        </button>
+        <button class="btn ghost" id="btnExport" title="导出库 / 表为 SQL">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 19.5h14" />
+          </svg>
+          导出
+        </button>
+        <button class="btn ghost" id="btnModel" title="选择 AI 生成 SQL 使用的大模型">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
           </svg>
@@ -46,7 +70,21 @@
           <div class="side-head">
             <span>数据库</span>
             <span class="count" id="dbCount"></span>
+            <span class="side-head-tools">
+              <button class="icon-btn" id="btnRefreshTree" title="刷新对象树">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20 11a8 8 0 0 0-14.5-4.5L4 8" /><path d="M4 4v4h4" />
+                  <path d="M4 13a8 8 0 0 0 14.5 4.5L20 16" /><path d="M20 20v-4h-4" />
+                </svg>
+              </button>
+              <button class="icon-btn" id="btnNewDb" title="新建数据库">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <ellipse cx="12" cy="6" rx="7" ry="2.8" /><path d="M5 6v11c0 1.6 3.1 2.8 7 2.8s7-1.2 7-2.8V6" /><path d="M12 9.5v6M9 12.5h6" />
+                </svg>
+              </button>
+            </span>
           </div>
+          <input id="treeSearch" class="side-search" placeholder="搜索表 / 视图…" spellcheck="false" autocomplete="off" />
           <ul id="dbList" class="tree"></ul>
         </div>
       </aside>
@@ -61,17 +99,18 @@
             </svg>
           </span>
           <h1>连接一个 MySQL 实例</h1>
-          <p>浏览库表结构、执行 SQL，或者用自然语言让大模型替你写查询。</p>
+          <p>浏览库表与对象、编写并执行 SQL（支持 SSH 隧道 / 只读模式 / 事务脚本），还可以让大模型生成、解释、优化和修复 SQL。</p>
           <div class="welcome-actions">
             <button class="btn primary" id="btnWelcomeNew">新建连接</button>
             <button class="btn ghost" id="btnWelcomeModel">选择模型</button>
           </div>
           <ul class="welcome-feats">
-            <li><b>结构浏览</b><span>库 / 表 / 字段一眼看清，点表即查</span></li>
-            <li><b>高效查询</b><span>选中执行、历史记录、CSV 导出</span></li>
-            <li><b>AI 辅助</b><span>按真实表结构生成 SQL，改完即执行</span></li>
+            <li><b>专业编辑器</b><span>高亮 / 补全 / 格式化 / 多标签 / 多语句 / 取消</span></li>
+            <li><b>结果与数据</b><span>排序筛选、继续加载、单元格详情、行编辑、导入导出</span></li>
+            <li><b>AI 助手</b><span>自然语言生成 SQL，解释、优化建议与报错修复（流式）</span></li>
           </ul>
         </section>
+
         <section class="editor-card">
           <div class="editor-bar">
             <div class="editor-target">
@@ -79,36 +118,80 @@
               <span id="editorTarget">选择连接后执行 SQL</span>
             </div>
             <div class="editor-tools">
-              <button class="btn ghost small" id="btnHistory" title="查询历史">
+              <button class="btn ghost small" id="btnHistory" title="查询历史（搜索 / 收藏）">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-                  <path d="M3 4v4h4" />
-                  <path d="M12 8v4l2.5 1.5" />
+                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 4v4h4" /><path d="M12 8v4l2.5 1.5" />
                 </svg>
                 历史
               </button>
+              <button class="btn ghost small" id="btnFormat" title="格式化 SQL（Ctrl+Shift+F）">格式化</button>
+              <button class="btn ghost small" id="btnAiMenu" title="AI：解释 / 优化 / 修复">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
+                </svg>
+                AI ▾
+              </button>
+              <select class="mini-select" id="selTimeout" title="查询超时时间">
+                <option value="30000">超时 30s</option>
+                <option value="60000">超时 60s</option>
+                <option value="300000">超时 5min</option>
+                <option value="600000">超时 10min</option>
+              </select>
+              <button class="btn small danger" id="btnCancel" title="取消正在执行的查询" hidden>停止</button>
               <button class="btn primary" id="btnRun">
                 <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z" /></svg>
                 执行 <kbd>Ctrl ↵</kbd>
               </button>
             </div>
           </div>
-          <textarea id="sql" spellcheck="false" placeholder="SELECT 1;"></textarea>
+          <div class="query-tabs" id="queryTabs"></div>
+          <div class="sql-editor" id="sqlEditor">
+            <div class="gutter" id="sqlGutter"></div>
+            <div class="editor-wrap">
+              <pre class="editor-hl" id="sqlHL" aria-hidden="true"></pre>
+              <textarea id="sql" spellcheck="false" placeholder="-- 在这里编写 SQL；选中一段再执行可只运行选中的语句&#10;SELECT 1;"></textarea>
+            </div>
+            <div class="autocomplete" id="autocomplete" hidden></div>
+          </div>
+          <div class="editor-hint">
+            <span><kbd>Ctrl</kbd><kbd>↵</kbd> 执行选中 / 全部</span>
+            <span><kbd>Ctrl</kbd><kbd>Space</kbd> 补全</span>
+            <span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>F</kbd> 格式化</span>
+            <span><kbd>Ctrl</kbd><kbd>/</kbd> 注释</span>
+            <span><kbd>Tab</kbd> 缩进</span>
+          </div>
         </section>
 
         <section class="ai-bar">
-          <span class="ai-badge">
+          <span class="ai-badge" title="生成 SQL 时会把当前库的表结构发送给所选模型">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
             </svg>
             AI
           </span>
-          <input id="nl" type="text" placeholder="描述你想查什么… 例如：查询最近 7 天注册的用户数" />
+          <input id="nl" type="text" placeholder="描述你想查什么… 例如：查询最近 7 天注册的用户数（会把当前库表结构发给所选模型）" />
           <button class="btn" id="btnGen">生成 SQL</button>
+        </section>
+
+        <section class="ai-panel" id="aiPanel" hidden>
+          <div class="ai-panel-head">
+            <span class="ai-panel-title" id="aiPanelTitle">AI 生成 SQL</span>
+            <span class="ai-panel-model" id="aiPanelModel"></span>
+            <span class="spacer"></span>
+            <button class="btn ghost small" id="btnAiCopy" hidden>复制</button>
+            <button class="btn small danger" id="btnAiStop" hidden>停止</button>
+            <button class="btn ghost small" id="btnAiClose" title="关闭">关闭</button>
+          </div>
+          <pre class="ai-panel-body" id="aiPanelBody"></pre>
+          <div class="ai-panel-foot">
+            <button class="btn small" id="btnAiApply" hidden>应用到编辑器</button>
+            <button class="btn small primary" id="btnAiRun" hidden>应用并执行</button>
+          </div>
         </section>
 
         <section class="result-card">
           <div class="result-meta" id="resultMeta"><span class="muted">查询结果</span></div>
+          <div class="result-tabs" id="resultTabs" hidden></div>
           <div class="result-body" id="resultBody">
             <div class="empty">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -123,6 +206,7 @@
       </main>
     </div>
 
+    <!-- 连接编辑 -->
     <div class="modal-mask" id="connModal" hidden>
       <div class="modal">
         <div class="modal-head">
@@ -155,18 +239,49 @@
             <input type="password" id="fPass" placeholder="留空表示无密码" />
           </div>
         </div>
-        <div class="field">
-          <label>默认数据库 <span class="opt">可选</span></label>
-          <input type="text" id="fDb" placeholder="留空则在连接后选择" />
+        <div class="row">
+          <div class="field">
+            <label>默认数据库 <span class="opt">可选</span></label>
+            <input type="text" id="fDb" placeholder="留空则在连接后选择" />
+          </div>
+          <div class="field">
+            <label>TLS</label>
+            <select id="fTls">
+              <option value="">不启用</option>
+              <option value="skip-verify">启用 · 跳过证书校验</option>
+              <option value="true">启用 · 校验证书</option>
+            </select>
+          </div>
         </div>
-        <div class="field">
-          <label>TLS</label>
-          <select id="fTls">
-            <option value="">不启用</option>
-            <option value="skip-verify">启用 · 跳过证书校验</option>
-            <option value="true">启用 · 校验证书</option>
-          </select>
-        </div>
+        <label class="check-row"><input type="checkbox" id="fDefaultReadOnly" /> 默认以只读模式打开（拒绝写语句）</label>
+        <details class="ssh-box" id="sshBox">
+          <summary>SSH 隧道（可选）</summary>
+          <p class="hint">通过 SSH 跳板机连接内网 MySQL；密码与私钥都不会回显。</p>
+          <div class="row">
+            <div class="field" style="flex: 2">
+              <label>SSH 主机</label>
+              <input type="text" id="fSshHost" placeholder="例如：192.168.1.10" />
+            </div>
+            <div class="field" style="flex: 1">
+              <label>SSH 端口</label>
+              <input type="number" id="fSshPort" value="22" />
+            </div>
+          </div>
+          <div class="row">
+            <div class="field">
+              <label>SSH 用户</label>
+              <input type="text" id="fSshUser" placeholder="root" />
+            </div>
+            <div class="field">
+              <label>SSH 密码</label>
+              <input type="password" id="fSshPass" placeholder="留空表示无密码 / 用私钥" />
+            </div>
+          </div>
+          <div class="field">
+            <label>SSH 私钥文件 <span class="opt">可选，本机路径</span></label>
+            <input type="text" id="fSshKey" placeholder="例如：~/.ssh/id_ed25519" />
+          </div>
+        </details>
         <div class="modal-actions">
           <button class="btn" id="btnTestConn">测试连接</button>
           <span class="spacer"></span>
@@ -176,6 +291,7 @@
       </div>
     </div>
 
+    <!-- 选择大模型 -->
     <div class="modal-mask" id="modelModal" hidden>
       <div class="modal">
         <div class="modal-head">
@@ -196,6 +312,7 @@
       </div>
     </div>
 
+    <!-- 查询历史 -->
     <div class="modal-mask" id="historyModal" hidden>
       <div class="modal wide">
         <div class="modal-head">
@@ -207,25 +324,320 @@
             </button>
           </div>
         </div>
+        <div class="hist-tools">
+          <input type="text" id="histSearch" placeholder="搜索 SQL 或数据库…" spellcheck="false" />
+          <select id="histFilter">
+            <option value="all">全部</option>
+            <option value="fav">收藏</option>
+            <option value="ok">成功</option>
+            <option value="fail">失败</option>
+          </select>
+        </div>
         <div class="hist-list" id="histList"></div>
       </div>
     </div>
 
+    <!-- 表结构 / DDL -->
     <div class="modal-mask" id="ddlModal" hidden>
-      <div class="modal wide">
+      <div class="modal wide xl">
         <div class="modal-head">
           <h3 id="ddlTitle">表结构</h3>
           <div class="hist-head-tools">
-            <button class="btn ghost small" id="btnCopyDDL">复制</button>
+            <button class="btn ghost small" id="btnCopyDDL">复制 DDL</button>
             <button class="icon-btn" id="btnCloseDDL" title="关闭">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
             </button>
           </div>
         </div>
-        <pre class="value-box" id="ddlBody"></pre>
+        <div class="seg-tabs" id="structTabs">
+          <button class="seg-tab active" data-stab="cols">列</button>
+          <button class="seg-tab" data-stab="indexes">索引</button>
+          <button class="seg-tab" data-stab="ddl">建表语句</button>
+        </div>
+        <div class="struct-pane" id="stabCols">
+          <div class="struct-table-wrap">
+            <table class="mini-grid" id="structColsTable">
+              <thead><tr><th>列名</th><th>类型</th><th>允许 NULL</th><th>默认值</th><th>额外</th><th>注释</th><th></th></tr></thead>
+              <tbody id="structColsBody"></tbody>
+            </table>
+          </div>
+          <div class="struct-actions">
+            <button class="btn small" id="btnAddCol">＋ 添加列</button>
+            <span class="hint inline" id="structColsHint"></span>
+          </div>
+          <div class="inline-form" id="colForm" hidden>
+            <div class="inline-form-title" id="colFormTitle">添加列</div>
+            <div class="row">
+              <div class="field"><label>列名</label><input type="text" id="cfName" placeholder="例如：note" /></div>
+              <div class="field"><label>类型</label><input type="text" id="cfType" list="colTypeList" placeholder="VARCHAR(64)" /><datalist id="colTypeList"></datalist></div>
+            </div>
+            <div class="row">
+              <div class="field"><label>默认值</label><input type="text" id="cfDefault" placeholder="留空不指定；NULL / CURRENT_TIMESTAMP" /></div>
+              <div class="field"><label>注释</label><input type="text" id="cfComment" placeholder="可选" /></div>
+            </div>
+            <div class="check-row wrap">
+              <label><input type="checkbox" id="cfNotNull" /> 非空（NOT NULL）</label>
+              <label><input type="checkbox" id="cfHasDefault" /> 指定默认值</label>
+              <label id="cfAutoWrap"><input type="checkbox" id="cfAutoInc" /> 自增</label>
+              <label id="cfPrimaryWrap"><input type="checkbox" id="cfPrimary" /> 主键</label>
+            </div>
+            <div class="inline-form-actions">
+              <button class="btn small primary" id="btnColSave">保存</button>
+              <button class="btn small ghost" id="btnColCancel">取消</button>
+            </div>
+          </div>
+        </div>
+        <div class="struct-pane" id="stabIndexes" hidden>
+          <div class="struct-table-wrap">
+            <table class="mini-grid">
+              <thead><tr><th>索引名</th><th>类型</th><th>列</th><th></th></tr></thead>
+              <tbody id="structIdxBody"></tbody>
+            </table>
+          </div>
+          <div class="struct-actions">
+            <button class="btn small" id="btnAddIdx">＋ 添加索引</button>
+            <span class="hint inline" id="structIdxHint"></span>
+          </div>
+          <div class="inline-form" id="idxForm" hidden>
+            <div class="inline-form-title" id="idxFormTitle">添加索引</div>
+            <div class="row">
+              <div class="field"><label>索引名 <span class="opt">留空自动生成</span></label><input type="text" id="ifName" placeholder="idx_status" /></div>
+              <div class="field"><label>列（逗号分隔）</label><input type="text" id="ifColumns" placeholder="status, created_at" /></div>
+            </div>
+            <div class="check-row"><label><input type="checkbox" id="ifUnique" /> 唯一索引（UNIQUE）</label></div>
+            <div class="inline-form-actions">
+              <button class="btn small primary" id="btnIdxSave">保存</button>
+              <button class="btn small ghost" id="btnIdxCancel">取消</button>
+            </div>
+          </div>
+        </div>
+        <div class="struct-pane" id="stabDdl" hidden>
+          <pre class="value-box" id="ddlBody"></pre>
+        </div>
       </div>
     </div>
 
+    <!-- 新建表 -->
+    <div class="modal-mask" id="createTableModal" hidden>
+      <div class="modal wide xl">
+        <div class="modal-head">
+          <h3 id="ctTitle">新建表</h3>
+          <button class="icon-btn" id="btnCloseCt" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="row">
+          <div class="field" style="flex: 2"><label>表名</label><input type="text" id="ctName" placeholder="例如：article" /></div>
+          <div class="field"><label>存储引擎</label>
+            <select id="ctEngine"><option value="InnoDB">InnoDB</option><option value="MyISAM">MyISAM</option><option value="MEMORY">MEMORY</option></select>
+          </div>
+          <div class="field"><label>字符集</label>
+            <select id="ctCharset"><option value="utf8mb4">utf8mb4</option><option value="utf8mb3">utf8mb3</option><option value="gbk">gbk</option><option value="latin1">latin1</option></select>
+          </div>
+        </div>
+        <div class="ct-cols-head"><span>列定义</span><button class="btn small" id="btnCtAddCol">＋ 添加列</button></div>
+        <div class="ct-cols-wrap"><table class="mini-grid">
+          <thead><tr><th>列名</th><th>类型</th><th>默认值</th><th>非空</th><th>主键</th><th>自增</th><th>注释</th><th></th></tr></thead>
+          <tbody id="ctColumns"></tbody>
+        </table></div>
+        <p class="hint" id="ctMsg" hidden></p>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button class="btn ghost" id="btnCtCancel">取消</button>
+          <button class="btn primary" id="btnCtSave">创建表</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 单元格详情 -->
+    <div class="modal-mask" id="cellModal" hidden>
+      <div class="modal wide">
+        <div class="modal-head">
+          <h3 id="cellTitle">单元格详情</h3>
+          <div class="hist-head-tools">
+            <button class="btn ghost small" id="btnCopyCell">复制文本</button>
+            <button class="icon-btn" id="btnCloseCell" title="关闭">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+            </button>
+          </div>
+        </div>
+        <div class="seg-tabs" id="cellTabs">
+          <button class="seg-tab active" data-ctab="text">文本</button>
+          <button class="seg-tab" data-ctab="json">JSON 美化</button>
+          <button class="seg-tab" data-ctab="hex">十六进制</button>
+        </div>
+        <pre class="value-box cell-value" id="cellBody"></pre>
+      </div>
+    </div>
+
+    <!-- 编辑/新增行 -->
+    <div class="modal-mask" id="rowModal" hidden>
+      <div class="modal wide">
+        <div class="modal-head">
+          <h3 id="rowTitle">编辑行</h3>
+          <button class="icon-btn" id="btnCloseRow" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <p class="hint" id="rowHint"></p>
+        <div class="row-fields" id="rowFields"></div>
+        <p class="hint error-text" id="rowMsg" hidden></p>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button class="btn ghost" id="btnRowCancel">取消</button>
+          <button class="btn primary" id="btnRowSave">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 导入 -->
+    <div class="modal-mask" id="importModal" hidden>
+      <div class="modal wide">
+        <div class="modal-head">
+          <h3>导入数据</h3>
+          <button class="icon-btn" id="btnCloseImport" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="row">
+          <div class="field"><label>目标数据库</label><select id="impDb"></select></div>
+          <div class="field"><label>导入方式</label>
+            <select id="impMode">
+              <option value="sql">SQL 脚本（.sql）</option>
+              <option value="csv">CSV / TSV 数据</option>
+            </select>
+          </div>
+        </div>
+        <div id="impSqlPane">
+          <div class="field">
+            <label>选择 .sql 文件 <span class="opt">或直接粘贴脚本</span></label>
+            <input type="file" id="impFile" accept=".sql,.txt" />
+            <textarea id="importSql" class="code-area" rows="7" placeholder="-- 支持多语句、注释、DELIMITER 指令&#10;INSERT INTO ...;"></textarea>
+          </div>
+          <div class="modal-actions">
+            <span class="hint inline" id="importFileInfo"></span>
+            <span class="spacer"></span>
+            <button class="btn primary" id="btnImportRun">执行导入</button>
+          </div>
+        </div>
+        <div id="impCsvPane" hidden>
+          <div class="row">
+            <div class="field"><label>目标表</label><input type="text" id="csvTable" placeholder="已存在的表名" list="csvTableList" /><datalist id="csvTableList"></datalist></div>
+            <div class="field"><label>CSV 文件</label><input type="file" id="csvFile" accept=".csv,.tsv,.txt" /></div>
+          </div>
+          <label class="check-row"><input type="checkbox" id="csvHeader" checked /> 首行是表头（作为列名）</label>
+          <div class="field">
+            <label>数据预览 / 粘贴区</label>
+            <textarea id="csvText" class="code-area" rows="6" placeholder="name,score&#10;alice,10&#10;bob,20"></textarea>
+          </div>
+          <p class="hint" id="csvInfo"></p>
+          <div class="modal-actions">
+            <span class="spacer"></span>
+            <button class="btn primary" id="btnCsvRun">导入 CSV</button>
+          </div>
+        </div>
+        <p class="import-msg" id="importMsg" hidden></p>
+      </div>
+    </div>
+
+    <!-- 导出 -->
+    <div class="modal-mask" id="exportModal" hidden>
+      <div class="modal">
+        <div class="modal-head">
+          <h3>导出 SQL</h3>
+          <button class="icon-btn" id="btnCloseExport" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="field"><label>数据库</label><select id="expDb"></select></div>
+        <div class="field"><label>指定表 <span class="opt">可选，逗号分隔；留空导出整个库</span></label><input type="text" id="expTables" placeholder="users,orders" /></div>
+        <div class="check-row wrap">
+          <label><input type="checkbox" id="expData" checked /> 包含数据（INSERT）</label>
+          <label><input type="checkbox" id="expDrop" checked /> 添加 DROP TABLE</label>
+        </div>
+        <p class="hint" id="expInfo">生成 .sql 文件并自动下载（大表最多导出 10 万行 / 16MB）。</p>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button class="btn ghost" id="btnCloseExport2">关闭</button>
+          <button class="btn primary" id="btnExpRun">生成并下载</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 服务器状态 / 进程 -->
+    <div class="modal-mask" id="statusModal" hidden>
+      <div class="modal wide xl">
+        <div class="modal-head">
+          <h3 id="statusTitle">服务器状态</h3>
+          <div class="hist-head-tools">
+            <button class="btn ghost small" id="btnStatusRefresh">刷新</button>
+            <button class="icon-btn" id="btnCloseStatus" title="关闭">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+            </button>
+          </div>
+        </div>
+        <div class="seg-tabs" id="statusTabs">
+          <button class="seg-tab active" data-ntab="overview">概览</button>
+          <button class="seg-tab" data-ntab="dbs">数据库体积</button>
+          <button class="seg-tab" data-ntab="procs">进程列表</button>
+        </div>
+        <div class="status-pane" id="ntabOverview"><div class="status-loading">加载中…</div></div>
+        <div class="status-pane" id="ntabDbs" hidden></div>
+        <div class="status-pane" id="ntabProcs" hidden></div>
+      </div>
+    </div>
+
+    <!-- 按条件打开表 -->
+    <div class="modal-mask" id="whereModal" hidden>
+      <div class="modal">
+        <div class="modal-head">
+          <h3 id="whereTitle">按条件打开表</h3>
+          <button class="icon-btn" id="btnCloseWhere" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="field"><label>WHERE 条件 <span class="opt">可选，例如 status = 'paid' AND total_amount &gt; 100</span></label><input type="text" id="whereInput" placeholder="留空表示不过滤" spellcheck="false" /></div>
+        <div class="row">
+          <div class="field"><label>ORDER BY <span class="opt">可选</span></label><input type="text" id="whereOrder" placeholder="created_at DESC" spellcheck="false" /></div>
+          <div class="field" style="flex: 0 0 120px"><label>LIMIT</label><input type="number" id="whereLimit" value="100" min="1" /></div>
+        </div>
+        <p class="hint" id="wherePreview"></p>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button class="btn ghost" id="btnWhereCancel">取消</button>
+          <button class="btn primary" id="btnWhereRun">打开</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 确认对话框 -->
+    <div class="modal-mask" id="confirmModal" hidden>
+      <div class="modal narrow">
+        <div class="modal-head"><h3 id="confirmTitle">确认</h3></div>
+        <div class="confirm-msg" id="confirmMsg"></div>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button class="btn ghost" id="btnConfirmCancel">取消</button>
+          <button class="btn primary" id="btnConfirmOk">确定</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 输入对话框 -->
+    <div class="modal-mask" id="promptModal" hidden>
+      <div class="modal narrow">
+        <div class="modal-head"><h3 id="promptTitle">输入</h3></div>
+        <div class="field"><label id="promptLabel">名称</label><input type="text" id="promptInput" spellcheck="false" /></div>
+        <p class="hint" id="promptHint"></p>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button class="btn ghost" id="btnPromptCancel">取消</button>
+          <button class="btn primary" id="btnPromptOk">确定</button>
+        </div>
+      </div>
+    </div>
+
+    <ul class="ctx-menu" id="ctxMenu" hidden></ul>
     <div id="toast" class="toast" hidden></div>
     <script src="app.js"></script>
   </body>

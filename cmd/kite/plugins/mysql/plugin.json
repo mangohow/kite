@@ -1,16 +1,16 @@
 {
   "id": "mysql",
   "name": "MySQL",
-  "version": "0.3.0",
-  "description": "管理 MySQL 连接，浏览库和表、执行 SQL，支持接入大模型用自然语言生成 SQL",
+  "version": "0.4.0",
+  "description": "管理 MySQL 连接（支持 SSH 隧道），带专业 SQL 编辑器、对象与结构管理、行编辑、导入导出、服务器面板与 AI 生成/解释/优化/修复 SQL",
   "author": "Kite",
   "permissions": ["mysql", "llm"],
   "commands": [
     {
       "id": "open",
       "title": "MySQL",
-      "subtitle": "连接 · 库表 · 执行 SQL · AI 生成 SQL",
-      "keywords": "mysql sql database db 数据库 查询"
+      "subtitle": "连接 · 编辑器 · 结构与数据管理 · 导入导出 · AI 助手",
+      "keywords": "mysql sql database db 数据库 查询 导入 导出 ssh ai"
     }
   ]
 }

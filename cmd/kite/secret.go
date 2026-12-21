@@ -77,6 +77,9 @@ func encryptConfigForDisk(c AppConfig) (AppConfig, error) {
 		if disk.MySQLConns[i].Password, err = encryptSecret(mc.Password); err != nil {
 			return c, err
 		}
+		if disk.MySQLConns[i].SSHPassword, err = encryptSecret(mc.SSHPassword); err != nil {
+			return c, err
+		}
 	}
 	disk.RedisConns = make([]RedisConn, len(c.RedisConns))
 	for i, rc := range c.RedisConns {
@@ -112,6 +115,10 @@ func decryptConfigFromDisk(c AppConfig) AppConfig {
 		if c.MySQLConns[i].Password, err = decryptSecret(c.MySQLConns[i].Password); err != nil {
 			log.Printf("kite: 无法解密 MySQL 连接 %s 的密码（已忽略）: %v", c.MySQLConns[i].ID, err)
 			c.MySQLConns[i].Password = ""
+		}
+		if c.MySQLConns[i].SSHPassword, err = decryptSecret(c.MySQLConns[i].SSHPassword); err != nil {
+			log.Printf("kite: 无法解密 MySQL 连接 %s 的 SSH 密码（已忽略）: %v", c.MySQLConns[i].ID, err)
+			c.MySQLConns[i].SSHPassword = ""
 		}
 	}
 	for i := range c.RedisConns {

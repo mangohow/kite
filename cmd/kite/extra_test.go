@@ -221,7 +221,7 @@ func TestBundledPluginSeedAndUpgrade(t *testing.T) {
 	// 模拟旧版插件：把已安装版本改低，升级应把目录恢复成内置版本
 	p := filepath.Join(pluginsDir, "mysql", "plugin.json")
 	raw, _ := os.ReadFile(p)
-	old := strings.Replace(string(raw), `"version": "0.3.0"`, `"version": "0.2.0"`, 1)
+	old := strings.Replace(string(raw), `"version": "0.4.0"`, `"version": "0.3.0"`, 1)
 	if old == string(raw) {
 		t.Fatalf("unexpected bundled mysql version: %s", raw)
 	}
@@ -231,11 +231,11 @@ func TestBundledPluginSeedAndUpgrade(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(pluginsDir, "mysql", "app.js"), []byte("stale"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := upgradeBundledPlugins(); len(got) != 1 || !strings.Contains(got[0], "mysql 0.2.0 -> 0.3.0") {
+	if got := upgradeBundledPlugins(); len(got) != 1 || !strings.Contains(got[0], "mysql 0.3.0 -> 0.4.0") {
 		t.Fatalf("upgrade result = %v", got)
 	}
 	raw, _ = os.ReadFile(p)
-	if !strings.Contains(string(raw), `"version": "0.3.0"`) {
+	if !strings.Contains(string(raw), `"version": "0.4.0"`) {
 		t.Fatalf("mysql version not upgraded: %s", raw)
 	}
 	if b, _ := os.ReadFile(filepath.Join(pluginsDir, "mysql", "app.js")); len(b) < 100 {

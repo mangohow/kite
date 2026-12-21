@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -637,6 +639,11 @@ func chatCompletionMessages(p LLMProfile, msgs []chatMessage, temperature float6
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return "", nil, fmt.Errorf("模型接口返回 %d: %s", resp.StatusCode, truncateStr(string(raw), 300))
 	}
+	return parseChatCompletionJSON(raw)
+}
+
+// parseChatCompletionJSON 解析非流式的 /chat/completions 响应。
+func parseChatCompletionJSON(raw []byte) (string, map[string]any, error) {
 	var out struct {
 		Choices []struct {
 			Message struct {
@@ -658,6 +665,129 @@ func chatCompletionMessages(p LLMProfile, msgs []chatMessage, temperature float6
 		return "", nil, fmt.Errorf("模型没有返回内容: %s", truncateStr(string(raw), 300))
 	}
 	return out.Choices[0].Message.Content, out.Usage, nil
+}
+
+// chatCompletionStream 以流式方式调用模型（OpenAI 兼容 SSE），每收到一段增量内容就回调 onDelta。
+// 上游不支持 SSE（直接返回 application/json）时退回一次性解析。ctx 取消时立即中断上游请求。
+func chatCompletionStream(ctx context.Context, p LLMProfile, msgs []chatMessage, temperature float64, maxTokens int, timeout time.Duration, onDelta func(string)) (string, map[string]any, error) {
+	base := strings.TrimSpace(p.BaseURL)
+	model := strings.TrimSpace(p.Model)
+	if base == "" || model == "" {
+		return "", nil, errors.New("大模型配置不完整（缺少接口地址或模型名）：请在 Kite「设置 → 大模型」中补全")
+	}
+	if timeout <= 0 {
+		timeout = 120 * time.Second
+	}
+	payload := map[string]any{
+		"model":       model,
+		"messages":    msgs,
+		"temperature": temperature,
+		"stream":      true,
+	}
+	if maxTokens > 0 {
+		payload["max_tokens"] = maxTokens
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return "", nil, err
+	}
+	endpoint := strings.TrimRight(base, "/") + "/chat/completions"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return "", nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "text/event-stream")
+	if key := strings.TrimSpace(p.APIKey); key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	client := &http.Client{Timeout: timeout}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", nil, fmt.Errorf("请求模型接口失败: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
+		return "", nil, fmt.Errorf("模型接口返回 %d: %s", resp.StatusCode, truncateStr(string(raw), 300))
+	}
+	if strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "application/json") {
+		raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		if err != nil {
+			return "", nil, err
+		}
+		content, usage, err := parseChatCompletionJSON(raw)
+		if err != nil {
+			return "", nil, err
+		}
+		if content != "" && onDelta != nil {
+			onDelta(content)
+		}
+		return content, usage, nil
+	}
+
+	var full strings.Builder
+	var usage map[string]any
+	sawData := false
+	scanner := bufio.NewScanner(resp.Body)
+	scanner.Buffer(make([]byte, 0, 64*1024), 4<<20)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, ":") || !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if data == "[DONE]" {
+			sawData = true
+			break
+		}
+		sawData = true
+		var chunk struct {
+			Choices []struct {
+				Delta struct {
+					Content string `json:"content"`
+				} `json:"delta"`
+				Message struct {
+					Content string `json:"content"`
+				} `json:"message"`
+			} `json:"choices"`
+			Usage map[string]any `json:"usage"`
+			Error *struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+			continue
+		}
+		if chunk.Error != nil && chunk.Error.Message != "" {
+			return full.String(), usage, errors.New(chunk.Error.Message)
+		}
+		if len(chunk.Usage) > 0 {
+			usage = chunk.Usage
+		}
+		if len(chunk.Choices) > 0 {
+			delta := chunk.Choices[0].Delta.Content
+			if delta == "" {
+				delta = chunk.Choices[0].Message.Content
+			}
+			if delta != "" {
+				full.WriteString(delta)
+				if onDelta != nil {
+					onDelta(delta)
+				}
+			}
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		if ctx.Err() != nil {
+			return full.String(), usage, ctx.Err()
+		}
+		return full.String(), usage, err
+	}
+	if !sawData && full.Len() == 0 {
+		return "", nil, errors.New("模型没有返回内容")
+	}
+	return full.String(), usage, nil
 }
 
 // chatCompletion 是简单的 system + user 调用封装（供 MySQL 等宿主侧功能使用）。
