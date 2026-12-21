@@ -917,6 +917,15 @@ func authorizeAPI(r *http.Request) error {
 	if scope == "kv" || scope == "plugin" {
 		return nil
 	}
+	// 大模型：配置管理（profiles / default / test）只允许宿主设置页；
+	// 插件只能用 models 列表与 chat 调用，且仍需声明 llm 权限（由下面的权限循环校验）。
+	if scope == "llm" && owner != "" {
+		modelsOK := r.URL.Path == "/api/llm/models" && r.Method == http.MethodGet
+		chatOK := r.URL.Path == "/api/llm/chat" && r.Method == http.MethodPost
+		if !modelsOK && !chatOK {
+			return fmt.Errorf("插件 %s 只能调用 /api/llm/models 与 /api/llm/chat；大模型配置仅限 Kite 设置页", owner)
+		}
+	}
 	for _, perm := range pl.Permissions {
 		if perm == scope || perm == "*" {
 			return nil

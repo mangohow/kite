@@ -9,11 +9,24 @@ import (
 	"sync"
 )
 
-// LLMConfig 是 OpenAI 兼容的大模型接口配置。
+// LLMConfig 是旧版单模型配置（仅用于兼容历史配置与测试）。
+// 新版多模型配置保存在 AppConfig.LLMProfiles；启动时由 ensureLLMProfiles 自动迁移。
 type LLMConfig struct {
 	BaseURL string `json:"baseUrl"`
 	APIKey  string `json:"apiKey"`
 	Model   string `json:"model"`
+}
+
+// LLMProfile 是宿主「大模型管理」中的一条模型配置（OpenAI 兼容接口）。
+// APIKey 加密落盘，任何接口都不会回显；插件只能通过宿主接口调用，拿不到 Key。
+type LLMProfile struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	BaseURL string `json:"baseUrl"`
+	APIKey  string `json:"apiKey,omitempty"`
+	Model   string `json:"model"`
+	// HasKey 仅用于接口响应，告知前端是否已保存 API Key（Key 本身永不回显）。
+	HasKey bool `json:"hasKey,omitempty"`
 }
 
 // MySQLConn 是一条保存下来的 MySQL 连接配置。
@@ -65,10 +78,14 @@ type DockerConn struct {
 
 // AppConfig 是落在用户配置目录下的全部设置。
 type AppConfig struct {
-	LLM         LLMConfig    `json:"llm"`
-	MySQLConns  []MySQLConn  `json:"mysqlConns"`
-	RedisConns  []RedisConn  `json:"redisConns"`
-	DockerConns []DockerConn `json:"dockerConns,omitempty"`
+	// LLM 是旧版单模型配置，仅用于读取历史配置并自动迁移到 LLMProfiles。
+	LLM LLMConfig `json:"llm,omitempty"`
+	// LLMProfiles 是「大模型管理」里配置的多个 OpenAI 兼容模型；DefaultLLMID 指定默认使用哪个。
+	LLMProfiles  []LLMProfile `json:"llmProfiles,omitempty"`
+	DefaultLLMID string       `json:"defaultLlmId,omitempty"`
+	MySQLConns   []MySQLConn  `json:"mysqlConns"`
+	RedisConns   []RedisConn  `json:"redisConns"`
+	DockerConns  []DockerConn `json:"dockerConns,omitempty"`
 	// MarketURL 是插件市场 registry.json 的地址。
 	MarketURL string `json:"marketUrl"`
 	// DisabledPlugins 是用户禁用的插件 id 列表。
@@ -82,6 +99,8 @@ type AppConfig struct {
 	Shortcut string `json:"shortcut,omitempty"`
 	// DevPlugins 是本地开发模式的目录映射：插件 id → 本机源码目录（绝对路径）。
 	DevPlugins map[string]string `json:"devPlugins,omitempty"`
+	// Pinned 是启动器首页「已固定」的命令 id 列表（app:<id> / plugin:<插件>:<命令> / 内置命令 id）。
+	Pinned []string `json:"pinned,omitempty"`
 }
 
 var (
@@ -198,6 +217,9 @@ func migrateConfigSecrets() {
 		return
 	}
 	needs := secretNeedsEncrypt(raw.LLM.APIKey)
+	for _, p := range raw.LLMProfiles {
+		needs = needs || secretNeedsEncrypt(p.APIKey)
+	}
 	for _, c := range raw.MySQLConns {
 		needs = needs || secretNeedsEncrypt(c.Password)
 	}
@@ -207,10 +229,11 @@ func migrateConfigSecrets() {
 	for _, c := range raw.DockerConns {
 		needs = needs || secretNeedsEncrypt(c.Password)
 	}
-	if !needs {
+	legacy := len(raw.LLMProfiles) == 0 && legacyLLMConfigured(raw.LLM)
+	if !needs && !legacy {
 		return
 	}
-	if _, err := updateConfig(func(c *AppConfig) {}); err != nil {
+	if _, err := updateConfig(func(c *AppConfig) { ensureLLMProfiles(c) }); err != nil {
 		log.Printf("kite: migrate plaintext secrets failed: %v", err)
 		return
 	}

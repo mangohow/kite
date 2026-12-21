@@ -10,9 +10,9 @@ export interface Command {
   title: string;
   subtitle: string;
   keyword: string;
-  /** cmd | plugin | app | recent | web */
+  /** cmd | plugin | app | recent | pinned | web */
   kind: string;
-  /** spark | clock | info | puzzle | app | db | zap | calc | globe */
+  /** spark | clock | info | puzzle | app | db | zap | calc | globe | settings | docker | llm */
   icon: string;
   /** 应用的真实图标（PNG data URL） */
   image?: string;
@@ -34,6 +34,8 @@ export const Launcher = {
   settings: bind<[], boolean>("Launcher.Settings", () => []),
   /** Shortcut 返回实际注册成功的全局快捷键，前端用它显示提示。 */
   shortcut: bind<[], string>("Launcher.Shortcut", () => []),
+  /** TogglePin 固定 / 取消固定启动器首页的一条命令，返回操作后是否处于固定状态。 */
+  togglePin: bind<[string], boolean>("Launcher.TogglePin", (id: string) => [id]),
 } as const;
 
 // ---- Events ----

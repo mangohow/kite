@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -26,7 +27,7 @@ var (
 	settingsWindow     *mygo.Window
 )
 
-const appVersion = "0.5.0"
+const appVersion = "0.6.0"
 
 func shortcutState() (registered, notice string) {
 	shortcutMu.RLock()
@@ -179,9 +180,16 @@ func handleSettings(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// openSettingsWindow 打开设置窗口（全局快捷键等）。
-func openSettingsWindow() *mygo.Window {
+// openSettingsWindow 打开设置窗口。tab 可指定初始页签（如 "llm" 打开「大模型」页）。
+func openSettingsWindow(tab string) *mygo.Window {
+	tab = strings.TrimSpace(tab)
 	if settingsWindow != nil && !settingsWindow.IsDestroyed() {
+		if tab != "" {
+			if pg := settingsWindow.Page(); pg != nil {
+				// 设置页暴露 window.__kiteSettingsTab，用于已打开时切到指定页签
+				_, _ = pg.Eval(fmt.Sprintf("window.__kiteSettingsTab && window.__kiteSettingsTab(%q)", tab))
+			}
+		}
 		settingsWindow.Show()
 		settingsWindow.Focus()
 		return settingsWindow
@@ -190,12 +198,15 @@ func openSettingsWindow() *mygo.Window {
 		return nil
 	}
 	u := fmt.Sprintf("%s/settings/index.html#token=%s&v=%d", apiBase, apiToken, time.Now().UnixMilli())
+	if tab != "" {
+		u += "&tab=" + url.QueryEscape(tab)
+	}
 	settingsWindow = mygo.NewWindow(mygo.WindowOptions{
 		Title:           "设置 · Kite",
-		Width:           560,
-		Height:          520,
-		MinWidth:        480,
-		MinHeight:       420,
+		Width:           760,
+		Height:          640,
+		MinWidth:        600,
+		MinHeight:       480,
 		URL:             u,
 		BackgroundColor: "light-dark(#f5f6f8, #14171c)",
 	})

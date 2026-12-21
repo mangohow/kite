@@ -63,6 +63,14 @@ func encryptConfigForDisk(c AppConfig) (AppConfig, error) {
 	if disk.LLM.APIKey, err = encryptSecret(c.LLM.APIKey); err != nil {
 		return c, err
 	}
+	disk.LLMProfiles = make([]LLMProfile, len(c.LLMProfiles))
+	for i, p := range c.LLMProfiles {
+		disk.LLMProfiles[i] = p
+		disk.LLMProfiles[i].HasKey = false
+		if disk.LLMProfiles[i].APIKey, err = encryptSecret(p.APIKey); err != nil {
+			return c, err
+		}
+	}
 	disk.MySQLConns = make([]MySQLConn, len(c.MySQLConns))
 	for i, mc := range c.MySQLConns {
 		disk.MySQLConns[i] = mc
@@ -93,6 +101,12 @@ func decryptConfigFromDisk(c AppConfig) AppConfig {
 	if c.LLM.APIKey, err = decryptSecret(c.LLM.APIKey); err != nil {
 		log.Printf("kite: 无法解密模型 API Key（已忽略）: %v", err)
 		c.LLM.APIKey = ""
+	}
+	for i := range c.LLMProfiles {
+		if c.LLMProfiles[i].APIKey, err = decryptSecret(c.LLMProfiles[i].APIKey); err != nil {
+			log.Printf("kite: 无法解密大模型 %s 的 API Key（已忽略）: %v", c.LLMProfiles[i].ID, err)
+			c.LLMProfiles[i].APIKey = ""
+		}
 	}
 	for i := range c.MySQLConns {
 		if c.MySQLConns[i].Password, err = decryptSecret(c.MySQLConns[i].Password); err != nil {

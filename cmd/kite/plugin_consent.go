@@ -85,7 +85,7 @@ func permissionInfo(scope string) permScopeInfo {
 	case "docker":
 		return permScopeInfo{scope, "Docker 守护进程", "使用你保存的远程连接访问 Docker：查看与管理容器、镜像、数据卷、网络，并可执行容器内命令"}
 	case "llm":
-		return permScopeInfo{scope, "大模型接口", "使用你配置的模型 API Key，把提问与相关表结构发送给模型服务以生成 SQL"}
+		return permScopeInfo{scope, "大模型接口", "通过宿主调用你在「设置 → 大模型」中配置的模型：发送提示词并读取回复。插件拿不到 API Key 与接口地址，也不能修改模型配置"}
 	case "kv":
 		return permScopeInfo{scope, "插件数据存储", "在本插件专属的存储空间中保存设置与偏好（其他插件无法读取）"}
 	case "clipboard":

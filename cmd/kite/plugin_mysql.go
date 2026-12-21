@@ -36,6 +36,8 @@ type mysqlReq struct {
 	SQL      string `json:"sql"`
 	Prompt   string `json:"prompt"`
 	TLS      string `json:"tls"`
+	// Model 是「大模型管理」里的模型 id（留空用默认模型），仅 /api/mysql/generate 使用。
+	Model string `json:"model"`
 }
 
 func registerMySQLRoutes(mux *http.ServeMux) {
@@ -499,13 +501,17 @@ func handleMySQLGenerate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	cfg := loadConfig().LLM
-	sqlText, err := generateSQLText(cfg, req.Database, schema, req.Prompt)
+	profile, err := resolveLLMProfile(req.Model)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"sql": sqlText, "model": cfg.Model})
+	sqlText, err := generateSQLText(profile, req.Database, schema, req.Prompt)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"sql": sqlText, "model": profile.Model, "profileName": profile.Name})
 }
 
 // buildMySQLSchemaContext 把库表结构整理成给大模型的文本上下文。
@@ -574,7 +580,7 @@ func buildMySQLSchemaContext(db *sql.DB, database, onlyTable string) (string, er
 	return sb.String(), nil
 }
 
-func generateSQLText(cfg LLMConfig, database, schema, prompt string) (string, error) {
+func generateSQLText(profile LLMProfile, database, schema, prompt string) (string, error) {
 	system := "你是资深 MySQL 工程师。请根据用户需求与给定的数据库结构，写出可直接执行的 MySQL 语句。\n" +
 		"规则：\n" +
 		"1. 只输出 SQL 本身：不要 markdown 代码块、不要解释。\n" +
@@ -582,11 +588,28 @@ func generateSQLText(cfg LLMConfig, database, schema, prompt string) (string, er
 		"3. 不写破坏性语句（DROP / TRUNCATE / 无 WHERE 的 DELETE / UPDATE）。\n" +
 		"4. 标识符用反引号包裹。"
 	user := "数据库：" + database + "\n\n结构：\n" + schema + "\n\n用户需求：" + prompt
-	raw, err := chatCompletion(cfg, system, user)
+	raw, err := chatCompletion(profile, []chatMessage{
+		{Role: "system", Content: system},
+		{Role: "user", Content: user},
+	}, 0.1)
 	if err != nil {
 		return "", err
 	}
 	return cleanSQLResponse(raw), nil
+}
+
+// cleanSQLResponse 去掉模型可能输出的 markdown 代码块围栏。
+func cleanSQLResponse(s string) string {
+	s = strings.TrimSpace(s)
+	if strings.HasPrefix(s, "```") {
+		if i := strings.Index(s, "\n"); i >= 0 {
+			s = s[i+1:]
+		}
+		if i := strings.LastIndex(s, "```"); i >= 0 {
+			s = s[:i]
+		}
+	}
+	return strings.TrimSpace(s)
 }
 
 // ---------- 连接池复用 ----------

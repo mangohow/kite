@@ -86,7 +86,12 @@ func TestLegacyPlaintextMigration(t *testing.T) {
 	if strings.Contains(string(raw), "legacy-key-123") || strings.Contains(string(raw), "legacy-pass-123") {
 		t.Fatalf("legacy secrets not encrypted after migration: %s", raw)
 	}
-	if loadConfig().LLM.APIKey != "legacy-key-123" || loadConfig().MySQLConns[0].Password != "legacy-pass-123" {
+	cfg := loadConfig()
+	// 旧版单模型配置迁移到多模型列表（默认模型），MySQL 密码保持不变
+	if len(cfg.LLMProfiles) != 1 || cfg.LLMProfiles[0].APIKey != "legacy-key-123" || cfg.LLMProfiles[0].BaseURL != "https://x/v1" {
+		t.Fatalf("legacy llm should migrate to llmProfiles: %+v", cfg.LLMProfiles)
+	}
+	if cfg.MySQLConns[0].Password != "legacy-pass-123" {
 		t.Fatal("secrets changed after migration")
 	}
 	// 再次迁移应是无操作（不重复加密）
@@ -170,36 +175,6 @@ func TestConnAPIHidesPasswordsAndKeepsBlank(t *testing.T) {
 	rgot, _ := (redisReq{ConnID: rid, Host: "x", Port: 6379}).resolveTestConn()
 	if rgot.Password != "redis-secret" {
 		t.Fatalf("redis resolveTestConn password=%q", rgot.Password)
-	}
-}
-
-func TestLLMConfigHidesKey(t *testing.T) {
-	setupP0Config(t)
-	mux := http.NewServeMux()
-	registerLLMRoutes(mux)
-
-	code, out := livePOST(t, mux, "/api/llm/config", map[string]any{"baseUrl": "https://api.deepseek.com/v1", "apiKey": "sk-abc", "model": "deepseek-chat"})
-	if code != 200 || out["hasKey"] != true || out["apiKey"] != nil {
-		t.Fatalf("save: %d %v", code, out)
-	}
-	if loadConfig().LLM.APIKey != "sk-abc" {
-		t.Fatal("api key not saved")
-	}
-	r := httptest.NewRequest(http.MethodGet, "/api/llm/config", nil)
-	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, r)
-	if strings.Contains(w.Body.String(), "sk-abc") || !strings.Contains(w.Body.String(), `"hasKey":true`) {
-		t.Fatalf("GET leaks key: %s", w.Body.String())
-	}
-	// 留空保持不变
-	code, out = livePOST(t, mux, "/api/llm/config", map[string]any{"baseUrl": "https://api.deepseek.com/v1", "apiKey": "", "model": "deepseek-reasoner"})
-	if code != 200 || loadConfig().LLM.APIKey != "sk-abc" || loadConfig().LLM.Model != "deepseek-reasoner" {
-		t.Fatalf("blank key should keep existing: %d %v cfg=%+v", code, out, loadConfig().LLM)
-	}
-	// clearKey 清除
-	code, out = livePOST(t, mux, "/api/llm/config", map[string]any{"baseUrl": "https://api.deepseek.com/v1", "apiKey": "", "model": "deepseek-reasoner", "clearKey": true})
-	if code != 200 || out["hasKey"] != false || loadConfig().LLM.APIKey != "" {
-		t.Fatalf("clearKey failed: %d %v", code, out)
 	}
 }
 

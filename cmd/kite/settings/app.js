@@ -46,8 +46,8 @@ function showMsg(text, kind) {
   el.hidden = false;
 }
 
-async function api(path, body) {
-  const opts = { method: body !== undefined ? "POST" : "GET", headers: { "X-Kite-Token": TOKEN } };
+async function api(path, body, method) {
+  const opts = { method: method || (body !== undefined ? "POST" : "GET"), headers: { "X-Kite-Token": TOKEN } };
   if (body !== undefined) {
     opts.headers["Content-Type"] = "application/json";
     opts.body = JSON.stringify(body);
@@ -216,3 +216,233 @@ $("#btnReset").addEventListener("click", () => {
     showMsg(e.message, "err");
   }
 })();
+
+// ---------- 页签 ----------
+const tabs = Array.from(document.querySelectorAll(".tab"));
+const panels = { general: $("#panel-general"), llm: $("#panel-llm") };
+
+function setTab(name) {
+  const tab = name === "llm" ? "llm" : "general";
+  for (const t of tabs) t.classList.toggle("active", t.dataset.tab === tab);
+  for (const [k, el] of Object.entries(panels)) el.hidden = k !== tab;
+  $("#generalActions").hidden = tab !== "general";
+  if (recording && tab !== "general") stopRecord();
+  if (tab === "llm") void loadLLM();
+  return tab;
+}
+window.__kiteSettingsTab = setTab;
+
+tabs.forEach((t) => t.addEventListener("click", () => setTab(t.dataset.tab)));
+
+// ---------- 大模型管理 ----------
+const presets = {
+  deepseek: { name: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat" },
+  openai: { name: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+  dashscope: { name: "通义千问", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-plus" },
+  ollama: { name: "Ollama（本地）", baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5" },
+};
+
+let llmState = { profiles: [], defaultId: "" };
+let editingId = null;
+let editingHasKey = false;
+
+function llmMsg(text, kind) {
+  const el = $("#llmMsg");
+  if (!text) {
+    el.hidden = true;
+    return;
+  }
+  el.textContent = text;
+  el.className = "msg " + (kind === "err" ? "err" : "ok");
+  el.hidden = false;
+}
+
+function formMsg(text, kind) {
+  const el = $("#llmFormMsg");
+  if (!text) {
+    el.hidden = true;
+    return;
+  }
+  el.textContent = text;
+  el.className = "msg " + (kind === "err" ? "err" : "ok");
+  el.hidden = false;
+}
+
+function applyLLMState(data) {
+  if (data && Array.isArray(data.profiles)) llmState.profiles = data.profiles;
+  if (data && typeof data.defaultId === "string") llmState.defaultId = data.defaultId;
+  renderLLM();
+}
+
+function renderLLM() {
+  const list = $("#llmList");
+  const empty = $("#llmEmpty");
+  const items = llmState.profiles || [];
+  empty.hidden = items.length > 0;
+  list.innerHTML = items
+    .map(
+      (p) => `
+    <div class="llm-item${p.default ? " is-default" : ""}" data-id="${esc(p.id)}">
+      <div class="llm-main">
+        <div class="llm-title">
+          <b>${esc(p.name)}</b>
+          <span class="tag model">${esc(p.model)}</span>
+          ${p.default ? `<span class="tag default">默认</span>` : ""}
+          ${p.hasKey ? `<span class="tag key">Key 已保存</span>` : `<span class="tag key off">未设置 Key</span>`}
+        </div>
+        <div class="llm-url" title="${esc(p.baseUrl)}">${esc(p.baseUrl)}</div>
+      </div>
+      <div class="llm-actions">
+        ${p.default ? "" : `<button class="btn small" data-default="${esc(p.id)}" type="button">设为默认</button>`}
+        <button class="btn small" data-test="${esc(p.id)}" type="button">测试</button>
+        <button class="btn small" data-edit="${esc(p.id)}" type="button">编辑</button>
+        <button class="btn small danger" data-del="${esc(p.id)}" type="button">删除</button>
+      </div>
+    </div>`,
+    )
+    .join("");
+}
+
+async function loadLLM() {
+  try {
+    applyLLMState(await api("/api/llm/profiles"));
+  } catch (e) {
+    llmMsg(e.message, "err");
+  }
+}
+
+function openForm(profile) {
+  editingId = profile ? profile.id : null;
+  editingHasKey = !!(profile && profile.hasKey);
+  $("#llmFormTitle").textContent = profile ? "编辑模型" : "添加模型";
+  $("#fName").value = profile ? profile.name || "" : "";
+  $("#fModel").value = profile ? profile.model || "" : "";
+  $("#fBase").value = profile ? profile.baseUrl || "" : "";
+  $("#fKey").value = "";
+  $("#fKey").placeholder = editingHasKey ? "已保存（留空表示不修改）" : "sk-…（本地模型可留空）";
+  $("#fClearKey").checked = false;
+  $("#fClearWrap").hidden = !editingHasKey;
+  $("#fKeyHint").textContent = editingHasKey
+    ? "Key 已加密保存；留空保持不变，勾选上方可清除。"
+    : "Key 加密保存，保存后不会再回显。";
+  formMsg("", "");
+  $("#llmForm").hidden = false;
+  $("#fName").focus();
+  $("#llmForm").scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+function closeForm() {
+  editingId = null;
+  editingHasKey = false;
+  $("#llmForm").hidden = true;
+  formMsg("", "");
+}
+
+$("#btnAddModel").addEventListener("click", () => openForm(null));
+$("#btnCancelModel").addEventListener("click", closeForm);
+
+$("#llmPresets").addEventListener("click", (e) => {
+  const chip = e.target.closest("[data-preset]");
+  if (!chip) return;
+  const p = presets[chip.dataset.preset];
+  if (!p) return;
+  if (!$("#fName").value.trim()) $("#fName").value = p.name;
+  $("#fBase").value = p.baseUrl;
+  $("#fModel").value = p.model;
+  $("#fKey").focus();
+});
+
+async function saveModel() {
+  const btn = $("#btnSaveModel");
+  btn.disabled = true;
+  try {
+    const body = {
+      name: $("#fName").value.trim(),
+      baseUrl: $("#fBase").value.trim(),
+      model: $("#fModel").value.trim(),
+    };
+    if (editingId) body.id = editingId;
+    const key = $("#fKey").value.trim();
+    if (key) body.apiKey = key;
+    if (editingHasKey && $("#fClearKey").checked) body.clearKey = true;
+    const res = await api("/api/llm/profiles", body);
+    applyLLMState(res);
+    llmMsg(editingId ? "已保存修改" : "已添加模型", "ok");
+    closeForm();
+  } catch (e) {
+    formMsg(e.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+}
+$("#btnSaveModel").addEventListener("click", saveModel);
+
+async function testModel() {
+  const btn = $("#btnTestModel");
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "测试中…";
+  formMsg("", "");
+  try {
+    const body = {
+      baseUrl: $("#fBase").value.trim(),
+      model: $("#fModel").value.trim(),
+    };
+    if (editingId) body.id = editingId;
+    const key = $("#fKey").value.trim();
+    if (key) body.apiKey = key;
+    const r = await api("/api/llm/test", body);
+    formMsg(`连接成功（${r.latencyMs} ms，${r.model}）：${r.reply || "pong"}`, "ok");
+  } catch (e) {
+    formMsg(e.message, "err");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = old;
+  }
+}
+$("#btnTestModel").addEventListener("click", testModel);
+
+$("#llmList").addEventListener("click", async (e) => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  const row = btn.closest(".llm-item");
+  const id = row && row.dataset.id;
+  if (!id) return;
+  const p = llmState.profiles.find((x) => x.id === id);
+
+  if (btn.dataset.default) {
+    try {
+      applyLLMState(await api("/api/llm/default", { id }));
+      llmMsg(`已把「${p ? p.name : id}」设为默认模型`, "ok");
+    } catch (err) {
+      llmMsg(err.message, "err");
+    }
+  } else if (btn.dataset.edit) {
+    openForm(p);
+  } else if (btn.dataset.del) {
+    if (!confirm(`删除模型「${p ? p.name : id}」？`)) return;
+    try {
+      applyLLMState(await api("/api/llm/profiles?id=" + encodeURIComponent(id), undefined, "DELETE"));
+      if (editingId === id) closeForm();
+      llmMsg("已删除", "ok");
+    } catch (err) {
+      llmMsg(err.message, "err");
+    }
+  } else if (btn.dataset.test) {
+    const old = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "测试中…";
+    try {
+      const r = await api("/api/llm/test", { id });
+      llmMsg(`「${p ? p.name : id}」连接成功（${r.latencyMs} ms，${r.model}）：${r.reply || "pong"}`, "ok");
+    } catch (err) {
+      llmMsg(`「${p ? p.name : id}」连接失败：${err.message}`, "err");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = old;
+    }
+  }
+});
+
+// 初始页签：hash 里的 tab=llm 直接打开大模型页（启动器「大模型」命令）。
+setTab(params.get("tab") || "general");

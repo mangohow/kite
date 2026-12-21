@@ -26,7 +26,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
           </svg>
-          模型设置
+          选择模型
         </button>
       </div>
     </header>
@@ -64,7 +64,7 @@
           <p>浏览库表结构、执行 SQL，或者用自然语言让大模型替你写查询。</p>
           <div class="welcome-actions">
             <button class="btn primary" id="btnWelcomeNew">新建连接</button>
-            <button class="btn ghost" id="btnWelcomeModel">配置大模型</button>
+            <button class="btn ghost" id="btnWelcomeModel">选择模型</button>
           </div>
           <ul class="welcome-feats">
             <li><b>结构浏览</b><span>库 / 表 / 字段一眼看清，点表即查</span></li>
@@ -179,28 +179,19 @@
     <div class="modal-mask" id="modelModal" hidden>
       <div class="modal">
         <div class="modal-head">
-          <h3>大模型设置</h3>
+          <h3>选择大模型</h3>
           <button class="icon-btn" id="btnCloseModel" title="关闭">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         </div>
-        <p class="hint">用于「自然语言生成 SQL」，填写任意 OpenAI 兼容接口即可。</p>
-        <div class="field">
-          <label>Base URL</label>
-          <input type="text" id="mBase" placeholder="https://api.deepseek.com/v1" />
-        </div>
-        <div class="field">
-          <label>API Key</label>
-          <input type="password" id="mKey" placeholder="sk-…" />
-        </div>
-        <div class="field">
-          <label>模型</label>
-          <input type="text" id="mModel" placeholder="deepseek-chat" />
-        </div>
+        <p class="hint">大模型在 Kite「设置 → 大模型」中统一管理，API Key 只保存在宿主，不会暴露给插件。</p>
+        <div id="modelList" class="model-list"></div>
+        <p class="hint" id="modelEmpty" hidden>还没有配置大模型：请打开 Kite「设置 → 大模型」添加一个后再回来选择。</p>
+        <p class="hint">这里的选择只影响本插件的「AI 生成 SQL」；选「跟随默认」时使用宿主设置的默认模型。</p>
         <div class="modal-actions">
           <span class="spacer"></span>
           <button class="btn ghost" id="btnCancelModel">取消</button>
-          <button class="btn primary" id="btnSaveModel">保存</button>
+          <button class="btn primary" id="btnSaveModel">使用所选模型</button>
         </div>
       </div>
     </div>

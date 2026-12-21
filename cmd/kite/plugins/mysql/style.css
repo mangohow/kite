@@ -660,3 +660,20 @@ table.grid thead th.sortable { cursor: pointer; user-select: none; }
 table.grid thead th.sortable:hover { color: var(--text); }
 table.grid thead th.sorted { color: var(--accent); }
 table.grid td.cell { cursor: copy; }
+
+/* ---------- 选择大模型弹窗 ---------- */
+.model-list { display: flex; flex-direction: column; gap: 6px; margin: 12px 0 2px; max-height: 240px; overflow: auto; }
+.model-opt {
+  display: flex; align-items: center; gap: 10px; padding: 9px 11px; border: 1px solid var(--border);
+  border-radius: 10px; background: var(--panel); cursor: pointer; transition: border-color 0.12s, background 0.12s;
+}
+.model-opt:hover { border-color: var(--border-2); background: var(--panel-2); }
+.model-opt.active { border-color: var(--accent); background: var(--accent-soft); }
+.model-opt input { accent-color: var(--accent); margin: 0; flex: none; }
+.model-opt-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.model-opt-main b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-opt-main span { font: 11px/1.4 ui-monospace, "Cascadia Code", Consolas, monospace; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag.mini {
+  flex: none; font-size: 10.5px; padding: 1px 7px; border-radius: 999px; color: var(--accent);
+  background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}

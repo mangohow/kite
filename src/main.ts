@@ -2,6 +2,8 @@ import { events, Launcher } from "./mygo";
 import type { Command } from "./mygo";
 
 const input = document.querySelector<HTMLInputElement>("#q")!;
+const home = document.querySelector<HTMLElement>("#home")!;
+const resultsWrap = document.querySelector<HTMLElement>("#resultsWrap")!;
 const list = document.querySelector<HTMLUListElement>("#results")!;
 const empty = document.querySelector<HTMLDivElement>("#empty")!;
 const result = document.querySelector<HTMLPreElement>("#result")!;
@@ -10,12 +12,14 @@ const hotkey = document.querySelector<HTMLDivElement>("#hotkey")!;
 const ICONS: Record<string, string> = {
   spark:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
+  llm:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
   clock:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
   info:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".6" fill="currentColor"/></svg>',
   puzzle:
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4a2 2 0 1 1 4 0v1h3a1 1 0 0 1 1 1v3h1a2 2 0 1 1 0 4h-1v3a1 1 0 0 1-1 1h-3v-1a2 2 0 1 0-4 0v1H7a1 1 0 0 1-1-1v-3H5a2 2 0 1 1 0-4h1V6a1 1 0 0 1 1-1h3z"/></svg>',
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4a2.2 2.2 0 1 1 4 0v1h3a1 1 0 0 1 1 1v3h1a2.2 2.2 0 1 1 0 4h-1v3a1 1 0 0 1-1 1h-3v-1a2.2 2.2 0 1 0-4 0v1H7a1 1 0 0 1-1-1v-3H5a2.2 2.2 0 1 1 0-4h1V6a1 1 0 0 1 1-1h3z"/></svg>',
   app:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>',
   db:
@@ -32,17 +36,6 @@ const ICONS: Record<string, string> = {
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="10.5" width="4" height="4" rx="0.6"/><rect x="8" y="10.5" width="4" height="4" rx="0.6"/><rect x="13" y="10.5" width="4" height="4" rx="0.6"/><rect x="8" y="5.8" width="4" height="4" rx="0.6"/><path d="M2 15.5c2.2 2.6 6 3.6 10.2 3.3 4.3-.3 7-2.2 8.8-5.2-1.3-.7-2.7-.7-3.8-.3-.3-1.4-1.1-2.4-2.1-3.1"/></svg>',
 };
 
-const KIND_LABEL: Record<string, string> = {
-  recent: "最近使用",
-  cmd: "命令",
-  plugin: "插件",
-  app: "本机应用",
-  web: "网页",
-};
-
-let commands: Command[] = [];
-let selected = 0;
-
 const esc = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -53,22 +46,68 @@ function highlight(text: string, q: string): string {
   return esc(text.slice(0, i)) + "<mark>" + esc(text.slice(i, i + q.length)) + "</mark>" + esc(text.slice(i + q.length));
 }
 
+let commands: Command[] = [];
+let selected = 0;
+
+type Indexed = { c: Command; i: number };
+
+function glyphHTML(c: Command): string {
+  if (c.iconUrl) return `<img class="glyph-img" src="${esc(c.iconUrl)}" alt="" draggable="false" />`;
+  if (c.image) return `<img class="glyph-img app-img" src="${esc(c.image)}" alt="" draggable="false" />`;
+  return ICONS[c.icon || "spark"] ?? ICONS.spark ?? "";
+}
+
 function paint() {
+  if (input.value.trim() === "") paintHome();
+  else paintList(input.value.trim());
+}
+
+// ---------- 首页：分区图标网格 ----------
+function tileHTML(c: Command, i: number): string {
+  const icon = c.icon || "spark";
+  const hasImg = !!(c.iconUrl || c.image);
+  const isApp = !c.iconUrl && !!c.image;
+  const cls = `tile-ic ic-${esc(icon)}${hasImg ? " has-img" : ""}${isApp ? " is-app" : ""}`;
+  return `<button type="button" class="tile${i === selected ? " active" : ""}" data-i="${i}" title="${esc(c.title)}${c.subtitle ? " · " + esc(c.subtitle) : ""}">
+    <span class="${cls}">${glyphHTML(c)}</span>
+    <span class="tile-tx">${esc(c.title)}</span>
+  </button>`;
+}
+
+function fillSection(secId: string, tilesId: string, items: Indexed[]) {
+  (document.getElementById(secId) as HTMLElement).hidden = items.length === 0;
+  (document.getElementById(tilesId) as HTMLElement).innerHTML = items.map((x) => tileHTML(x.c, x.i)).join("");
+}
+
+function paintHome() {
+  home.hidden = false;
+  resultsWrap.hidden = true;
+  const indexed: Indexed[] = commands.map((c, i) => ({ c, i }));
+  const recent = indexed.filter((x) => x.c.kind === "recent");
+  const pinned = indexed.filter((x) => x.c.kind === "pinned");
+  const tools = indexed.filter((x) => x.c.kind !== "recent" && x.c.kind !== "pinned");
+  fillSection("secRecent", "tilesRecent", recent);
+  fillSection("secPinned", "tilesPinned", pinned);
+  fillSection("secTools", "tilesTools", tools);
+  updateSelection();
+}
+
+// ---------- 搜索结果：列表 ----------
+function paintList(rawQ: string) {
+  home.hidden = true;
+  resultsWrap.hidden = false;
   if (!commands.length) {
     list.innerHTML = "";
     empty.hidden = false;
     return;
   }
   empty.hidden = true;
-  const q = input.value.trim().toLowerCase();
+  const q = rawQ.toLowerCase();
   list.innerHTML = commands
     .map((c, i) => {
       const kind = c.kind || "cmd";
-      const icon = c.iconUrl
-        ? `<img class="glyph-img" src="${esc(c.iconUrl)}" alt="" draggable="false" />`
-        : ICONS[c.icon || "spark"] || ICONS.spark;
       return `<li class="item${i === selected ? " active" : ""}" data-i="${i}" style="animation-delay:${Math.min(i, 12) * 12}ms">
-        <span class="glyph icon-${esc(c.icon || "")}">${icon}</span>
+        <span class="glyph icon-${esc(c.icon || "")}">${glyphHTML(c)}</span>
         <span class="text">
           <span class="title">${highlight(c.title, q)}</span>
           <span class="sub">${esc(c.subtitle)}</span>
@@ -78,6 +117,40 @@ function paint() {
       </li>`;
     })
     .join("");
+  updateSelection();
+}
+
+const KIND_LABEL: Record<string, string> = {
+  recent: "最近使用",
+  cmd: "命令",
+  plugin: "插件",
+  app: "本机应用",
+  web: "网页",
+};
+
+function activeRoot(): HTMLElement {
+  return home.hidden ? list : home;
+}
+
+function updateSelection() {
+  const root = activeRoot();
+  for (const el of root.querySelectorAll<HTMLElement>(".tile, .item")) {
+    const on = Number(el.dataset.i) === selected;
+    el.classList.toggle("active", on);
+    if (on) el.scrollIntoView({ block: "nearest" });
+  }
+}
+
+function selectIndex(i: number) {
+  if (i === selected || Number.isNaN(i)) return;
+  selected = i;
+  updateSelection();
+}
+
+function move(delta: number) {
+  if (!commands.length) return;
+  selected = (selected + delta + commands.length) % commands.length;
+  updateSelection();
 }
 
 async function refresh(q: string) {
@@ -87,34 +160,43 @@ async function refresh(q: string) {
   paint();
 }
 
-function move(delta: number) {
-  if (!commands.length) return;
-  selected = (selected + delta + commands.length) % commands.length;
-  for (const el of list.querySelectorAll<HTMLElement>(".item")) {
-    const on = Number(el.dataset.i) === selected;
-    el.classList.toggle("active", on);
-    if (on) el.scrollIntoView({ block: "nearest" });
-  }
-}
-
 async function run(id: string) {
   result.hidden = false;
   result.textContent = await Launcher.run(id);
 }
 
+// ---------- 首页交互 ----------
+home.addEventListener("mousemove", (e) => {
+  const tile = (e.target as HTMLElement).closest<HTMLElement>(".tile");
+  if (tile) selectIndex(Number(tile.dataset.i));
+});
+
+home.addEventListener("click", (e) => {
+  const tile = (e.target as HTMLElement).closest<HTMLElement>(".tile");
+  if (!tile) return;
+  selected = Number(tile.dataset.i);
+  updateSelection();
+  const c = commands[selected];
+  if (c) void run(c.id);
+});
+
+home.addEventListener("contextmenu", (e) => {
+  const tile = (e.target as HTMLElement).closest<HTMLElement>(".tile");
+  if (!tile) return;
+  e.preventDefault();
+  const c = commands[Number(tile.dataset.i)];
+  if (!c) return;
+  void Launcher.togglePin(c.id).then(() => refresh(input.value));
+});
+
+// ---------- 列表交互 ----------
 list.addEventListener("mousemove", (e) => {
-  const li = (e.target as HTMLElement).closest<HTMLLIElement>(".item");
-  if (!li) return;
-  const i = Number(li.dataset.i);
-  if (i === selected) return;
-  selected = i;
-  for (const el of list.querySelectorAll<HTMLElement>(".item")) {
-    el.classList.toggle("active", Number(el.dataset.i) === selected);
-  }
+  const li = (e.target as HTMLElement).closest<HTMLElement>(".item");
+  if (li) selectIndex(Number(li.dataset.i));
 });
 
 list.addEventListener("click", (e) => {
-  const li = (e.target as HTMLElement).closest<HTMLLIElement>(".item");
+  const li = (e.target as HTMLElement).closest<HTMLElement>(".item");
   if (!li) return;
   selected = Number(li.dataset.i);
   const c = commands[selected];

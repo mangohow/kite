@@ -53,7 +53,7 @@ func setupTray() {
 			ID:    "settings",
 			Label: "快捷键设置…",
 			Click: func(*mygo.MenuItem, *mygo.Window) {
-				if w := openSettingsWindow(); w != nil {
+				if w := openSettingsWindow(""); w != nil {
 					w.Focus()
 				}
 			},

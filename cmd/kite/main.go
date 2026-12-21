@@ -27,8 +27,8 @@ type Command struct {
 	Title    string `json:"title"`
 	Subtitle string `json:"subtitle"`
 	Keyword  string `json:"keyword"`
-	Kind     string `json:"kind"`              // cmd | plugin | app | recent | web
-	Icon     string `json:"icon"`              // spark | clock | info | puzzle | app | db | zap | calc | globe
+	Kind     string `json:"kind"`              // cmd | plugin | app | recent | pinned | web
+	Icon     string `json:"icon"`              // spark | clock | info | puzzle | app | db | zap | calc | globe | settings | docker | llm
 	Image    string `json:"image,omitempty"`   // 应用的真实图标（PNG data URL）
 	IconURL  string `json:"iconUrl,omitempty"` // 插件自定义图标（SVG / PNG data URL）
 }
@@ -68,6 +68,7 @@ var builtins = []Command{
 	{ID: "about", Title: "关于 Kite", Subtitle: "版本与运行环境信息", Keyword: "about 关于", Kind: "cmd", Icon: "info"},
 	{ID: "plugins", Title: "插件管理", Subtitle: "安装 · 卸载 · 更新 · 插件市场", Keyword: "plugin plugins 插件 市场 market", Kind: "cmd", Icon: "puzzle"},
 	{ID: "settings", Title: "设置", Subtitle: "全局快捷键 · 启动器偏好", Keyword: "settings setting 设置 偏好 快捷键 shortcut hotkey", Kind: "cmd", Icon: "settings"},
+	{ID: "llm", Title: "大模型", Subtitle: "管理多个大模型 · 供插件调用", Keyword: "llm ai 大模型 模型 model 智能 对话 设置", Kind: "cmd", Icon: "llm"},
 }
 
 // appIconData 返回应用的真实图标（PNG data URL），按应用 id 缓存。
@@ -199,47 +200,134 @@ func appScore(id string) float64 {
 	return float64(u.Count)*w + 1
 }
 
-// recentAppCommands 返回最近使用过的应用（最多 5 个）。
-func recentAppCommands() []Command {
+// recentCommands 返回最近使用过的插件命令 / 内置命令 / 本机应用（最多 limit 个），供启动器首页「最近使用」。
+func recentCommands(limit int) []Command {
 	usageMu.Lock()
-	type kv struct {
+	type entry struct {
 		id   string
 		last int64
 	}
-	var list []kv
+	var list []entry
 	for id, u := range usageData {
 		if u.Count > 0 {
-			list = append(list, kv{id, u.Last})
+			list = append(list, entry{id, u.Last})
 		}
 	}
 	usageMu.Unlock()
 	if len(list) == 0 {
 		return nil
 	}
-	sort.Slice(list, func(i, j int) bool { return list[i].last > list[j].last })
-	if len(list) > 5 {
-		list = list[:5]
-	}
-	out := make([]Command, 0, len(list))
-	appsMu.RLock()
-	defer appsMu.RUnlock()
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].last != list[j].last {
+			return list[i].last > list[j].last
+		}
+		return list[i].id < list[j].id
+	})
+	out := make([]Command, 0, limit)
 	for _, k := range list {
-		for _, e := range apps {
-			if e.app.ID == k.id {
-				out = append(out, Command{
-					ID:       "app:" + e.app.ID,
-					Title:    e.app.Name,
-					Subtitle: "最近使用",
-					Keyword:  "recent",
-					Kind:     "recent",
-					Icon:     "app",
-					Image:    appIconData(e.app),
-				})
-				break
-			}
+		c, ok := resolveCommandByID(k.id)
+		if !ok {
+			continue
+		}
+		c.Kind = "recent"
+		out = append(out, c)
+		if len(out) >= limit {
+			break
 		}
 	}
 	return out
+}
+
+// pinnedCommands 按固定顺序返回启动器首页「已固定」的命令；已卸载 / 已删除的插件命令自动跳过。
+func pinnedCommands() []Command {
+	pinned := loadConfig().Pinned
+	if len(pinned) == 0 {
+		return nil
+	}
+	out := make([]Command, 0, len(pinned))
+	seen := map[string]bool{}
+	for _, id := range pinned {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		c, ok := resolveCommandByID(id)
+		if !ok {
+			continue
+		}
+		c.Kind = "pinned"
+		out = append(out, c)
+	}
+	return out
+}
+
+// resolveCommandByID 把命令 id 还原成可执行的 Command：
+// plugin:<插件id>:<命令id> / app:<应用id> / 内置命令 id（兼容旧版直接存应用 id 的使用记录）。
+func resolveCommandByID(id string) (Command, bool) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return Command{}, false
+	}
+	if strings.HasPrefix(id, "plugin:") {
+		for _, c := range pluginCommands() {
+			if c.ID == id {
+				return c, true
+			}
+		}
+		return Command{}, false
+	}
+	for _, c := range builtins {
+		if c.ID == id {
+			return c, true
+		}
+	}
+	appID := strings.TrimPrefix(id, "app:")
+	appsMu.RLock()
+	defer appsMu.RUnlock()
+	for _, e := range apps {
+		if e.app.ID == appID {
+			return Command{
+				ID:       "app:" + e.app.ID,
+				Title:    e.app.Name,
+				Subtitle: "本机应用",
+				Keyword:  "app",
+				Kind:     "app",
+				Icon:     "app",
+				Image:    appIconData(e.app),
+			}, true
+		}
+	}
+	return Command{}, false
+}
+
+// TogglePin 固定 / 取消固定启动器首页的一条命令，返回操作后是否处于固定状态。
+func (Launcher) TogglePin(id string) bool {
+	id = strings.TrimSpace(id)
+	if _, ok := resolveCommandByID(id); !ok {
+		return false
+	}
+	pinned := false
+	_, err := updateConfig(func(c *AppConfig) {
+		idx := -1
+		for i, v := range c.Pinned {
+			if v == id {
+				idx = i
+				break
+			}
+		}
+		if idx >= 0 {
+			c.Pinned = append(c.Pinned[:idx], c.Pinned[idx+1:]...)
+			pinned = false
+			return
+		}
+		c.Pinned = append(c.Pinned, id)
+		pinned = true
+	})
+	if err != nil {
+		return false
+	}
+	return pinned
 }
 
 func isASCIIAlphaNum(s string) bool {
@@ -275,9 +363,10 @@ func (Launcher) Search(query string) []Command {
 	q := strings.ToLower(raw)
 	out := make([]Command, 0, 24)
 
-	// 空查询：最近使用 → 内置命令 → 插件
+	// 空查询：最近使用 → 已固定 → 内置命令 → 插件（前端按 kind 渲染为首页网格分区）
 	if q == "" {
-		out = append(out, recentAppCommands()...)
+		out = append(out, recentCommands(8)...)
+		out = append(out, pinnedCommands()...)
 		out = append(out, builtins...)
 		out = append(out, pluginCommands()...)
 		return out
@@ -392,6 +481,7 @@ func runCommand(id string) string {
 		if needConsent {
 			return "请先确认 " + p.Name + " 的权限申请"
 		}
+		recordAppUse(id)
 		return "已打开 " + p.Name
 	}
 	if strings.HasPrefix(id, "app:") {
@@ -401,17 +491,26 @@ func runCommand(id string) string {
 	case "hello":
 		return "Hello from Go — 双向 IPC 已经跑通。"
 	case "plugins":
+		recordAppUse("plugins")
 		openManagerWindow()
 		if launcherWindow != nil {
 			launcherWindow.Hide()
 		}
 		return "已打开插件管理"
 	case "settings":
-		openSettingsWindow()
+		recordAppUse("settings")
+		openSettingsWindow("")
 		if launcherWindow != nil {
 			launcherWindow.Hide()
 		}
 		return "已打开设置"
+	case "llm":
+		recordAppUse("llm")
+		openSettingsWindow("llm")
+		if launcherWindow != nil {
+			launcherWindow.Hide()
+		}
+		return "已打开大模型设置"
 	case "time":
 		return time.Now().Format("2006-01-02 15:04:05")
 	case "about":
@@ -463,7 +562,7 @@ func (Launcher) Shortcut() string {
 
 // Settings 打开设置窗口（全局快捷键等），由启动器右上角的快捷键提示点击触发。
 func (Launcher) Settings() bool {
-	w := openSettingsWindow()
+	w := openSettingsWindow("")
 	if launcherWindow != nil {
 		launcherWindow.Hide()
 	}
@@ -528,8 +627,8 @@ func main() {
 	mygo.App.WhenReady(func() {
 		launcherWindow = mygo.NewWindow(mygo.WindowOptions{
 			Title:           "Kite",
-			Width:           680,
-			Height:          480,
+			Width:           760,
+			Height:          520,
 			Frameless:       true,
 			CornerRadius:    12,
 			AlwaysOnTop:     true,

@@ -19,7 +19,23 @@
         <div class="hotkey" id="hotkey"></div>
       </header>
       <div class="search-line"></div>
-      <main class="results-wrap">
+
+      <main class="home" id="home">
+        <section class="home-sec" id="secRecent" hidden>
+          <div class="sec-head"><h3>最近使用</h3></div>
+          <div class="tiles" id="tilesRecent"></div>
+        </section>
+        <section class="home-sec" id="secPinned" hidden>
+          <div class="sec-head"><h3>已固定</h3><span class="sec-tip">右键图标可取消固定</span></div>
+          <div class="tiles" id="tilesPinned"></div>
+        </section>
+        <section class="home-sec" id="secTools" hidden>
+          <div class="sec-head"><h3>工具与插件</h3><span class="sec-tip">右键图标可固定到首页</span></div>
+          <div class="tiles" id="tilesTools"></div>
+        </section>
+      </main>
+
+      <main class="results-wrap" id="resultsWrap" hidden>
         <ul id="results" class="results"></ul>
         <div id="empty" class="empty" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -29,15 +45,18 @@
           <b>没有找到匹配的结果</b>
           <span>换个关键词试试，或搜索「插件」管理已安装的扩展</span>
         </div>
-        <pre id="result" class="result" hidden></pre>
       </main>
+
+      <pre id="result" class="result" hidden></pre>
+
       <footer class="footer">
         <div class="hints">
           <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
           <span><kbd>↵</kbd> 执行</span>
+          <span><kbd>右键</kbd> 固定</span>
           <span><kbd>esc</kbd> 收起</span>
         </div>
-        <span class="brandline">KITE <em>0.4.0</em></span>
+        <span class="brandline">KITE <em>0.6.0</em></span>
       </footer>
     </div>
     <script type="module" src="./src/main.ts"></script>

@@ -15,8 +15,11 @@
 //   5. 插件页保存 KV → 通过插件 token 回读一致
 //   6. 两个插件的 localStorage 相互隔离（独立 origin）
 //   7. 设置页正常渲染快捷键
+//   8. 设置页「大模型」：添加模型（本地 mock 上游）→ 测试连接 → 保存进列表 → Key 不回显
+//   9. 插件 token 不能访问大模型管理接口、未声明 llm 权限的插件不能调用 chat
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -235,6 +238,7 @@ async function main() {
   let kite = null;
   let chrome = null;
   let browser = null;
+  let mockLLM = null;
   const pageErrors = [];
   let passed = 0;
   const check = (cond, name, detail = "") => {
@@ -461,9 +465,93 @@ async function main() {
     const settingsTitle = await settingsPage.eval("document.title");
     check(settingsTitle.includes("设置"), "设置页正常渲染", settingsTitle);
 
-    // ---- 10. 页面异常兜底 ----
+    // ---- 10. 设置页「大模型」：添加模型 → 测试连接 → 保存进列表 ----
+    let mockLLMAuth = "";
+    mockLLM = http.createServer((req, res) => {
+      mockLLMAuth = req.headers.authorization || "";
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ choices: [{ message: { content: "pong" } }], usage: { total_tokens: 3 } }));
+      });
+    });
+    await new Promise((resolve) => mockLLM.listen(0, "127.0.0.1", resolve));
+    const mockPort = mockLLM.address().port;
+
+    await settingsPage.eval('document.querySelector(\'.tab[data-tab="llm"]\').click(), true');
+    await settingsPage.waitFor(
+      '!document.querySelector("#panel-llm").hidden && !document.querySelector("#llmEmpty").hidden',
+      6000,
+      "设置页大模型页签空状态",
+    );
+    await settingsPage.eval('document.querySelector("#btnAddModel").click(), true');
+    await settingsPage.waitFor('!document.querySelector("#llmForm").hidden', 4000, "大模型编辑表单展开");
+    await settingsPage.eval(`(() => {
+      const set = (sel, v) => { document.querySelector(sel).value = v; };
+      set("#fName", "E2E Mock");
+      set("#fBase", "http://127.0.0.1:${mockPort}/v1");
+      set("#fModel", "mock-chat");
+      set("#fKey", "sk-e2e-secret");
+      document.querySelector("#btnTestModel").click();
+      return true;
+    })()`);
+    await settingsPage.waitFor(
+      'document.querySelector("#llmFormMsg").textContent.includes("连接成功")',
+      8000,
+      "表单内测试连接成功",
+    );
+    check(mockLLMAuth === "Bearer sk-e2e-secret", "测试连接时 Key 仅由宿主发往上游", mockLLMAuth);
+    await settingsPage.eval('document.querySelector("#btnSaveModel").click(), true');
+    await settingsPage.waitFor(
+      'document.querySelectorAll("#llmList .llm-item").length === 1 && document.querySelector("#llmForm").hidden === true',
+      6000,
+      "模型保存后出现在列表",
+    );
+    const llmUI = await settingsPage.eval(`(() => ({
+      text: document.querySelector("#llmList").textContent,
+      html: document.querySelector("#panel-llm").innerHTML,
+    }))()`);
+    check(
+      llmUI.text.includes("E2E Mock") && llmUI.text.includes("Key 已保存") && llmUI.text.includes("默认"),
+      "模型列表展示名称 / Key 标记 / 默认标记",
+    );
+    check(!llmUI.html.includes("sk-e2e-secret"), "页面 DOM 不包含 API Key");
+
+    mockLLMAuth = "";
+    await settingsPage.eval('document.querySelector("#llmList [data-test]").click(), true');
+    await settingsPage.waitFor(
+      'document.querySelector("#llmMsg").textContent.includes("连接成功")',
+      8000,
+      "列表行内测试连接成功",
+    );
+    check(mockLLMAuth === "Bearer sk-e2e-secret", "列表测试复用已保存的 Key");
+
+    const profs = await httpJSON(`${hostBase}/api/llm/profiles`, { token: hostToken });
+    check(
+      profs.status === 200 &&
+        profs.data.profiles.length === 1 &&
+        profs.data.profiles[0].hasKey === true &&
+        profs.data.profiles[0].baseUrl.includes("127.0.0.1:" + mockPort) &&
+        !JSON.stringify(profs.data).includes("sk-e2e-secret"),
+      "GET /api/llm/profiles 返回宿主配置但不回显 Key",
+    );
+    const demoAToken = tokenOf(dev.plugins["demo-a"]);
+    const llmDeny = await httpJSON(`${hostBase}/api/llm/profiles`, { token: demoAToken });
+    check(llmDeny.status === 403, "插件 token 访问大模型管理接口被拒绝", `HTTP ${llmDeny.status}`);
+    const llmChatDeny = await httpJSON(`${hostBase}/api/llm/chat`, {
+      method: "POST",
+      token: demoAToken,
+      body: { prompt: "hi" },
+    });
+    check(llmChatDeny.status === 403, "未声明 llm 权限的插件调用 chat 被拒绝", `HTTP ${llmChatDeny.status}`);
+
+    // ---- 11. 页面异常兜底 ----
     check(pageErrors.length === 0, "页面无未捕获异常", pageErrors.join(" | "));
   } finally {
+    try {
+      if (mockLLM) mockLLM.close();
+    } catch {}
     try {
       browser?.close();
     } catch {}

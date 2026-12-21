@@ -100,6 +100,7 @@ function updateWelcome() {
 }
 
 const state = {
+  modelId: localStorage.getItem("kite.mysql.model") || "",
   conns: [],
   current: null,
   databases: [],
@@ -455,6 +456,7 @@ async function generateSQL() {
       connId: state.current.id,
       database: state.activeDb,
       prompt,
+      model: state.modelId || "",
     });
     $("#sql").value = r.sql || "";
     $("#sql").focus();
@@ -561,28 +563,60 @@ async function removeConn(id) {
 }
 
 async function openModelModal() {
-  try {
-    const cfg = await api("/api/llm/config");
-    $("#mBase").value = cfg.baseUrl || "";
-    $("#mKey").value = "";
-    $("#mKey").placeholder = cfg.hasKey ? "已保存（留空表示不修改）" : "sk-…";
-    $("#mModel").value = cfg.model || "";
-  } catch {}
+  const list = $("#modelList");
+  const empty = $("#modelEmpty");
+  const saveBtn = $("#btnSaveModel");
+  list.innerHTML = `<div class="hint">正在读取模型列表…</div>`;
+  empty.hidden = true;
+  saveBtn.disabled = true;
   $("#modelModal").hidden = false;
+  try {
+    const r = await api("/api/llm/models");
+    const models = r.models || [];
+    const def = models.find((m) => m.default);
+    if (!models.length) {
+      list.innerHTML = "";
+      empty.hidden = false;
+      return;
+    }
+    const sel = state.modelId || "";
+    const opt = (value, title, sub, checked) => `
+      <label class="model-opt${checked ? " active" : ""}">
+        <input type="radio" name="pickModel" value="${esc(value)}" ${checked ? "checked" : ""} />
+        <span class="model-opt-main"><b>${esc(title)}</b><span>${esc(sub)}</span></span>
+        ${value === "" ? `<span class="tag mini">默认</span>` : optBadge(r.defaultId, value)}
+      </label>`;
+    const existed = models.some((m) => m.id === sel);
+    list.innerHTML =
+      opt("", "跟随默认", def ? `${def.name} · ${def.model}` : "使用宿主设置的默认模型", !existed) +
+      models
+        .map((m) => opt(m.id, m.name, m.model, existed && sel === m.id))
+        .join("");
+    saveBtn.disabled = false;
+  } catch (e) {
+    list.innerHTML = `<div class="hint">${esc(e.message)}</div>`;
+  }
 }
 
-async function saveModel() {
-  try {
-    await api("/api/llm/config", {
-      baseUrl: $("#mBase").value.trim(),
-      apiKey: $("#mKey").value.trim(),
-      model: $("#mModel").value.trim(),
-    });
-    $("#modelModal").hidden = true;
-    toast("已保存模型配置");
-  } catch (e) {
-    toast(e.message, true);
-  }
+function optBadge(defaultId, id) {
+  return defaultId === id ? `<span class="tag mini">默认</span>` : "";
+}
+
+$("#modelList").addEventListener("change", (e) => {
+  if (!e.target.matches('input[name="pickModel"]')) return;
+  for (const el of $("#modelList").querySelectorAll(".model-opt")) el.classList.remove("active");
+  const row = e.target.closest(".model-opt");
+  if (row) row.classList.add("active");
+});
+
+function saveModel() {
+  const picked = $("#modelList").querySelector('input[name="pickModel"]:checked');
+  const val = picked ? picked.value : "";
+  state.modelId = val;
+  if (val) localStorage.setItem("kite.mysql.model", val);
+  else localStorage.removeItem("kite.mysql.model");
+  $("#modelModal").hidden = true;
+  toast(val ? "已切换生成 SQL 使用的模型" : "已改为跟随默认模型");
 }
 
 $("#connList").addEventListener("click", (e) => {
