@@ -1,16 +1,16 @@
 {
   "id": "docker",
   "name": "Docker",
-  "version": "0.4.0",
-  "description": "连接远程服务器上的 Docker（SSH 隧道或 TCP/TLS），管理容器、镜像、数据卷与网络，查看日志、监控与执行命令",
+  "version": "0.5.0",
+  "description": "连接远程服务器上的 Docker（SSH 隧道或 TCP/TLS），管理容器、镜像、数据卷与网络，查看日志、监控、执行命令与打开交互式终端",
   "author": "Kite",
   "permissions": ["docker"],
   "commands": [
     {
       "id": "open",
       "title": "Docker",
-      "subtitle": "远程容器 · 镜像 · 数据卷 · 网络",
-      "keywords": "docker 容器 container 镜像 image 卷 volume 网络 network 远程"
+      "subtitle": "远程容器 · 交互终端 · 镜像 · 数据卷 · 网络",
+      "keywords": "docker 容器 container 交互终端 terminal exec shell bash 镜像 image 卷 volume 网络 network 远程"
     }
   ]
 }

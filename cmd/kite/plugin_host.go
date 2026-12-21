@@ -859,22 +859,50 @@ func pluginToken(id string) string {
 }
 
 // pluginOwner 返回请求 token 的归属：宿主 token 返回空串，插件 token 返回插件 id。
-func pluginOwner(r *http.Request) (string, error) {
-	tok := r.Header.Get("X-Kite-Token")
+// kiteTokenIdentity 把 token 解析为归属："" = 宿主 token，插件 id = 插件 token。
+func kiteTokenIdentity(tok string) (string, bool) {
 	if tok == "" {
-		return "", errors.New("未授权的请求")
+		return "", false
 	}
 	if tok == apiToken {
-		return "", nil
+		return "", true
 	}
 	pluginMu.RLock()
 	defer pluginMu.RUnlock()
 	for id, t := range pluginTokens {
 		if t == tok {
-			return id, nil
+			return id, true
 		}
 	}
-	return "", errors.New("未授权的请求")
+	return "", false
+}
+
+func pluginOwner(r *http.Request) (string, error) {
+	tok := r.Header.Get("X-Kite-Token")
+	if tok == "" && strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+		// 浏览器 WebSocket API 不能自定义请求头：允许用 Sec-WebSocket-Protocol 子协议携带 token
+		//（只在本请求是 WebSocket 升级时生效，其他接口仍只认 X-Kite-Token 请求头）。
+		for _, hv := range r.Header.Values("Sec-WebSocket-Protocol") {
+			for _, p := range strings.Split(hv, ",") {
+				p = strings.TrimSpace(p)
+				if p == "" {
+					continue
+				}
+				if _, ok := kiteTokenIdentity(p); ok {
+					tok = p
+					break
+				}
+			}
+			if tok != "" {
+				break
+			}
+		}
+	}
+	owner, ok := kiteTokenIdentity(tok)
+	if !ok {
+		return "", errors.New("未授权的请求")
+	}
+	return owner, nil
 }
 
 // authorizeAPI 校验请求的 token 与权限：

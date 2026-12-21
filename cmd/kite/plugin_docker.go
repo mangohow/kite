@@ -52,6 +52,7 @@ func registerDockerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/docker/container/logs", handleDockerContainerLogs)
 	mux.HandleFunc("/api/docker/container/stats", handleDockerContainerStats)
 	mux.HandleFunc("/api/docker/container/exec", handleDockerContainerExec)
+	mux.HandleFunc("/api/docker/exec/ws", handleDockerExecWSHTTP)
 	mux.HandleFunc("/api/docker/container/run", handleDockerContainerRun)
 	mux.HandleFunc("/api/docker/images", handleDockerImages)
 	mux.HandleFunc("/api/docker/image/pull", handleDockerImagePull)

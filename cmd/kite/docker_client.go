@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/tls"
@@ -92,6 +93,9 @@ type dockerClient struct {
 	httpc *http.Client
 	base  string
 	close func()
+	// dial 打开一条到远端 Docker 守护进程的「原始」连接（SSH Socket 通道或 TCP/TLS），
+	// 供 exec 的 HTTP Upgrade 劫持（交互式终端）使用。
+	dial func(ctx context.Context) (net.Conn, error)
 }
 
 // buildDockerClient 构造到远程 Docker 守护进程的 HTTP 客户端：
@@ -115,10 +119,22 @@ func buildDockerClient(conn DockerConn) (*dockerClient, error) {
 			tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
 		}
 		addr := net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
+		dialer := &net.Dialer{Timeout: 8 * time.Second, KeepAlive: 30 * time.Second}
+		rawDial := func(ctx context.Context) (net.Conn, error) {
+			if c.TLS {
+				td := &tls.Dialer{
+					NetDialer: dialer,
+					Config:    &tls.Config{InsecureSkipVerify: true, ServerName: c.Host},
+				}
+				return td.DialContext(ctx, "tcp", addr)
+			}
+			return dialer.DialContext(ctx, "tcp", addr)
+		}
 		return &dockerClient{
 			httpc: &http.Client{Transport: tr},
 			base:  scheme + "://" + addr,
 			close: tr.CloseIdleConnections,
+			dial:  rawDial,
 		}, nil
 	}
 
@@ -171,19 +187,20 @@ func buildDockerClient(conn DockerConn) (*dockerClient, error) {
 		useStreamLocal = false
 	}
 
-	tr := &http.Transport{
-		Proxy: nil,
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			// 忽略目标 host:port，统一访问远端 Docker Socket
-			if useStreamLocal {
-				conn, err := sshClient.DialContext(ctx, "unix", socket)
-				if err != nil {
-					return nil, fmt.Errorf("SSH 通道连接 %s 失败: %w", socket, err)
-				}
-				return conn, nil
+	rawDial := func(ctx context.Context) (net.Conn, error) {
+		// 忽略目标 host:port，统一访问远端 Docker Socket
+		if useStreamLocal {
+			conn, err := sshClient.DialContext(ctx, "unix", socket)
+			if err != nil {
+				return nil, fmt.Errorf("SSH 通道连接 %s 失败: %w", socket, err)
 			}
-			return dialDockerSSHExec(ctx, sshClient)
-		},
+			return conn, nil
+		}
+		return dialDockerSSHExec(ctx, sshClient)
+	}
+	tr := &http.Transport{
+		Proxy:               nil,
+		DialContext:         func(ctx context.Context, _, _ string) (net.Conn, error) { return rawDial(ctx) },
 		MaxIdleConnsPerHost: 4,
 		IdleConnTimeout:     90 * time.Second,
 	}
@@ -194,6 +211,7 @@ func buildDockerClient(conn DockerConn) (*dockerClient, error) {
 			tr.CloseIdleConnections()
 			_ = sshClient.Close()
 		},
+		dial: rawDial,
 	}, nil
 }
 
@@ -468,3 +486,103 @@ func dockerExecArgv(command string) []string {
 	}
 	return args
 }
+
+// ---------- 原始连接 / 交互式 exec（HTTP Upgrade 劫持） ----------
+
+// dockerOpenRaw 打开一条到远端 Docker 守护进程的原始连接（用于 exec start 升级后的双向流）。
+// 返回的 cleanup 会关闭原始连接；一次性客户端会同时释放 SSH/TCP 资源。
+func dockerOpenRaw(conn DockerConn) (net.Conn, func(), error) {
+	dc, cached, err := getDockerClient(conn)
+	if err != nil {
+		return nil, nil, err
+	}
+	if dc.dial == nil {
+		if !cached {
+			dc.close()
+		}
+		return nil, nil, errors.New("当前连接不支持原始流")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	nc, err := dc.dial(ctx)
+	if err != nil {
+		if cached {
+			dropDockerClient(conn, dc)
+		} else {
+			dc.close()
+		}
+		return nil, nil, fmt.Errorf("打开 Docker 连接失败：%w", err)
+	}
+	cleanup := func() {
+		_ = nc.Close()
+		if !cached && dc.close != nil {
+			dc.close()
+		}
+	}
+	return nc, cleanup, nil
+}
+
+// dockerExecStartRaw 发送 POST /exec/{id}/start（Connection: Upgrade / Upgrade: tcp），
+// 读取 101/200 响应头后返回双向原始流（已处理 bufio 中预读到的输出）。
+func dockerExecStartRaw(conn DockerConn, execID string) (net.Conn, func(), error) {
+	nc, cleanup, err := dockerOpenRaw(conn)
+	if err != nil {
+		return nil, nil, err
+	}
+	payload := []byte(`{"Detach":false,"Tty":true}`)
+	req := fmt.Sprintf(
+		"POST /exec/%s/start HTTP/1.1\r\nHost: docker\r\nUser-Agent: kite-terminal\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n%s",
+		dockerPathID(execID), len(payload), payload,
+	)
+	if _, err := nc.Write([]byte(req)); err != nil {
+		cleanup()
+		return nil, nil, fmt.Errorf("发送 exec 启动请求失败：%w", err)
+	}
+	br := bufio.NewReaderSize(nc, 64*1024)
+	statusLine, err := br.ReadString('\n')
+	if err != nil {
+		cleanup()
+		return nil, nil, fmt.Errorf("读取 exec 响应失败：%w", err)
+	}
+	statusLine = strings.TrimRight(statusLine, "\r\n")
+	parts := strings.SplitN(statusLine, " ", 3)
+	code := 0
+	if len(parts) >= 2 {
+		code, _ = strconv.Atoi(parts[1])
+	}
+	// 读完响应头
+	for {
+		line, err := br.ReadString('\n')
+		if err != nil {
+			cleanup()
+			return nil, nil, fmt.Errorf("读取 exec 响应头失败：%w", err)
+		}
+		if strings.TrimRight(line, "\r\n") == "" {
+			break
+		}
+	}
+	if code != http.StatusSwitchingProtocols && code != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(br, 8<<10))
+		// 响应体可能是 chunked 编码：尽量提取其中的 JSON message
+		msg := dockerErrMessage(body, code)
+		if i := strings.Index(msg, `"message"`); i >= 0 {
+			var parsed struct {
+				Message string `json:"message"`
+			}
+			if json.Unmarshal(body, &parsed) == nil && strings.TrimSpace(parsed.Message) != "" {
+				msg = parsed.Message
+			}
+		}
+		cleanup()
+		return nil, nil, fmt.Errorf("Docker exec 启动失败（%d）：%s", code, msg)
+	}
+	return &dockerPrebufConn{Conn: nc, r: br}, cleanup, nil
+}
+
+// dockerPrebufConn 让后续读取优先消费握手时 bufio 已预读到的流数据。
+type dockerPrebufConn struct {
+	net.Conn
+	r *bufio.Reader
+}
+
+func (c *dockerPrebufConn) Read(p []byte) (int, error) { return c.r.Read(p) }

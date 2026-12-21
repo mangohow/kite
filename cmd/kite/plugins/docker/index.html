@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Docker · Kite</title>
+    <link rel="stylesheet" href="vendor/xterm.css" />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
@@ -450,19 +451,67 @@
             <div class="stats-note" id="statsUpdated"></div>
           </section>
           <section class="dtab" id="dtab-exec" hidden>
+            <div class="exec-interactive">
+              <div class="exec-interactive-text">
+                <b>需要交互式 shell？</b>
+                <span>打开完整终端（自动优先 bash / sh），支持方向键、颜色、vim / top、窗口自适应与断线重连。</span>
+              </div>
+              <button class="btn primary small" id="btnOpenTerminal">打开交互式终端</button>
+            </div>
             <div class="exec-row">
               <span class="exec-prompt">$</span>
               <input id="execInput" type="text" placeholder="输入命令，例如 ls -la /、cat /etc/os-release | head、redis-cli PING" spellcheck="false" autocomplete="off" />
               <button class="btn primary" id="btnExec">执行</button>
             </div>
-            <p class="form-hint">在容器内一次性执行命令（非交互式）。包含管道 / 重定向 / 变量等元字符时通过 /bin/sh -c 执行；简单命令直接运行可执行文件。</p>
+            <p class="form-hint">一次性执行命令（非交互式）。包含管道 / 重定向 / 变量等元字符时通过 /bin/sh -c 执行；简单命令直接运行可执行文件。</p>
             <pre id="execOut" class="terminal">尚未执行命令</pre>
           </section>
         </div>
       </div>
     </div>
 
+    <!-- 交互式终端 -->
+    <div class="modal-mask" id="terminalModal" hidden>
+      <div class="modal terminal-modal">
+        <div class="modal-head term-head">
+          <div class="detail-head-text">
+            <h3 id="termTitle">容器终端</h3>
+            <span class="modal-sub" id="termSub"></span>
+          </div>
+          <div class="term-tools">
+            <select id="termShell" title="容器内使用的 Shell">
+              <option value="auto">自动（优先 bash）</option>
+              <option value="/bin/sh">/bin/sh</option>
+              <option value="/bin/bash">/bin/bash</option>
+              <option value="/bin/ash">/bin/ash</option>
+              <option value="/bin/zsh">/bin/zsh</option>
+            </select>
+            <input id="termUser" type="text" placeholder="用户（可选）" title="以指定用户身份运行（如 root / postgres）" spellcheck="false" autocomplete="off" />
+            <span class="term-status" id="termStatus">未连接</span>
+            <button class="btn small" id="btnTermReconnect" title="使用当前 Shell / 用户重新连接">重连</button>
+            <button class="btn ghost small" id="btnTermClear" title="清空终端屏幕">清屏</button>
+            <button class="icon-btn" id="btnCloseTerm" title="关闭终端">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+            </button>
+          </div>
+        </div>
+        <div class="term-wrap" id="termWrap">
+          <div class="term-overlay" id="termOverlay" hidden>
+            <span class="spinner"></span>
+            <span id="termOverlayText">正在连接容器…</span>
+          </div>
+        </div>
+        <div class="term-foot">
+          <span><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> 复制选中 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd> / 右键粘贴</span>
+          <span class="spacer"></span>
+          <span id="termExitInfo"></span>
+        </div>
+      </div>
+    </div>
+
     <div id="toast" class="toast" hidden></div>
+    <script src="vendor/xterm.js"></script>
+    <script src="vendor/addon-fit.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

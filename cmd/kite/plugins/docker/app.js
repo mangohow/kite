@@ -16,6 +16,7 @@ const ICON = {
   edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M13.5 6.5l3 3"/></svg>',
   copy:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>',
+  term: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 9.5l3 2.5-3 2.5M12.5 14.5H17"/></svg>',
 };
 
 const state = {
@@ -567,8 +568,10 @@ function containerActionsHTML(c) {
   } else {
     main = `<button class="act-btn primary" data-cact="start" title="启动容器">${ICON.play}启动</button>`;
   }
+  const canTerm = c.state === "running";
   return (
     main +
+    `<button class="act-btn act-icon" data-cterm title="${canTerm ? "打开交互式终端（exec）" : "容器未运行，无法打开终端"}" ${canTerm ? "" : "disabled"}>${ICON.term}</button>` +
     `<button class="act-btn act-icon" data-clogs title="查看日志与详情">${ICON.logs}</button>` +
     `<button class="act-btn danger act-icon" data-cdel title="删除容器">${ICON.trash}</button>`
   );
@@ -1381,6 +1384,14 @@ $("#containersBody").addEventListener("click", (e) => {
     handleContainerAction(tr.dataset.cid, tr.dataset.cname, btn.dataset.cact, btn);
     return;
   }
+  const termBtn = e.target.closest("[data-cterm]");
+  if (termBtn) {
+    e.stopPropagation();
+    if (termBtn.disabled) return;
+    const tr = termBtn.closest("tr");
+    openTerminal(tr.dataset.cid, tr.dataset.cname);
+    return;
+  }
   const logsBtn = e.target.closest("[data-clogs]");
   if (logsBtn) {
     e.stopPropagation();
@@ -1543,6 +1554,7 @@ maskClosers.forEach(([sel, fn]) => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
+  if (!$("#terminalModal").hidden) return; // 终端打开时 Esc 留给容器内程序（vim 等）
   if (!$("#detailModal").hidden) return closeDetail();
   if (!$("#connModal").hidden) return closeConnModal();
   if (!$("#runModal").hidden) return closeRunModal();
@@ -1578,3 +1590,366 @@ document.addEventListener("keydown", (e) => {
   }
   updateWelcome();
 })();
+
+
+/* ---------- 交互式容器终端（xterm.js + WebSocket + Docker exec TTY） ---------- */
+const termState = {
+  ws: null,
+  terminal: null,
+  fit: null,
+  container: null,
+  open: false,
+  connected: false,
+  exited: false,
+  gotReady: false,
+  serverError: "",
+  resizeObs: null,
+};
+
+function terminalGlobals() {
+  const TC = window.Terminal || (window.xterm && window.xterm.Terminal);
+  const FA = window.FitAddon;
+  const FC = FA && (FA.FitAddon || FA);
+  return { TerminalCtor: TC, FitCtor: FC };
+}
+function setTermStatus(text, cls) {
+  const el = $("#termStatus");
+  el.textContent = text;
+  el.className = "term-status" + (cls ? " " + cls : "");
+}
+function showTermOverlay(text, isError) {
+  const ov = $("#termOverlay");
+  ov.hidden = false;
+  ov.classList.toggle("error", !!isError);
+  const sp = ov.querySelector(".spinner");
+  if (sp) sp.hidden = !!isError;
+  $("#termOverlayText").textContent = text;
+}
+function hideTermOverlay() {
+  $("#termOverlay").hidden = true;
+}
+function termWrite(text) {
+  if (termState.terminal) termState.terminal.write(text);
+}
+function termWriteBytes(bytes) {
+  if (termState.terminal) termState.terminal.write(bytes);
+}
+
+function ensureTerminal() {
+  if (termState.terminal) return true;
+  const { TerminalCtor, FitCtor } = terminalGlobals();
+  if (!TerminalCtor || !FitCtor) {
+    toast("终端组件加载失败（vendor/xterm.js）", "error");
+    return false;
+  }
+  const term = new TerminalCtor({
+    cursorBlink: true,
+    cursorStyle: "block",
+    convertEol: false,
+    allowTransparency: false,
+    scrollback: 5000,
+    fontSize: 13,
+    lineHeight: 1.15,
+    fontFamily: 'ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace',
+    theme: {
+      background: "#0e1117",
+      foreground: "#d7e2f0",
+      cursor: "#7aa2ff",
+      cursorAccent: "#0e1117",
+      selectionBackground: "rgba(110, 134, 255, 0.35)",
+      black: "#1b2130",
+      red: "#ff6b6b",
+      green: "#34d399",
+      yellow: "#fbbf24",
+      blue: "#6e86ff",
+      magenta: "#c084fc",
+      cyan: "#67e8f9",
+      white: "#d7e2f0",
+      brightBlack: "#667085",
+      brightRed: "#ff8a8a",
+      brightGreen: "#6ee7b7",
+      brightYellow: "#fcd34d",
+      brightBlue: "#93b4ff",
+      brightMagenta: "#d8b4fe",
+      brightCyan: "#a5f3fc",
+      brightWhite: "#ffffff",
+    },
+  });
+  const fit = new FitCtor();
+  term.loadAddon(fit);
+  term.open($("#termWrap"));
+  termState.terminal = term;
+  termState.fit = fit;
+  term.onData((data) => sendTerminalInput(data));
+  term.onResize(({ cols, rows }) => {
+    if (termState.connected) sendTerminalMsg({ type: "resize", cols, rows });
+  });
+  term.attachCustomKeyEventHandler((e) => {
+    if (e.type !== "keydown") return true;
+    const key = (e.key || "").toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && key === "c") {
+      const sel = term.getSelection();
+      if (sel) copyText(sel, "已复制选中文本");
+      return false;
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && key === "v") {
+      terminalPasteFromClipboard();
+      return false;
+    }
+    return true;
+  });
+  termState.resizeObs = new ResizeObserver(() => {
+    if (termState.open) fitTerminal();
+  });
+  termState.resizeObs.observe($("#termWrap"));
+  $("#termWrap").addEventListener("contextmenu", async (e) => {
+    e.preventDefault();
+    const sel = term.getSelection();
+    if (sel) {
+      copyText(sel, "已复制选中文本");
+      return;
+    }
+    await terminalPasteFromClipboard();
+  });
+  // 浏览器自带粘贴事件（右键菜单 / 触屏 / 系统粘贴），避免重复发送
+  document.addEventListener("paste", (e) => {
+    if (!termState.open) return;
+    const ae = document.activeElement;
+    if (!ae || !ae.closest || !ae.closest("#termWrap")) return;
+    const text = e.clipboardData && e.clipboardData.getData("text");
+    if (text) {
+      e.preventDefault();
+      termPasteText(text);
+    }
+  });
+  return true;
+}
+async function terminalPasteFromClipboard() {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text) termPasteText(text);
+  } catch (e) {
+    toast("无法读取剪贴板，请使用 Ctrl+Shift+V 或右键菜单粘贴", "error");
+  }
+}
+function termPasteText(text) {
+  if (!termState.connected) return;
+  const t = termState.terminal;
+  if (t && typeof t.paste === "function") t.paste(text);
+  else sendTerminalInput(text);
+}
+function fitTerminal() {
+  if (!termState.fit) return;
+  try {
+    termState.fit.fit();
+  } catch {}
+}
+function sendTerminalMsg(msg) {
+  const ws = termState.ws;
+  if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+  try {
+    ws.send(JSON.stringify(msg));
+    return true;
+  } catch {
+    return false;
+  }
+}
+function sendTerminalInput(data) {
+  if (!data) return;
+  sendTerminalMsg({ type: "input", data });
+}
+function closeTerminalSocket() {
+  const ws = termState.ws;
+  termState.ws = null;
+  termState.connected = false;
+  if (ws) {
+    try {
+      ws.close();
+    } catch {}
+  }
+}
+function openTerminal(id, name) {
+  if (!state.current) {
+    toast("请先选择连接", "error");
+    return;
+  }
+  if (!TOKEN) {
+    toast("缺少授权令牌，请从 Kite 启动器打开 Docker 插件", "error");
+    return;
+  }
+  if (!/^https?:$/.test(location.protocol)) {
+    toast("当前页面地址不支持 WebSocket 终端", "error");
+    return;
+  }
+  termState.container = { id, name: name || id.slice(0, 12) };
+  $("#termTitle").textContent = "终端 · " + termState.container.name;
+  $("#termSub").textContent = id;
+  $("#termExitInfo").textContent = "";
+  $("#termExitInfo").className = "";
+  const savedShell = localStorage.getItem("kite.docker.termShell");
+  if (savedShell && Array.from($("#termShell").options).some((o) => o.value === savedShell)) $("#termShell").value = savedShell;
+  const savedUser = localStorage.getItem("kite.docker.termUser");
+  if (savedUser !== null) $("#termUser").value = savedUser;
+  $("#terminalModal").hidden = false;
+  termState.open = true;
+  ensureTerminal();
+  if (termState.terminal) termState.terminal.reset();
+  requestAnimationFrame(() => {
+    fitTerminal();
+    connectTerminal();
+  });
+}
+function connectTerminal() {
+  if (!termState.container || !state.current) return;
+  closeTerminalSocket();
+  const shell = $("#termShell").value;
+  const user = $("#termUser").value.trim();
+  localStorage.setItem("kite.docker.termShell", shell);
+  localStorage.setItem("kite.docker.termUser", user);
+  const params = new URLSearchParams({ connId: state.current.id, container: termState.container.id, shell, user });
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  const url = `${proto}//${location.host}/api/docker/exec/ws?${params.toString()}`;
+  termState.exited = false;
+  termState.gotReady = false;
+  termState.connected = false;
+  termState.serverError = "";
+  setTermStatus("连接中…", "connecting");
+  $("#termExitInfo").textContent = "";
+  $("#termExitInfo").className = "";
+  let ws;
+  try {
+    ws = new WebSocket(url, TOKEN);
+  } catch (e) {
+    setTermStatus("连接失败", "err");
+    showTermOverlay("无法创建终端连接：" + e.message, true);
+    return;
+  }
+  termState.ws = ws;
+  showTermOverlay("正在连接容器 " + termState.container.name + "…", false);
+  ws.onopen = () => {
+    if (termState.ws !== ws) return;
+    termState.connected = true;
+    setTermStatus("已连接", "on");
+    fitTerminal();
+    const t = termState.terminal;
+    sendTerminalMsg({ type: "resize", cols: (t && t.cols) || 80, rows: (t && t.rows) || 24 });
+    hideTermOverlay();
+    if (t) t.focus();
+  };
+  ws.onmessage = (ev) => {
+    if (termState.ws !== ws) return;
+    let msg;
+    try {
+      msg = JSON.parse(ev.data);
+    } catch {
+      return;
+    }
+    if (msg.type === "output") {
+      try {
+        const bin = atob(msg.data || "");
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        termWriteBytes(bytes);
+      } catch {}
+      return;
+    }
+    if (msg.type === "ready") {
+      termState.gotReady = true;
+      $("#termSub").textContent = `${termState.container.id} · ${msg.shell || "shell"}`;
+      hideTermOverlay();
+      setTermStatus("已连接", "on");
+      return;
+    }
+    if (msg.type === "exit") {
+      termState.exited = true;
+      termState.connected = false;
+      if (typeof msg.code === "number") {
+        termWrite(`\r\n\x1b[90m[进程已退出 · 退出码 ${msg.code}]\x1b[0m\r\n`);
+        setTermStatus("已退出", "");
+        const info = $("#termExitInfo");
+        info.textContent = `退出码 ${msg.code}`;
+        info.className = msg.code === 0 ? "term-ok" : "term-err";
+      } else {
+        const text = msg.message || "终端会话已结束";
+        termWrite(`\r\n\x1b[90m[${text}]\x1b[0m\r\n`);
+        setTermStatus("已断开", "");
+        const info = $("#termExitInfo");
+        info.textContent = text;
+        info.className = "";
+      }
+      hideTermOverlay();
+      return;
+    }
+    if (msg.type === "error") {
+      const text = msg.message || "终端连接失败";
+      termState.gotReady = false;
+      termState.connected = false;
+      termState.serverError = text;
+      setTermStatus("连接失败", "err");
+      showTermOverlay(text, true);
+      const info = $("#termExitInfo");
+      info.textContent = text;
+      info.className = "term-err";
+      termWrite(`\r\n\x1b[31m[错误] ${text}\x1b[0m\r\n`);
+      toast(text, "error");
+    }
+  };
+  ws.onerror = () => {
+    if (termState.ws !== ws || termState.serverError) return;
+    setTermStatus("连接异常", "err");
+    if (!termState.gotReady) showTermOverlay("无法连接终端（请检查连接与容器状态）", true);
+  };
+  ws.onclose = () => {
+    if (termState.ws !== ws) return;
+    termState.ws = null;
+    const wasConnected = termState.connected;
+    termState.connected = false;
+    if (!termState.exited) {
+      if (wasConnected) {
+        termWrite("\r\n\x1b[90m[连接已断开]\x1b[0m\r\n");
+        setTermStatus("已断开", "");
+        const info = $("#termExitInfo");
+        info.textContent = "连接已断开";
+        info.className = "";
+      } else if (!termState.gotReady && !termState.serverError && !$("#terminalModal").hidden) {
+        if ($("#termOverlay").hidden) showTermOverlay("终端连接已关闭，可点击「重连」重试", true);
+      }
+    }
+  };
+}
+function closeTerminal() {
+  closeTerminalSocket();
+  termState.open = false;
+  termState.container = null;
+  $("#terminalModal").hidden = true;
+  const ae = document.activeElement;
+  if (ae && ae.closest && ae.closest("#terminalModal")) ae.blur();
+}
+
+/* 终端相关事件 */
+$("#btnOpenTerminal").addEventListener("click", () => {
+  if (!state.detail) return;
+  openTerminal(state.detail.id, state.detail.name);
+});
+$("#btnCloseTerm").addEventListener("click", closeTerminal);
+$("#terminalModal").addEventListener("mousedown", (e) => {
+  if (e.target === $("#terminalModal")) closeTerminal();
+});
+$("#btnTermClear").addEventListener("click", () => {
+  if (termState.terminal) {
+    termState.terminal.clear();
+    termState.terminal.focus();
+  }
+});
+$("#btnTermReconnect").addEventListener("click", () => {
+  if (!termState.container) return;
+  if (termState.terminal) termState.terminal.reset();
+  fitTerminal();
+  connectTerminal();
+});
+$("#termShell").addEventListener("change", () => {
+  if (!termState.open || !termState.connected) return;
+  if (termState.terminal) termState.terminal.reset();
+  connectTerminal();
+});
+window.addEventListener("beforeunload", () => closeTerminalSocket());
