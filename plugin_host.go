@@ -95,9 +95,13 @@ var (
 var configDirOverride string
 
 // configDir 返回用户数据目录（Windows 下为 %APPDATA%\kite）。
+// 可用 KITE_DATA_DIR 覆盖，便于多实例、便携运行与自动化 e2e 隔离。
 func configDir() string {
 	if configDirOverride != "" {
 		return configDirOverride
+	}
+	if d := strings.TrimSpace(os.Getenv("KITE_DATA_DIR")); d != "" {
+		return d
 	}
 	dir, err := os.UserConfigDir()
 	if err != nil || dir == "" {

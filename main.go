@@ -500,6 +500,10 @@ func toggleLauncher() {
 }
 
 func main() {
+	// 脚手架子命令：kite plugin new <id>（不启动宿主，直接生成插件骨架后退出）。
+	if len(os.Args) >= 2 && os.Args[1] == "plugin" {
+		os.Exit(runPluginNew(os.Args[2:]))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "--serve" {
 		runDevServer()
 		return

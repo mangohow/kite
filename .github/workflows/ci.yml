@@ -32,3 +32,31 @@ jobs:
           bun install --frozen-lockfile
           bun run typecheck
           bun run build:web
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build kite
+        run: go build -o kite .
+
+      - uses: browser-actions/setup-chrome@v1
+        id: setup-chrome
+        with:
+          chrome-version: stable
+
+      - name: E2E smoke (--serve + headless Chrome via CDP)
+        env:
+          KITE_BIN: ./kite
+          CHROME_PATH: ${{ steps.setup-chrome.outputs.chrome-path }}
+        run: node scripts/e2e-smoke.mjs
