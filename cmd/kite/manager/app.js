@@ -10,6 +10,9 @@ const ICONS = {
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4a2 2 0 1 1 4 0v1h3a1 1 0 0 1 1 1v3h1a2 2 0 1 1 0 4h-1v3a1 1 0 0 1-1 1h-3v-1a2 2 0 1 0-4 0v1H7a1 1 0 0 1-1-1v-3H5a2 2 0 1 1 0-4h1V6a1 1 0 0 1 1-1h3z"/></svg>',
   docker:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="10.5" width="4" height="4" rx="0.6"/><rect x="8" y="10.5" width="4" height="4" rx="0.6"/><rect x="13" y="10.5" width="4" height="4" rx="0.6"/><rect x="8" y="5.8" width="4" height="4" rx="0.6"/><path d="M2 15.5c2.2 2.6 6 3.6 10.2 3.3 4.3-.3 7-2.2 8.8-5.2-1.3-.7-2.7-.7-3.8-.3-.3-1.4-1.1-2.4-2.1-3.1"/></svg>',
+  download:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 11 12 15.5 16.5 11"/><path d="M5 19.5h14"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
 };
 
 function pluginLook(id) {
@@ -17,6 +20,14 @@ function pluginLook(id) {
   if (id === "redis") return { cls: "redis", icon: ICONS.zap };
   if (id === "docker") return { cls: "docker", icon: ICONS.docker };
   return { cls: "puzzle", icon: ICONS.puzzle };
+}
+
+// iconHTML 渲染插件图标：有自定义图标用图片，否则按 id 给内置图标与配色。
+function iconHTML(p, extraCls = "") {
+  const look = pluginLook(p.id);
+  const cls = `plug-icon ${look.cls}${extraCls ? " " + extraCls : ""}`;
+  if (p.icon) return `<span class="${cls} has-img"><img src="${esc(p.icon)}" alt="" /></span>`;
+  return `<span class="${cls}">${look.icon}</span>`;
 }
 
 async function api(path, body, method) {
@@ -47,6 +58,9 @@ function toast(msg, isError) {
 let installed = [];
 let market = [];
 let devLinks = {};
+let view = "market"; // market | detail
+let detailId = null;
+let searchQuery = "";
 
 const SOURCE_LABEL = {
   bundled: "内置",
@@ -57,7 +71,7 @@ const SOURCE_LABEL = {
   dev: "本地开发",
 };
 
-// 与后端 versionNewer 一致：比较 x.y.z，a 比 b 新返回 true
+// ---------- 版本比较（与后端 versionNewer 一致：a 比 b 新返回 true） ----------
 function parseVer(v) {
   return String(v || "")
     .replace(/^v/i, "")
@@ -80,84 +94,66 @@ function sameVer(a, b) {
   return pa[0] === pb[0] && pa[1] === pb[1] && pa[2] === pb[2];
 }
 
+// ---------- 侧栏：已安装插件列表 ----------
+function visibleInstalled() {
+  const q = searchQuery.trim().toLowerCase();
+  if (!q) return installed;
+  return installed.filter((p) =>
+    [p.name, p.id, p.description].some((s) => String(s || "").toLowerCase().includes(q)),
+  );
+}
+
 function renderInstalled() {
-  $("#installedCount").textContent = installed.length ? `${installed.length} 个` : "";
+  $("#installedCount").textContent = `(${installed.length})`;
   const el = $("#installedList");
+  const items = visibleInstalled();
   if (!installed.length) {
-    el.innerHTML = `<div class="empty-market" style="border-style:dashed">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4a2 2 0 1 1 4 0v1h3a1 1 0 0 1 1 1v3h1a2 2 0 1 1 0 4h-1v3a1 1 0 0 1-1 1h-3v-1a2 2 0 1 0-4 0v1H7a1 1 0 0 1-1-1v-3H5a2 2 0 1 1 0-4h1V6a1 1 0 0 1 1-1h3z"/></svg>
-      <b>没有安装插件</b><span>点「恢复出厂插件」，或从市场 / 本地 zip 安装</span>
-    </div>`;
+    el.innerHTML = `<div class="side-empty">还没有安装任何插件</div>`;
     return;
   }
-  el.innerHTML = installed
+  if (!items.length) {
+    el.innerHTML = `<div class="side-empty">没有匹配「${esc(searchQuery.trim())}」的插件</div>`;
+    return;
+  }
+  const marketMap = new Map(market.map((m) => [m.id, m]));
+  el.innerHTML = items
     .map((p) => {
       const look = pluginLook(p.id);
-      const perms = (p.permissions || []).join(" · ") || "无";
       const off = !!p.disabled;
-      const incompatible = !!p.incompatible;
-      const hasSettings = (p.settings || []).length > 0;
       const consent = p.consent || "approved";
-      const consentTag =
-        consent === "pending"
-          ? `<span class="tag consent">待授权</span>`
-          : consent === "denied"
-            ? `<span class="tag denied">已拒绝</span>`
-            : "";
-      const incompatibleTag = incompatible
-        ? `<span class="tag warn">需 Kite ≥ ${esc(p.minAppVersion || "")}</span>`
-        : "";
-      const openLabel = incompatible ? "版本不兼容" : consent === "approved" ? "打开" : consent === "denied" ? "重新授权" : "授权并打开";
-      const sourceLabel = SOURCE_LABEL[p.source] || p.source || "";
-      const sourceTag = sourceLabel ? `<span class="tag src">来源 ${esc(sourceLabel)}</span>` : "";
-      const devTag = p.dev ? `<span class="tag dev">本地开发</span>` : "";
-      const rollbackBtn = p.canRollback ? `<button class="btn small" data-rollback="${esc(p.id)}" title="切换到上一历史版本（当前版本会先备份）">回滚</button>` : "";
-      const removeLabel = p.dev ? "解除绑定" : "卸载";
-      const iconHTML = p.icon
-        ? `<span class="plug-icon has-img ${look.cls}${off ? " off" : ""}"><img src="${esc(p.icon)}" alt="" /></span>`
-        : `<span class="plug-icon ${look.cls}${off ? " off" : ""}">${look.icon}</span>`;
-      return `
-    <div class="plugin-card${off || incompatible ? " is-off" : ""}">
-      ${iconHTML}
-      <div class="plug-main">
-        <div class="plug-title">
-          <b>${esc(p.name || p.id)}</b>
-          <span class="ver">v${esc(p.version || "0.0.0")}</span>
-          <span class="pid">${esc(p.id)}</span>
-          ${off ? `<span class="tag off">已禁用</span>` : consentTag}${incompatibleTag}${devTag}
-        </div>
-        <div class="plug-desc">${esc(p.description || "")}</div>
-        <div class="plug-meta">
-          <span class="tag perm">权限 ${esc(perms)}</span>
-          <span class="tag">${(p.commands || []).length} 个命令</span>
-          ${hasSettings ? `<span class="tag">${(p.settings || []).length} 项设置</span>` : ""}
-          ${p.author ? `<span class="tag author">by ${esc(p.author)}</span>` : ""}
-          ${sourceTag}
-        </div>
-        ${p.dev && p.devDir ? `<div class="dev-path" title="${esc(p.devDir)}">${esc(p.devDir)}</div>` : ""}
-      </div>
-      <div class="plug-actions">
-        ${p.homepage ? `<button class="btn small ghost" data-homepage="${esc(p.homepage)}" title="${esc(p.homepage)}">主页</button>` : ""}
-        ${hasSettings ? `<button class="btn small" data-settings="${esc(p.id)}">设置</button>` : ""}
-        <button class="btn small" data-open="${esc(p.id)}" ${off || incompatible ? "disabled" : ""}>${openLabel}</button>
-        <button class="btn small" data-toggle="${esc(p.id)}" data-disabled="${off ? "1" : "0"}" ${incompatible ? "disabled" : ""}>${off ? "启用" : "禁用"}</button>
-        ${rollbackBtn}
-        <button class="btn small danger" data-uninstall="${esc(p.id)}">${removeLabel}</button>
-      </div>
-    </div>`;
+      const m = marketMap.get(p.id);
+      const hasUpd = !!m && newer(m.version, p.version) && !m.incompatible;
+      let dot = "";
+      if (hasUpd) dot = `<span class="dot upd" title="有更新"></span>`;
+      else if (consent === "pending") dot = `<span class="dot warn" title="待授权"></span>`;
+      else if (consent === "denied") dot = `<span class="dot err" title="已拒绝"></span>`;
+      else if (off) dot = `<span class="dot off" title="已禁用"></span>`;
+      const icon = p.icon
+        ? `<span class="side-ic has-img"><img src="${esc(p.icon)}" alt="" /></span>`
+        : `<span class="side-ic ${look.cls}">${look.icon}</span>`;
+      return `<button type="button" class="side-item${view === "detail" && detailId === p.id ? " active" : ""}${off ? " is-off" : ""}" data-detail="${esc(p.id)}" title="${esc(p.description || p.name || p.id)}">
+        ${icon}${dot}
+        <span class="side-item-tx"><b>${esc(p.name || p.id)}</b><small>v${esc(p.version || "0.0.0")}</small></span>
+      </button>`;
     })
     .join("");
 }
 
+// ---------- 市场：精选（两列卡片） ----------
 function renderMarket() {
   const el = $("#marketList");
+  const stat = $("#marketStat");
   if (!market.length) {
-    el.innerHTML = `<div class="empty-market">
+    stat.textContent = "";
+    el.innerHTML = `<div class="empty-market span-2">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z"/><path d="M4 8.5 12 13l8-4.5M12 13v7"/></svg>
-      <b>市场里还没有插件</b><span>检查 registry 地址，或从本地 zip 安装</span>
+      <b>市场里还没有插件</b>
+      <span>在下方「市场设置」里填 registry 地址后点「换一批」，或从本地 zip 安装</span>
     </div>`;
+    updateAllButton();
     return;
   }
+  stat.textContent = `${market.length} 个插件`;
   const map = new Map(installed.map((p) => [p.id, p]));
   el.innerHTML = market
     .map((m) => {
@@ -165,42 +161,94 @@ function renderMarket() {
       const hasUpdate = !!cur && newer(m.version, cur.version);
       const upToDate = !!cur && (sameVer(m.version, cur.version) || !hasUpdate);
       const incompatible = m.incompatible === true;
-      const label = !cur ? "安装" : hasUpdate ? `更新到 v${esc(m.version)}` : "已安装";
-      const disabled = upToDate || incompatible ? "disabled" : "";
+      const disabled = upToDate || incompatible;
       const look = pluginLook(m.id);
-      const installIcon = windowInstalledIcon(m.id);
-      const iconHTML = installIcon
-        ? `<span class="plug-icon has-img ${look.cls}"><img src="${esc(installIcon)}" alt="" /></span>`
+      const iconSrc = (cur && cur.icon) || "";
+      const icon = iconSrc
+        ? `<span class="plug-icon has-img ${look.cls}"><img src="${esc(iconSrc)}" alt="" /></span>`
         : `<span class="plug-icon ${look.cls}">${look.icon}</span>`;
-      return `
-      <div class="plugin-card${hasUpdate ? " has-update" : ""}">
-        ${iconHTML}
-        <div class="plug-main">
-          <div class="plug-title">
+      const actionTitle = incompatible
+        ? `需要 Kite ≥ ${m.minAppVersion || ""}`
+        : upToDate
+          ? "已安装最新版本"
+          : hasUpdate
+            ? `更新到 v${m.version}`
+            : `安装${m.name || m.id}`;
+      const action = disabled
+        ? `<button class="dl-btn done" type="button" disabled title="${esc(actionTitle)}">${ICONS.check}</button>`
+        : `<button class="dl-btn${hasUpdate ? " upd" : ""}" type="button" data-install="${esc(m.id)}" title="${esc(actionTitle)}" aria-label="${esc(actionTitle)}">${ICONS.download}</button>`;
+      return `<div class="mk-card${hasUpdate ? " has-update" : ""}">
+        ${icon}
+        <div class="mk-main">
+          <div class="mk-title">
             <b>${esc(m.name || m.id)}</b>
-            <span class="ver">v${esc(m.version || "")}</span>
-            <span class="pid">${esc(m.id)}</span>
             ${hasUpdate ? `<span class="tag upd">发现更新</span>` : ""}
             ${m.incompatible ? `<span class="tag warn">需 Kite ≥ ${esc(m.minAppVersion || "")}</span>` : ""}
           </div>
-          <div class="plug-desc">${esc(m.description || "")}</div>
-          <div class="plug-meta">
-            <span class="tag perm">权限 ${esc((m.permissions || []).join(" · ") || "未声明")}</span>
-            ${cur ? `<span class="tag">已安装 v${esc(cur.version || "0.0.0")}</span>` : ""}
-            ${m.author ? `<span class="tag author">by ${esc(m.author)}</span>` : ""}
-            ${cur && cur.source ? `<span class="tag src">来源 ${esc(SOURCE_LABEL[cur.source] || cur.source)}</span>` : ""}
+          <p class="mk-desc" title="${esc(m.description || "")}">${esc(m.description || "这个插件没有填写描述。")}</p>
+          <div class="mk-meta">
+            ${cur ? `<span>已安装 v${esc(cur.version || "0.0.0")}</span>` : `<span>v${esc(m.version || "")}</span>`}
+            ${m.author ? `<span>by ${esc(m.author)}</span>` : ""}
           </div>
         </div>
-        <div class="plug-actions">
-          <button class="btn small ${hasUpdate || !cur ? "primary" : ""}" data-install="${esc(m.id)}" ${disabled}>${label}</button>
-        </div>
+        <div class="mk-side">${action}</div>
       </div>`;
     })
     .join("");
   updateAllButton();
 }
 
-// windowInstalledIcon 返回已安装插件快照里的自定义图标 data URL（市场条目本身不带图标数据）。
+// ---------- 必备插件（内置） ----------
+const BUNDLED = [
+  { id: "mysql", name: "MySQL", desc: "管理 MySQL 连接，浏览库表、执行 SQL，支持用自然语言生成 SQL。" },
+  { id: "redis", name: "Redis", desc: "浏览与操作 Redis：SCAN、全类型详情、命令台与连接管理。" },
+  { id: "docker", name: "Docker", desc: "通过 SSH / TCP 连接远程 Docker，管理容器、镜像、卷与网络。" },
+];
+
+function renderBundle() {
+  const el = $("#bundleList");
+  el.innerHTML = BUNDLED.map((b) => {
+    const cur = installed.find((x) => x.id === b.id);
+    const m = market.find((x) => x.id === b.id);
+    const look = pluginLook(b.id);
+    const info = cur || {
+      id: b.id,
+      name: (m && m.name) || b.name,
+      description: (m && m.description) || b.desc,
+      icon: "",
+      version: (m && m.version) || "",
+    };
+    const hasUpdate = !!cur && !!m && newer(m.version, cur.version) && !m.incompatible;
+    const consent = cur ? cur.consent || "approved" : "approved";
+    let action;
+    if (!cur) {
+      action = `<button class="btn small" type="button" data-restore-bundle="1">恢复安装</button>`;
+    } else if (hasUpdate) {
+      action = `<button class="btn small primary" type="button" data-install="${esc(b.id)}">更新到 v${esc(m.version)}</button>`;
+    } else {
+      const label = consent === "pending" ? "授权并打开" : consent === "denied" ? "重新授权" : "打开";
+      action = `<button class="btn small primary" type="button" data-open="${esc(b.id)}" ${cur.disabled || cur.incompatible ? "disabled" : ""}>${label}</button>`;
+    }
+    return `<div class="mk-card">
+      ${iconHTML(info)}
+      <div class="mk-main">
+        <div class="mk-title">
+          <b>${esc(info.name || b.id)}</b>
+          ${cur ? `<span class="ver">v${esc(cur.version || "")}</span>` : ""}
+          ${cur && cur.disabled ? `<span class="tag off">已禁用</span>` : ""}
+          ${cur && cur.dev ? `<span class="tag dev">本地开发</span>` : ""}
+        </div>
+        <p class="mk-desc">${esc(info.description || b.desc)}</p>
+        <div class="mk-meta">
+          <span>${cur ? "已安装" : "未安装"}</span>
+          ${cur && cur.source ? `<span>来源 ${esc(SOURCE_LABEL[cur.source] || cur.source)}</span>` : ""}
+        </div>
+      </div>
+      <div class="mk-side">${action}</div>
+    </div>`;
+  }).join("");
+}
+
 function windowInstalledIcon(id) {
   const p = installed.find((x) => x.id === id);
   return (p && p.icon) || "";
@@ -223,37 +271,159 @@ function updateAllButton() {
   btn.textContent = ids.length > 1 ? `全部更新（${ids.length}）` : "更新";
 }
 
+// ---------- 视图切换 ----------
+function showMarket() {
+  view = "market";
+  detailId = null;
+  $("#viewMarket").hidden = false;
+  $("#viewDetail").hidden = true;
+  renderInstalled();
+}
+
+function showDetail(id) {
+  if (!installed.some((p) => p.id === id)) return;
+  view = "detail";
+  detailId = id;
+  $("#viewMarket").hidden = true;
+  $("#viewDetail").hidden = false;
+  renderDetail();
+  renderInstalled();
+  $(".content").scrollTop = 0;
+}
+
+// ---------- 插件详情（管理操作都在这里） ----------
+function renderDetail() {
+  const box = $("#detailBody");
+  const p = installed.find((x) => x.id === detailId);
+  if (!p) {
+    box.innerHTML = `<div class="empty-market"><b>插件已不存在</b><span>它可能已被卸载</span></div>`;
+    return;
+  }
+  const off = !!p.disabled;
+  const incompatible = !!p.incompatible;
+  const consent = p.consent || "approved";
+  const hasSettings = (p.settings || []).length > 0;
+  const m = market.find((x) => x.id === p.id);
+  const hasUpdate = !!m && newer(m.version, p.version) && !m.incompatible;
+  const perms = (p.permissions || []).join(" · ") || "无";
+  const sourceLabel = SOURCE_LABEL[p.source] || p.source || "";
+  const devDir = devLinks[p.id] || p.devDir || "";
+  const openLabel = incompatible
+    ? "版本不兼容"
+    : consent === "approved"
+      ? "打开"
+      : consent === "denied"
+        ? "重新授权"
+        : "授权并打开";
+
+  box.innerHTML = `
+  <section class="detail-card">
+    <div class="detail-head">
+      ${iconHTML(p, "big")}
+      <div class="detail-id">
+        <h1>${esc(p.name || p.id)} <span class="ver">v${esc(p.version || "0.0.0")}</span></h1>
+        <div class="detail-tags">
+          ${p.dev ? `<span class="tag dev">本地开发</span>` : ""}
+          ${off ? `<span class="tag off">已禁用</span>` : ""}
+          ${consent === "pending" ? `<span class="tag consent">待授权</span>` : ""}
+          ${consent === "denied" ? `<span class="tag denied">已拒绝</span>` : ""}
+          ${incompatible ? `<span class="tag warn">需 Kite ≥ ${esc(p.minAppVersion || "")}</span>` : ""}
+          ${hasUpdate ? `<span class="tag upd">可更新到 v${esc(m.version)}</span>` : ""}
+          ${sourceLabel ? `<span class="tag src">来源 ${esc(sourceLabel)}</span>` : ""}
+          <span class="pid">${esc(p.id)}</span>
+        </div>
+      </div>
+    </div>
+    <p class="detail-desc">${esc(p.description || "这个插件没有填写描述。")}</p>
+    <div class="detail-actions">
+      <button class="btn primary" type="button" data-open="${esc(p.id)}" ${off || incompatible ? "disabled" : ""}>${openLabel}</button>
+      ${hasUpdate ? `<button class="btn" type="button" data-install="${esc(p.id)}">更新到 v${esc(m.version)}</button>` : ""}
+      ${hasSettings ? `<button class="btn" type="button" data-settings="${esc(p.id)}">设置</button>` : ""}
+      ${p.homepage ? `<button class="btn ghost" type="button" data-homepage="${esc(p.homepage)}">主页</button>` : ""}
+      <button class="btn" type="button" data-toggle="${esc(p.id)}" data-disabled="${off ? "1" : "0"}" ${incompatible ? "disabled" : ""}>${off ? "启用" : "禁用"}</button>
+      ${p.canRollback ? `<button class="btn" type="button" data-rollback="${esc(p.id)}">回滚上一版本</button>` : ""}
+      <button class="btn danger" type="button" data-uninstall="${esc(p.id)}">${p.dev ? "解除绑定" : "卸载"}</button>
+    </div>
+    <div class="detail-meta">
+      <div><span>权限</span><b>${esc(perms)}</b></div>
+      <div><span>命令</span><b>${(p.commands || []).length} 个</b></div>
+      <div><span>设置项</span><b>${hasSettings ? `${(p.settings || []).length} 项` : "无"}</b></div>
+      ${p.author ? `<div><span>作者</span><b>${esc(p.author)}</b></div>` : ""}
+      ${p.dev && devDir ? `<div><span>开发目录</span><b class="mono" title="${esc(devDir)}">${esc(devDir)}</b></div>` : ""}
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <div class="sec-title"><h2>本地开发绑定</h2><span class="sub">指向本机源码目录（含 plugin.json），保存改动即热加载</span></div>
+    </div>
+    <div class="dev-bind-row">
+      <input id="devDir" type="text" placeholder="例如 E:\\go_projects\\kite\\cmd\\kite\\plugins\\mysql" value="${esc(devDir)}" spellcheck="false" />
+      ${p.dev ? `<button class="btn ghost" type="button" data-unlink="${esc(p.id)}">解除绑定</button>` : ""}
+      <button class="btn" id="btnBindDev" type="button">${p.dev ? "更新绑定" : "绑定目录"}</button>
+    </div>
+  </section>`;
+}
+
+// ---------- 数据加载 ----------
 async function loadInstalled() {
   try {
     const r = await api("/api/plugins");
     installed = r.plugins || [];
-    $("#pluginsDir").textContent = r.dir ? r.dir : "";
+    const dir = r.dir || "";
+    const el = $("#pluginsDir");
+    el.textContent = dir;
+    el.title = dir;
   } catch (e) {
     toast(e.message, true);
   }
+  if (view === "detail" && !installed.some((p) => p.id === detailId)) showMarket();
   renderInstalled();
+  renderBundle();
   renderMarket();
+  if (view === "detail") renderDetail();
+}
+
+async function loadDevLinks() {
+  try {
+    const r = await api("/api/plugins/dev-links");
+    devLinks = r.links || {};
+  } catch {
+    devLinks = {};
+  }
+  if (view === "detail") renderDetail();
 }
 
 async function refreshMarket() {
+  if (!$("#marketUrl").value.trim()) {
+    market = [];
+    renderMarket();
+    renderInstalled();
+    renderBundle();
+    return;
+  }
   const el = $("#marketList");
-  el.innerHTML = `<div class="empty-market"><b>正在拉取市场…</b></div>`;
+  el.innerHTML = `<div class="empty-market span-2"><b>正在拉取市场…</b></div>`;
   try {
     const r = await api("/api/market/list");
     market = r.plugins || [];
   } catch (e) {
     market = [];
-    el.innerHTML = `<div class="empty-market"><b>无法加载市场</b><span>${esc(e.message)}</span></div>`;
+    el.innerHTML = `<div class="empty-market span-2"><b>无法加载市场</b><span>${esc(e.message)}</span></div>`;
     return;
   }
   renderMarket();
+  renderInstalled();
+  renderBundle();
+  if (view === "detail") renderDetail();
 }
 
+// 安装 / 更新市场插件（opts.quiet 用于全部更新时不逐条 toast）
 async function installMarketPlugin(id, opts = {}) {
   const m = market.find((x) => x.id === id);
   if (!m) return false;
-  const btn = document.querySelector(`[data-install="${id}"]`);
-  if (btn) btn.disabled = true;
+  const btns = document.querySelectorAll(`[data-install="${CSS.escape(id)}"]`);
+  btns.forEach((b) => (b.disabled = true));
   try {
     const r = await api("/api/market/install", {
       id: m.id,
@@ -268,14 +438,14 @@ async function installMarketPlugin(id, opts = {}) {
       signature: m.signature || "",
     });
     if (!opts.quiet) {
-      toast(`已更新 ${m.name || r.installed} 到 v${r.version || ""}，首次打开需确认权限`);
+      toast(`已安装 ${m.name || r.installed} v${r.version || ""}，首次打开需确认权限`);
     }
     return true;
   } catch (e) {
     toast(e.message, true);
     return false;
   } finally {
-    if (btn) btn.disabled = false;
+    btns.forEach((b) => (b.disabled = false));
   }
 }
 
@@ -299,7 +469,61 @@ async function uploadZip(file) {
   }
 }
 
-$("#installedList").addEventListener("click", async (e) => {
+async function doReload() {
+  try {
+    await api("/api/plugins/reload", {});
+    await loadInstalled();
+    toast("已重新扫描插件目录");
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+async function doResetBundled() {
+  if (!confirm("用出厂版本覆盖内置插件（MySQL / Redis / Docker）？同名目录会被覆盖，其他插件不受影响。")) return;
+  try {
+    await api("/api/plugins/reset-bundled", {});
+    await loadInstalled();
+    toast("已恢复出厂插件");
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+// ---------- 侧栏交互 ----------
+$("#searchInstalled").addEventListener("input", (e) => {
+  searchQuery = e.target.value;
+  renderInstalled();
+});
+
+$("#installedList").addEventListener("click", (e) => {
+  const item = e.target.closest("[data-detail]");
+  if (item) showDetail(item.dataset.detail);
+});
+
+$("#btnSideMenu").addEventListener("click", (e) => {
+  e.stopPropagation();
+  $("#sideMenu").hidden = !$("#sideMenu").hidden;
+});
+
+document.addEventListener("click", () => {
+  if (!$("#sideMenu").hidden) $("#sideMenu").hidden = true;
+});
+
+$("#sideMenu").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const btn = e.target.closest("[data-side]");
+  if (!btn) return;
+  $("#sideMenu").hidden = true;
+  if (btn.dataset.side === "reload") doReload();
+  else if (btn.dataset.side === "reset") doResetBundled();
+  else if (btn.dataset.side === "upload") $("#fileInput").click();
+});
+
+$("#btnBackMarket").addEventListener("click", showMarket);
+
+// ---------- 内容区里的所有操作（市场卡片 / 必备插件 / 详情 / 开发绑定） ----------
+$(".content").addEventListener("click", async (e) => {
   const setBtn = e.target.closest("[data-settings]");
   if (setBtn) {
     await openSettings(setBtn.dataset.settings);
@@ -321,6 +545,16 @@ $("#installedList").addEventListener("click", async (e) => {
       if (r && r.consentRequired) toast("请在弹出的窗口中确认插件权限");
     } catch (err) {
       toast(err.message, true);
+    }
+    return;
+  }
+  const installBtn = e.target.closest("[data-install]");
+  if (installBtn) {
+    if (installBtn.disabled) return;
+    const ok = await installMarketPlugin(installBtn.dataset.install, { quiet: false });
+    if (ok) {
+      await loadInstalled();
+      if ($("#marketUrl").value.trim()) await refreshMarket();
     }
     return;
   }
@@ -360,10 +594,51 @@ $("#installedList").addEventListener("click", async (e) => {
     try {
       const r = await api("/api/plugins/uninstall", { id });
       toast(r.unlinked ? "已解除本地开发绑定 " + id : "已卸载 " + id);
+      if (view === "detail" && detailId === id) showMarket();
       await loadInstalled();
       await loadDevLinks();
     } catch (err) {
       toast(err.message, true);
+    }
+    return;
+  }
+  const restoreBtn = e.target.closest("[data-restore-bundle]");
+  if (restoreBtn) {
+    await doResetBundled();
+    return;
+  }
+  const unlinkBtn = e.target.closest("[data-unlink]");
+  if (unlinkBtn) {
+    const id = unlinkBtn.dataset.unlink;
+    try {
+      await api("/api/plugins/dev-links", { id, dir: "" });
+      toast("已解除本地开发绑定 " + id);
+      await loadDevLinks();
+      await loadInstalled();
+    } catch (err) {
+      toast(err.message, true);
+    }
+    return;
+  }
+  if (e.target.closest("#btnBindDev")) {
+    const id = detailId;
+    const dir = $("#devDir").value.trim();
+    if (!id) return;
+    if (!dir) {
+      toast("请填写本地源码目录", true);
+      return;
+    }
+    const btn = $("#btnBindDev");
+    btn.disabled = true;
+    try {
+      await api("/api/plugins/dev-links", { id, dir });
+      toast(`已绑定 ${id} → ${dir}，保存修改即热加载`);
+      await loadDevLinks();
+      await loadInstalled();
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      btn.disabled = false;
     }
   }
 });
@@ -386,93 +661,7 @@ $("#btnMarketUpdateAll").addEventListener("click", async () => {
   toast(ok === ids.length ? `已更新 ${ok} 个插件` : `更新完成 ${ok}/${ids.length}，失败的插件已保留原版本`);
 });
 
-// ---------- 本地开发目录绑定 ----------
-async function loadDevLinks() {
-  try {
-    const r = await api("/api/plugins/dev-links");
-    devLinks = r.links || {};
-  } catch {
-    devLinks = {};
-  }
-  const el = $("#devList");
-  const ids = Object.keys(devLinks);
-  el.hidden = ids.length === 0;
-  el.innerHTML = ids
-    .map(
-      (id) => `
-    <div class="dev-row">
-      <code>${esc(id)}</code>
-      <span title="${esc(devLinks[id])}">${esc(devLinks[id])}</span>
-      <button class="btn small ghost" data-unlink="${esc(id)}">解除</button>
-    </div>`,
-    )
-    .join("");
-}
-
-$("#btnBindDev").addEventListener("click", async () => {
-  const id = $("#devId").value.trim();
-  const dir = $("#devDir").value.trim();
-  if (!id || !dir) {
-    toast("请填写插件 id 与本地源码目录", true);
-    return;
-  }
-  const btn = $("#btnBindDev");
-  btn.disabled = true;
-  try {
-    await api("/api/plugins/dev-links", { id, dir });
-    toast(`已绑定 ${id} → ${dir}，保存修改即热加载`);
-    await loadDevLinks();
-    await loadInstalled();
-  } catch (e) {
-    toast(e.message, true);
-  } finally {
-    btn.disabled = false;
-  }
-});
-
-$("#devList").addEventListener("click", async (e) => {
-  const btn = e.target.closest("[data-unlink]");
-  if (!btn) return;
-  try {
-    await api("/api/plugins/dev-links", { id: btn.dataset.unlink, dir: "" });
-    toast("已解除本地开发绑定 " + btn.dataset.unlink);
-    await loadDevLinks();
-    await loadInstalled();
-  } catch (err) {
-    toast(err.message, true);
-  }
-});
-
-$("#marketList").addEventListener("click", async (e) => {
-  const btn = e.target.closest("[data-install]");
-  if (!btn || btn.disabled) return;
-  const ok = await installMarketPlugin(btn.dataset.install, { quiet: false });
-  if (ok) {
-    await loadInstalled();
-    if ($("#marketUrl").value.trim()) await refreshMarket();
-  }
-});
-
-$("#btnReload").addEventListener("click", async () => {
-  try {
-    await api("/api/plugins/reload", {});
-    await loadInstalled();
-    toast("已重新扫描插件目录");
-  } catch (e) {
-    toast(e.message, true);
-  }
-});
-
-$("#btnReset").addEventListener("click", async () => {
-  if (!confirm("用出厂版本覆盖内置插件（MySQL / Redis）？同名目录会被覆盖，已安装的其他插件不受影响。")) return;
-  try {
-    await api("/api/plugins/reset-bundled", {});
-    await loadInstalled();
-    toast("已恢复出厂插件");
-  } catch (e) {
-    toast(e.message, true);
-  }
-});
+$("#btnMarketRefresh").addEventListener("click", refreshMarket);
 
 $("#btnSaveMarket").addEventListener("click", async () => {
   try {
@@ -488,8 +677,6 @@ $("#btnSaveMarket").addEventListener("click", async () => {
     toast(e.message, true);
   }
 });
-
-$("#btnMarketRefresh").addEventListener("click", refreshMarket);
 
 $("#fileInput").addEventListener("change", async (e) => {
   const file = e.target.files && e.target.files[0];
@@ -631,6 +818,7 @@ async function init() {
     $("#marketUrl").value = cfg.marketUrl || "";
     $("#marketKeys").value = (cfg.trustedKeys || []).join(", ");
   } catch {}
+  if (!$("#marketUrl").value.trim()) $("#marketConfig").open = true;
   await loadInstalled();
   await loadDevLinks();
   if ($("#marketUrl").value.trim()) refreshMarket();

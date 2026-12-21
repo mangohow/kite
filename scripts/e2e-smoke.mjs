@@ -334,29 +334,54 @@ async function main() {
     const managerPage = await attachPage(browser, pageErrors);
     await managerPage.goto(dev.manager);
     await managerPage.waitFor(
-      'document.querySelectorAll("#installedList .plugin-card").length >= 5',
+      'document.querySelectorAll("#installedList .side-item").length >= 5',
       10000,
-      "管理页插件卡片渲染",
+      "管理页侧栏已安装列表渲染",
     );
     const managerInfo = await managerPage.eval(`(() => {
-      const cards = [...document.querySelectorAll("#installedList .plugin-card")];
+      const rows = [...document.querySelectorAll("#installedList .side-item")];
       return {
-        count: cards.length,
-        ids: cards.map(c => (c.querySelector(".pid") || {}).textContent || ""),
-        names: cards.map(c => (c.querySelector(".plug-title b") || {}).textContent || ""),
+        count: rows.length,
+        ids: rows.map(r => r.dataset.detail || ""),
+        names: rows.map(r => (r.querySelector(".side-item-tx b") || {}).textContent || ""),
         countText: (document.querySelector("#installedCount") || {}).textContent || "",
       };
     })()`);
     check(
       managerInfo.ids.includes("demo-a") && managerInfo.ids.includes("demo-b"),
-      "管理页列出脚手架插件 demo-a / demo-b",
+      "管理页侧栏列出脚手架插件 demo-a / demo-b",
       managerInfo.countText,
     );
     check(
       managerInfo.names.includes("Demo A") && managerInfo.names.includes("MySQL") && managerInfo.names.includes("Docker"),
-      "管理页展示插件名称与出厂插件",
+      "管理页侧栏展示插件名称与出厂插件",
       managerInfo.names.join(" / "),
     );
+    const marketShell = await managerPage.eval(`(() => ({
+      hero: !!document.querySelector("#viewMarket .hero"),
+      bundle: document.querySelectorAll("#bundleList .mk-card").length,
+      dropzone: !!document.querySelector("#dropzone"),
+      marketConfig: !!document.querySelector("#marketConfig"),
+    }))()`);
+    check(
+      marketShell.hero && marketShell.bundle === 3 && marketShell.dropzone && marketShell.marketConfig,
+      "市场首页渲染横幅 / 必备插件 / 本地安装 / 市场设置",
+      `必备插件 ${marketShell.bundle} 个`,
+    );
+    // 点击左侧已安装插件进入详情，返回市场
+    await managerPage.eval('document.querySelector(\'#installedList [data-detail="mysql"]\').click(), true');
+    await managerPage.waitFor(
+      '!document.querySelector("#viewDetail").hidden && !!document.querySelector("#detailBody .detail-card")',
+      6000,
+      "点击已安装插件进入详情",
+    );
+    const detailText = await managerPage.eval('document.querySelector("#detailBody").innerText');
+    check(
+      detailText.includes("MySQL") && detailText.includes("本地开发绑定") && detailText.includes("卸载"),
+      "插件详情展示管理操作与本地开发绑定",
+    );
+    await managerPage.eval('document.querySelector("#btnBackMarket").click(), true');
+    await managerPage.waitFor('!document.querySelector("#viewMarket").hidden', 5000, "返回市场首页");
 
     // ---- 5. 授权页：点击「允许并打开」→ 状态 approved ----
     const consentPage = await attachPage(browser, pageErrors);
