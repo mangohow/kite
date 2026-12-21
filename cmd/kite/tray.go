@@ -78,6 +78,9 @@ func setupTray() {
 	trayMu.Lock()
 	trayIcon = tray
 	trayMu.Unlock()
+	// 左键单击 / 双击托盘图标都打开启动器（Windows 双击会连续触发两次 Clicked，
+	// openLauncherFromTray 在启动器已可见时只聚焦，不会重复重置输入）。
+	tray.OnClick(openLauncherFromTray)
 	log.Printf("kite: tray icon ready")
 }
 

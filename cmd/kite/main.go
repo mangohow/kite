@@ -587,6 +587,19 @@ func showLauncher() {
 	go loadApps()
 }
 
+// openLauncherFromTray 是托盘图标左键单击 / 双击的入口：
+// 打开启动器；如果它已经可见（例如双击在第一次点击后已经弹出），只聚焦不重置输入。
+func openLauncherFromTray() {
+	if launcherWindow == nil {
+		return
+	}
+	if launcherWindow.IsVisible() {
+		launcherWindow.Focus()
+		return
+	}
+	showLauncher()
+}
+
 func toggleLauncher() {
 	if launcherWindow == nil {
 		return
