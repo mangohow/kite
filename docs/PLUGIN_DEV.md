@@ -116,7 +116,7 @@ async function api(path, body, method = body ? "POST" : "GET") {
 | `mysql` | `/api/mysql/*` | MySQL 连接、库表、查询、DDL、AI 生成 |
 | `redis` | `/api/redis/*` | Redis 连接、DB、扫描、Key 详情、写入、命令台 |
 | `docker` | `/api/docker/*` | Docker 连接（SSH / TCP·TLS）、概览、容器 / 镜像 / 数据卷 / 网络、日志 / 监控 / exec |
-| `llm` | `/api/llm/config` | 大模型配置（OpenAI 兼容） |
+| `llm` | `GET /api/llm/models`、`POST /api/llm/chat` | 调用宿主「设置 → 大模型」里配置的模型；拿不到 API Key / Base URL，也不能改配置 |
 | `kv` | `/api/kv/*` | **默认授予**，每插件独立 KV 存储 |
 | `clipboard` | `GET /api/clipboard`、`POST /api/clipboard {text}` | 读 / 写系统剪贴板 |
 | `notification` | `POST /api/notification {title, body, silent}` | 发系统通知 |
@@ -161,6 +161,42 @@ const { paths } = await api("/api/dialog/open", {                  // 选文件�
 ```
 
 没在 `permissions` 里声明的 scope 会返回 403，所以记得在 `plugin.json` 里同时声明。这些系统能力在 `--serve` 无界面模式下返回 503。
+
+### 调用宿主大模型（`/api/llm/*`）
+
+在 `plugin.json` 的 `permissions` 里声明 `llm`（首次会弹授权窗口说明用途），即可通过宿主调用大模型。**API Key 与接口地址只在宿主持有并放进上游请求头，插件页面与接口响应都拿不到。**
+
+```js
+// 1) 列出可用模型（不包含 Key / BaseURL）
+const { models, defaultId } = await api("/api/llm/models");
+// models: [{ id: "llm-a1b2c3", name: "DeepSeek", model: "deepseek-chat", default: true }]
+
+// 2) 最简调用：只传提示词（使用默认模型）
+const r = await api("/api/llm/chat", {
+  prompt: "把下面这句话翻成英文：你好",
+  system: "你是翻译助手",          // 可选
+});
+console.log(r.content, r.model);
+
+// 3) 多轮对话 / 指定模型 / 调参
+const r2 = await api("/api/llm/chat", {
+  model: models.find((m) => !m.default)?.id, // 可选，缺省用默认模型
+  messages: [
+    { role: "system", content: "你是助手" },
+    { role: "user", content: "你好" },
+    { role: "assistant", content: "你好！" },
+    { role: "user", content: "讲个笑话" },
+  ],
+  temperature: 0.7,   // 0–2，默认 0.3
+  maxTokens: 512,     // 0–8192，0 表示不传
+});
+```
+
+返回：`{ content, model, profileId, profileName, usage? }`。
+
+- 在宿主「设置 → 大模型」里添加 / 编辑 / 删除模型、设默认、测试连接；这些管理接口（`/api/llm/profiles`、`/api/llm/default`、`/api/llm/test`）**只允许设置页 token**，插件 token 调用返回 403。
+- 模型为空、id 不存在、消息格式不合法、消息总量超过约 100K 字符都会返回 400 `{error}`；上游模型错误也会以 400 返回（`error` 为上游的错误说明）。
+- 没配置任何模型时先引导用户在「设置 → 大模型」添加；图示可参考 MySQL 插件的模型选择弹窗（`plugins/mysql/app.js`）。
 
 ### 本地开发与热更新提示
 

@@ -1,6 +1,6 @@
 # Kite
 
-类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.5.0**（插件平台完善：独立 origin 存储隔离、通用能力 API、插件设置、市场更新 / 回滚 / 本地开发绑定、`kite plugin new` 脚手架与 e2e 冒烟）。
+类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.6.0**（启动器首页图标网格 + 宿主多模型管理与插件免 Key 调用）。
 
 ## 运行
 
@@ -46,8 +46,9 @@ go build -o kite ./cmd/kite && node scripts/e2e-smoke.mjs   # 前端 e2e 冒烟�
 - 托盘图标：打开启动器 / 插件管理 / 快捷键设置 / 退出 Kite（可正常退出，不再依赖任务管理器）
 - 无边框、置顶、不占任务栏的 Panel，显示在光标所在显示器从上往下 1/3 处
 - 失焦自动隐藏（开发调试可设 `KITE_KEEP_OPEN=1` 保持窗口）
-- 输入即过滤：内置命令（含「插件管理」）+ 插件命令 + 本机已安装应用，结果按 **最近使用 / 命令 / 插件 / 应用 / 网页** 分组展示，命中文字高亮；应用项显示系统真实图标（`Shell.FileIcon`，按应用缓存 PNG data URL）；回车 / 点击执行
-- 搜索增强：应用支持**拼音全拼 / 首字母**（`wx` → 微信、`vsc` → Visual Studio Code）并按**使用频率（frecency）**排序；空查询首屏显示**最近使用**；输入算式直接计算（如 `12*(3+4)`）；兜底提供「在浏览器中搜索」（Bing）
+- **首页图标网格**（空查询时）：按 **最近使用 / 已固定 / 工具与插件** 分区，大图标圆角色块 + 名称标签；右键图标固定 / 取消固定（写入 config 的 `pinned`）；`↑ ↓ ↵` 键盘操作、鼠标悬停即选中
+- 输入即过滤：内置命令（含「插件管理」「大模型」）+ 插件命令 + 本机已安装应用，切换为列表结果并按 **最近使用 / 命令 / 插件 / 应用 / 网页** 分组展示，命中文字高亮；应用项显示系统真实图标（`Shell.FileIcon`，按应用缓存 PNG data URL）；回车 / 点击执行
+- 搜索增强：应用支持**拼音全拼 / 首字母**（`wx` → 微信、`vsc` → Visual Studio Code）并按**使用频率（frecency）**排序；最近使用记录覆盖插件命令与内置工具；输入算式直接计算（如 `12*(3+4)`）；兜底提供「在浏览器中搜索」（Bing）
 - Go ↔ TypeScript 类型安全 IPC（`mygo generate` 生成 `src/mygo.ts`）
 - 单实例锁；关窗变隐藏，退出时才真正关闭
 
@@ -136,8 +137,19 @@ go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.3.0 -sha256 
 
 - **敏感信息落盘加密**：`config.json` 里的 MySQL / Redis 密码、Docker 连接（SSH 密码）与模型 API Key 不再明文保存。Windows 用 **DPAPI**（`CryptProtectData`，绑定当前 Windows 用户，带 `kite.config.v1` 熵）；DPAPI 不可用时以及 macOS / Linux 用 **AES-256-GCM**，密钥在 `%APPDATA%\kite\secret.key`（0600）。存储格式 `enc:v1:<base64>`。
 - **旧配置自动迁移**：启动时若发现历史明文密码 / API Key，会就地重写为密文（日志 `plaintext secrets in config.json encrypted at rest`），无需重填。
-- **接口不回显**：`GET /api/mysql/conns`、`/api/redis/conns`、`/api/docker/conns` 只返回 `hasPassword: true/false`，不返回密码；LLM 配置只返回 `hasKey`，不返回 Key。编辑连接 / 模型设置时密码与 Key 留空表示保持不变（编辑连接测试也复用已保存密码）。
-- **清除 API Key**：`/api/llm/config` 传 `clearKey: true` 可清除已保存的模型 Key。
+- **接口不回显**：`GET /api/mysql/conns`、`/api/redis/conns`、`/api/docker/conns` 只返回 `hasPassword: true/false`，不返回密码；大模型配置只返回 `hasKey`，不返回 API Key。编辑连接 / 模型时留空表示保持不变（编辑连接测试也复用已保存密码 / Key）。
+- **清除 API Key**：`/api/llm/profiles` 传 `clearKey: true`（或在设置页勾选「清除已保存的 API Key」）可清除该模型的 Key。
+
+## 大模型管理
+
+- 入口：「设置 → 大模型」页签，或启动器搜 `大模型` / `llm` / `模型`；支持配置**多个** OpenAI 兼容模型，各自独立 Base URL / 模型名 / API Key。
+- 预设一键填充：DeepSeek、OpenAI、通义千问（DashScope 兼容模式）、Ollama（本地免 Key）；可随时「测试连接」（真实请求一次 `/chat/completions`，返回耗时与回复）。
+- 默认模型：列表里可「设为默认」，其余插件不指定模型时使用默认；删除默认后自动切换到剩余第一个。API Key 加密保存（DPAPI / AES-256-GCM）且永远不回显。
+- 插件调用（需声明 `permissions: ["llm"]` 并经用户授权；拿不到 Key / Base URL，也不能修改配置）：
+  - `GET /api/llm/models` → `{ models: [{ id, name, model, default }], defaultId }`
+  - `POST /api/llm/chat` → `{ prompt, system?, model? }` 或 `{ messages: [{role, content}], model?, temperature?, maxTokens? }`，返回 `{ content, model, profileId, profileName, usage? }`
+- 配置管理接口（`/api/llm/profiles`、`/api/llm/default`、`/api/llm/test`）只允许宿主设置页的 token；插件 token 一律 403。
+- 旧版 `config.json` 里的单模型 `llm` 字段启动时自动迁移到 `llmProfiles`（默认模型 `default`）并加密。
 
 ## 内置插件
 
@@ -149,8 +161,8 @@ go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.3.0 -sha256 
 - 表结构：表行悬停出现「结构」按钮（或双击表行）查看建表语句与索引（`SHOW CREATE TABLE` / `SHOW INDEX`），可一键复制
 - 连接：TLS 选项（跳过 / 校验证书）；连接池按 connId+db 复用，保存 / 删除连接时自动关闭旧池
 - 查询历史：成功执行的语句存入 localStorage（最近 30 条，连续重复不记），可从编辑器工具栏「历史」回填
-- 首屏引导：没有连接时显示欢迎页（新建连接 / 配置大模型 + 三项能力说明）
-- AI 生成 SQL：右上角「模型设置」填 OpenAI 兼容接口（Base URL / API Key / Model，如 `https://api.deepseek.com/v1` + `deepseek-chat`）；按当前库的表结构拼上下文，只输出 SQL，可再手工修改后执行
+- 首屏引导：没有连接时显示欢迎页（新建连接 / 选择模型 + 三项能力说明）
+- AI 生成 SQL：右上角「选择模型」从宿主「设置 → 大模型」里已配置的模型中选择（或跟随默认），插件本身不保存也不接触 API Key；生成时按当前库的表结构拼上下文交给宿主调用模型，只输出 SQL，可再手工修改后执行
 
 ### Redis（`permissions: ["redis"]`）
 
@@ -237,8 +249,9 @@ bun run build:web                  # 前端类型检查 + 构建到 dist/
 | `plugin_consent.go` | 权限授权状态机、授权页接口、授权窗口 |
 | `plugin_sign.go` | 市场条目 Ed25519 签名校验 |
 | `plugin_mysql.go` / `plugin_redis.go` | MySQL、Redis 插件后端 API |
+| `plugin_llm_test.go` / `launcher_home_test.go` | 多模型 CRUD / 加密 / 迁移 / 插件调用权限、启动器首页分组与固定单测 |
 | `plugin_docker.go` / `docker_client.go` | Docker 插件后端 API 与 TCP/TLS/SSH（streamlocal + dial-stdio 回退）传输层 |
-| `plugin_llm.go` | OpenAI 兼容 `/chat/completions` 调用与通用模型设置 |
+| `plugin_llm.go` | 宿主多模型管理（`/api/llm/profiles`、`default`、`test`）与插件调用接口（`/api/llm/models`、`/api/llm/chat`），OpenAI 兼容调用 |
 | `plugin_store.go` | `%APPDATA%\kite\config.json` 读写（连接、LLM、市场、授权、快捷键） |
 | `secret*.go` | 敏感字段加密：Windows DPAPI / AES-256-GCM 回退，历史明文迁移 |
 | `settings.go` / `tray.go` | 设置接口与窗口、快捷键注册 / 切换、托盘图标与菜单、通知 |
