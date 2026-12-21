@@ -48,7 +48,7 @@ jobs:
           node-version: "22"
 
       - name: Build kite
-        run: go build -o kite .
+        run: go build -o kite ./cmd/kite
 
       - uses: browser-actions/setup-chrome@v1
         id: setup-chrome

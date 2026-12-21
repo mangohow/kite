@@ -40,7 +40,7 @@ function findKiteBin() {
   for (const c of cands) {
     if (fs.existsSync(c)) return c;
   }
-  throw new Error("找不到 kite 可执行文件，请先构建（go build -o kite .）或设置 KITE_BIN");
+  throw new Error("找不到 kite 可执行文件，请先构建（go build -o kite ./cmd/kite）或设置 KITE_BIN");
 }
 
 function findChrome() {

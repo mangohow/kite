@@ -31,7 +31,7 @@ jobs:
             echo "::error::缺少仓库 Secret KITESIGN_KEY（Ed25519 私钥 base64），请先在 Settings → Secrets 配置"
             exit 1
           fi
-          go run ./cmd/marketbuild -plugins plugins -out dist-market -base-url "$MARKET_BASE_URL"
+          go run ./cmd/marketbuild -plugins cmd/kite/plugins -out dist-market -base-url "$MARKET_BASE_URL"
       - name: Upload market artifact
         uses: actions/upload-artifact@v4
         with:

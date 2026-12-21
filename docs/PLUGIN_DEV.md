@@ -212,10 +212,10 @@ go run ./cmd/kitesign sign -key <PRIVATE_KEY> -id my-plugin -version 0.1.0 -sha2
 - 从零开始：`kite plugin new my-plugin` 生成骨架，再「插件管理 → 本地开发绑定」指向源码目录。
 - 直接改 `%APPDATA%\kite\plugins\<id>\` 下的文件，保存即生效；已打开的插件窗口顶部会提示「插件已更新，点击刷新」，不会强行刷新打断输入。
 - 无界面调试：`kite --serve` 只启动插件 HTTP 服务，打印管理页 / 各插件页（独立端口）/ 授权页 / 设置页的完整地址（含 token），可在普通浏览器或自动化工具里直接打开；不会创建窗口、不注册热键。用 `KITE_DATA_DIR=<目录>` 可隔离数据目录。
-- 冒烟测试：`go build -o kite . && node scripts/e2e-smoke.mjs`（需要 Node 22+ 与本机 Chrome / Chromium，可用 `CHROME_PATH` 指定）；它在临时数据目录里走完脚手架 → 加载 → 授权 → 设置 → KV → 存储隔离的整条链路。
-- 打包：`go run ./cmd/marketbuild -plugins plugins -out dist-market -base-url <zip 前缀>` 生成带签名的 `registry.json` 与各插件 zip（本地也可直接打包 zip 拖进管理页离线安装）。
+- 冒烟测试：`go build -o kite ./cmd/kite && node scripts/e2e-smoke.mjs`（需要 Node 22+ 与本机 Chrome / Chromium，可用 `CHROME_PATH` 指定）；它在临时数据目录里走完脚手架 → 加载 → 授权 → 设置 → KV → 存储隔离的整条链路。
+- 打包：`go run ./cmd/marketbuild -plugins cmd/kite/plugins -out dist-market -base-url <zip 前缀>` 生成带签名的 `registry.json` 与各插件 zip（本地也可直接打包 zip 拖进管理页离线安装）。
 - 如果改了插件的权限声明，需要把 `plugin.json` 的 `version` 调高：内置插件按版本升级，授权也会因权限签名变化而重新询问。
 - 应用升级新增内置插件时不用手动处理 `.seeded`：新插件的 id 不在已播种集合里，启动时会自动安装；用户卸载后（id 已记录）不会再装回。
-- 也可在仓库里写插件、复制到该目录；`plugins/` 下的 MySQL / Redis 是出厂种子（首次启动时才复制）。
+- 也可在仓库里写插件、复制到该目录；`cmd/kite/plugins/` 下的 MySQL / Redis / Docker 是出厂种子（首次启动时才复制）。
 - 调试输出可以在页面里用 `console.log`，或在 Kite 插件公共 API 返回 400 时看响应里的 `error` 字段。
 - 想卸载重来：在「插件管理」里点卸载；或用「恢复出厂插件」把内置的两个覆盖回来。

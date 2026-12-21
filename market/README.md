@@ -51,10 +51,10 @@ Kite 的插件市场是**纯静态**的：一份 `registry.json` 加上各个插
 
 ```sh
 # 生成未签名 registry（仅本地预览，Kite 会拒绝安装）
-go run ./cmd/marketbuild -plugins plugins -out dist-market -base-url http://127.0.0.1:8080
+go run ./cmd/marketbuild -plugins cmd/kite/plugins -out dist-market -base-url http://127.0.0.1:8080
 
 # 生成带签名 registry
-go run ./cmd/marketbuild -plugins plugins -out dist-market -base-url https://example.com/kite-market -key "$KITESIGN_KEY"
+go run ./cmd/marketbuild -plugins cmd/kite/plugins -out dist-market -base-url https://example.com/kite-market -key "$KITESIGN_KEY"
 ```
 
 `market/registry.example.json` 是一份格式示例。

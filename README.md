@@ -33,7 +33,7 @@ kite.exe --serve
 
 ```sh
 kite plugin new my-plugin        # 在当前目录生成插件骨架（plugin.json / index.html / style.css / app.js）
-go build -o kite . && node scripts/e2e-smoke.mjs   # 前端 e2e 冒烟：--serve + 无头 Chrome（CDP）
+go build -o kite ./cmd/kite && node scripts/e2e-smoke.mjs   # 前端 e2e 冒烟：--serve + 无头 Chrome（CDP）
 ```
 
 - 脚手架生成的骨架演示了 KV 存储、插件设置读取与剪贴板能力，可直接在「插件管理 → 本地开发绑定」指向该目录调试。
@@ -56,7 +56,7 @@ go build -o kite . && node scripts/e2e-smoke.mjs   # 前端 e2e 冒烟：--serve
 **插件存放在用户插件目录，独立于主程序；改文件即生效。**
 
 - 插件目录：`%APPDATA%\kite\plugins\<id>\`（即 `os.UserConfigDir()/kite/plugins`）
-- 出厂插件（MySQL、Redis、Docker）放在仓库 `plugins/` 里，**首次启动**时复制到用户插件目录并写 `.seeded` 标记（JSON 记录已播种过的插件 id）；此后删掉 = 卸载，不会自动装回。可在「插件管理 → 恢复出厂插件」重新覆盖。
+- 出厂插件（MySQL、Redis、Docker）放在仓库 `cmd/kite/plugins/` 里，**首次启动**时复制到用户插件目录并写 `.seeded` 标记（JSON 记录已播种过的插件 id）；此后删掉 = 卸载，不会自动装回。可在「插件管理 → 恢复出厂插件」重新覆盖。
 - **出厂插件自动升级 / 新增下发**：每次启动比较内置插件与用户目录：
   - 已安装但内置版本更高 → 自动用新版覆盖（已卸载的跳过），不会覆盖同版本下的本地修改；
   - 应用更新新增的内置插件（从未播种过，如旧版用户升级到 0.4.0 新增的 Docker）→ 自动安装；
@@ -127,7 +127,7 @@ go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.3.0 -sha256 
 ```
 
 - 页面支持：刷新市场、安装（版本不同即视为更新）、一键 / 全部更新（有更新时显示版本对比）、回滚到上一历史版本（每次安装前自动备份，最多保留 3 份）、卸载、重新扫描、恢复出厂插件、从本地 zip 安装。管理页显示插件来源标签（出厂 / 市场 / 上传 / 本地开发），并可「本地开发绑定」把某个插件 id 指向本机源码目录（改动即时热加载，绑定期间不可被市场覆盖）。
-- 市场发布工具：`go run ./cmd/marketbuild -plugins plugins -out dist-market -base-url <zip 前缀>` 生成带签名的 `registry.json` 与各插件 zip；`.github/workflows/market.yml` 在打 `market-v*` 标签或手动触发时构建产物（需配置 Secret `KITESIGN_KEY`）。
+- 市场发布工具：`go run ./cmd/marketbuild -plugins cmd/kite/plugins -out dist-market -base-url <zip 前缀>` 生成带签名的 `registry.json` 与各插件 zip；`.github/workflows/market.yml` 在打 `market-v*` 标签或手动触发时构建产物（需配置 Secret `KITESIGN_KEY`）。
 - 本地 zip 由用户主动选择，不强制签名，但安装后同样需要权限授权。
 - 安装流程：校验清单签名与摘要格式 → 下载 zip → 校验 `sha256` → 校验 `plugin.json` 的 `id` 与市场条目一致 → 拒绝 zip-slip 路径 → 解压到 `.install-*` 临时目录 → 原子替换 `plugins/<id>/` → 触发热加载。
 - 相关 API（需宿主 token）：`GET/POST /api/market/config`、`GET /api/market/list`、`POST /api/market/install`、`POST /api/market/install-upload`、`GET /api/plugins`、`POST /api/plugins/{reload,uninstall,reset-bundled,open}`、`GET/POST /api/plugins/consent`。
@@ -185,41 +185,84 @@ go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.3.0 -sha256 
 
 ## 目录结构
 
-| 路径 | 说明 |
+```text
+kite/
+├── cmd/
+│   ├── kite/                  # 应用主程序（Go 主包，mygo.config.ts 的 main）
+│   │   ├── main.go            #   启动器窗口、全局热键、IPC（Launcher）、托盘入口
+│   │   ├── plugin_*.go        #   插件宿主 / 市场 / 授权 / 通用 API / 设置 / 脚手架
+│   │   ├── plugin_mysql.go / plugin_redis.go / plugin_docker.go / plugin_llm.go
+│   │   ├── docker_client.go   #   Docker TCP/TLS/SSH 传输层
+│   │   ├── secret*.go         #   敏感字段加密（DPAPI / AES-256-GCM 回退）
+│   │   ├── settings.go / tray.go / devserver.go
+│   │   ├── *_test.go          #   Go 单测 + KITE_LIVE=1 真实服务端到端
+│   │   ├── manager/ consent/ settings/   # 内嵌宿主页面（管理 / 授权 / 设置）
+│   │   ├── plugins/           #   出厂插件源码（MySQL / Redis / Docker）
+│   │   └── assets/            #   内嵌图标（icon.png / tray.png）
+│   ├── kitesign/              # 市场签名工具（keygen / sign / verify）
+│   └── marketbuild/           # 市场打包工具（生成签名 registry.json + zip）
+├── src/ + index.html          # 启动器前端（Vite + TypeScript）
+├── resources/icon.png         # 安装包 / 应用图标（mygo 打包用）
+├── market/                    # 插件市场示例（registry.example.json + 说明）
+├── scripts/e2e-smoke.mjs      # 前端 e2e 冒烟（--serve + 无头 Chrome / CDP）
+├── docs/                      # PLUGIN_DEV.md（插件开发）、ROADMAP.md（路线图）
+├── .github/workflows/         # ci.yml（单测 + e2e）、market.yml（市场构建）
+├── mygo.config.ts / package.json / vite.config.ts / tsconfig.json
+├── go.mod / go.sum / bun.lock
+└── README.md / LICENSE
+```
+
+常用命令（仓库根目录执行）：
+
+```sh
+go build -o kite ./cmd/kite        # 编译应用（纯 Go，无 cgo）
+go test ./...                      # 全部单元测试
+go run ./cmd/marketbuild -plugins cmd/kite/plugins -out dist-market -base-url <前缀>   # 市场打包
+bun run build:web                  # 前端类型检查 + 构建到 dist/
+```
+
+`cmd/kite/` 内按主题拆文件，每个 `plugin_*.go` 对应一块能力：
+
+| 文件 | 说明 |
 |---|---|
 | `main.go` | 启动器窗口、全局热键、IPC 服务（`Launcher`） |
-| `plugin_host.go` | 插件目录种子 / 热加载 watcher / 权限校验 / 本地 HTTP / 插件与管理窗口 |
-| `plugin_market.go` | 插件管理 API、市场 registry、zip 安装（含 zip-slip 校验） |
-| `plugin_mysql.go` / `plugin_redis.go` | MySQL、Redis 插件后端 API |
-| `plugin_docker.go` / `docker_client.go` | Docker 插件后端 API（容器/镜像/卷/网络/执行命令）与 TCP/TLS/SSH（streamlocal + dial-stdio 回退）传输层 |
-| `plugin_llm.go` | OpenAI 兼容 `/chat/completions` 调用与通用模型设置 |
-| `plugin_store.go` | `%APPDATA%\kite\config.json` 读写（连接、LLM、市场、授权、快捷键） |
-| `secret.go` / `secret_windows.go` / `secret_other.go` | 敏感字段加密：Windows DPAPI / AES-256-GCM 回退，历史明文迁移 |
-| `plugin_consent.go` | 权限授权状态机、授权页接口、授权窗口 |
-| `plugin_sign.go` | 市场条目 Ed25519 签名校验 |
-| `settings.go` / `tray.go` | 设置接口与窗口、快捷键注册 / 切换、托盘图标与菜单、通知、图标资源 |
-| `p0_test.go` | P0 单元测试：加密存储、接口脱敏、授权闸门、签名校验、签名安装 |
-| `docker_test.go` | Docker 单元测试：连接脱敏、端口解析、镜像引用拆分、argv 规则、日志解复用、mock Docker API（TCP 模式全流程）、旧标记新增内置插件 |
-| `plugin_market_test.go` | zip 安装、id 校验、zip-slip 的单元测试 |
-| `plugin_kv.go` | 插件 KV 存储（`/api/kv/*`，按插件隔离） |
+| `plugin_host.go` | 插件目录种子 / 热加载 watcher / 权限校验 / 本地 HTTP / 独立 origin / 插件窗口 |
+| `plugin_market.go` | 插件管理 API、市场 registry、zip 安装 |
 | `plugin_install.go` | 市场安装（sha256 + 签名校验、备份 / 回滚、来源与更新检测） |
 | `plugin_dev.go` | 本地开发绑定（`/api/plugins/dev-links`，指向源码目录热调试） |
 | `plugin_generic.go` | 通用能力 API（剪贴板 / 通知 / 外链 / 对话框） |
 | `plugin_settings.go` | 插件设置（schema、密码加密保存、宿主 / 插件读取接口） |
 | `plugin_scaffold.go` | `kite plugin new` 脚手架（生成插件骨架模板） |
-| `plugin_ext_test.go` / `plugin_market_ext_test.go` / `plugin_scaffold_test.go` | 插件扩展 API、市场安装回滚、脚手架单测 |
-| `scripts/e2e-smoke.mjs` | 前端 e2e 冒烟（`--serve` + 无头 Chrome / CDP，CI `e2e` job 执行） |
-| `extra_test.go` | 计算器、拼音匹配、Redis 命令解析、KV、权限、出厂插件升级的单元测试 |
-| `e2e_live_test.go` | 真实 MySQL/Redis 端到端测试 + mock 大模型生成 SQL 链路（默认跳过，`KITE_LIVE=1 go test -run TestLive -v .` 开启） |
+| `plugin_kv.go` | 插件 KV 存储（`/api/kv/*`，按插件隔离） |
+| `plugin_consent.go` | 权限授权状态机、授权页接口、授权窗口 |
+| `plugin_sign.go` | 市场条目 Ed25519 签名校验 |
+| `plugin_mysql.go` / `plugin_redis.go` | MySQL、Redis 插件后端 API |
+| `plugin_docker.go` / `docker_client.go` | Docker 插件后端 API 与 TCP/TLS/SSH（streamlocal + dial-stdio 回退）传输层 |
+| `plugin_llm.go` | OpenAI 兼容 `/chat/completions` 调用与通用模型设置 |
+| `plugin_store.go` | `%APPDATA%\kite\config.json` 读写（连接、LLM、市场、授权、快捷键） |
+| `secret*.go` | 敏感字段加密：Windows DPAPI / AES-256-GCM 回退，历史明文迁移 |
+| `settings.go` / `tray.go` | 设置接口与窗口、快捷键注册 / 切换、托盘图标与菜单、通知 |
 | `devserver.go` | `kite --serve` 无界面插件服务模式（供浏览器调试 / 自动化走查） |
-| `plugins/` | 出厂插件源码（MySQL、Redis、Docker；首次启动复制到用户目录，新增内置插件会自动下发） |
-| `manager/` | 宿主自带的插件管理页面（内嵌） |
-| `consent/` / `settings/` | 权限授权页、设置页（内嵌；与插件共用 CSP 与 token 传入方式） |
+| `manager/` / `consent/` / `settings/` | 内嵌宿主页面（与插件共用 CSP 与 token 传入方式） |
+| `plugins/` | 出厂插件源码（MySQL、Redis、Docker；首次启动复制到用户目录） |
+| `assets/` | 内嵌应用图标 `icon.png` 与托盘图标 `tray.png` |
+| `p0_test.go` | P0 单元测试：加密存储、接口脱敏、授权闸门、签名校验、签名安装 |
+| `docker_test.go` | Docker 单元测试：连接脱敏、端口解析、镜像引用拆分、argv 规则、日志解复用、mock API 全流程 |
+| `plugin_ext_test.go` / `plugin_market_test.go` / `plugin_market_ext_test.go` | 插件扩展 API、市场安装回滚、zip 安装与 zip-slip 单测 |
+| `plugin_scaffold_test.go` / `plugin_isolation_test.go` | 脚手架、独立 origin、更新提示条、scope 闸门单测 |
+| `extra_test.go` | 计算器、拼音匹配、Redis 命令解析、KV、权限、出厂插件升级单测 |
+| `e2e_live_test.go` | 真实 MySQL/Redis 端到端 + mock 大模型生成 SQL（`KITE_LIVE=1 go test -run TestLive -v ./cmd/kite`） |
+
+根目录其它：
+
+| 路径 | 说明 |
+|---|---|
+| `scripts/e2e-smoke.mjs` | 前端 e2e 冒烟（`--serve` + 无头 Chrome / CDP，CI `e2e` job 执行） |
 | `cmd/kitesign/` | 插件市场发布者签名工具（keygen / sign / verify） |
-| `assets/` | 应用图标 `icon.png`（128×128）与托盘图标 `tray.png`（32×32） |
+| `cmd/marketbuild/` | 市场打包（`-plugins` 默认 `cmd/kite/plugins`） |
 | `docs/PLUGIN_DEV.md` | 插件开发指南（manifest、权限、KV、市场打包） |
 | `docs/ROADMAP.md` | 路线图与已完成项 |
-| `.github/workflows/ci.yml` | GitHub Actions CI（vet / test / typecheck / build） |
+| `.github/workflows/ci.yml` | GitHub Actions CI（vet / test / typecheck / build / e2e） |
 | `index.html` / `src/` / `src/mygo.ts` | 启动器前端（`mygo.ts` 为生成文件） |
 
 ## 真实服务端到端测试

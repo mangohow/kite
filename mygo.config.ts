@@ -4,6 +4,8 @@ export default defineConfig({
   name: "kite",
   identifier: "com.example.kite",
   version: "0.5.0",
+  // Go 主包（启动器 + 插件宿主 + 内嵌页面 / 出厂插件）位于 cmd/kite。
+  main: "./cmd/kite",
   // `mygo dev` runs devCommand and loads devUrl; `mygo build` runs
   // buildCommand and embeds frontendDist into the app.
   devUrl: "http://localhost:5173",

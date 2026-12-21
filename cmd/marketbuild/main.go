@@ -6,7 +6,7 @@
 //
 // 用法：
 //
-//	go run ./cmd/marketbuild -plugins plugins -out dist-market -base-url https://example.com/kite-market -key "$KITESIGN_KEY"
+//	go run ./cmd/marketbuild -plugins cmd/kite/plugins -out dist-market -base-url https://example.com/kite-market -key "$KITESIGN_KEY"
 package main
 
 import (
@@ -50,7 +50,7 @@ type entry struct {
 }
 
 func main() {
-	pluginsDir := flag.String("plugins", "plugins", "插件源码目录（每个子目录一个插件）")
+	pluginsDir := flag.String("plugins", "cmd/kite/plugins", "插件源码目录（每个子目录一个插件）")
 	outDir := flag.String("out", "dist-market", "输出目录")
 	baseURL := flag.String("base-url", "https://example.com/kite-market", "zip 下载地址前缀（末尾不带 /）")
 	keyB64 := flag.String("key", os.Getenv("KITESIGN_KEY"), "Ed25519 私钥 base64（也可用环境变量 KITESIGN_KEY）；不提供则生成未签名 registry（仅本地调试）")
