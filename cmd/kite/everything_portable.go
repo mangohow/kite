@@ -297,15 +297,26 @@ func bundledEsPath() string {
 	return ""
 }
 
+// defaultUserFolders 返回用户常用目录中实际存在的 Desktop / Documents / Downloads。
+func defaultUserFolders() []string {
+	var out []string
+	home, err := os.UserHomeDir()
+	if err != nil || strings.TrimSpace(home) == "" {
+		return out
+	}
+	for _, name := range []string{"Desktop", "Documents", "Downloads"} {
+		p := filepath.Join(home, name)
+		if info, err := os.Stat(p); err == nil && info.IsDir() {
+			out = append(out, filepath.Clean(p))
+		}
+	}
+	return out
+}
+
 // bundledEverythingFolders 返回内置 Everything 的文件夹索引列表：
 // 用户常用目录（桌面 / 文档 / 下载）加上配置的 fileSearchRoots，去重后保持顺序。
 func bundledEverythingFolders() []string {
-	var candidates []string
-	if home, err := os.UserHomeDir(); err == nil && strings.TrimSpace(home) != "" {
-		for _, name := range []string{"Desktop", "Documents", "Downloads"} {
-			candidates = append(candidates, filepath.Join(home, name))
-		}
-	}
+	candidates := defaultUserFolders()
 	candidates = append(candidates, normalizeSearchRoots(loadConfig().FileSearchRoots)...)
 	seen := map[string]bool{}
 	out := make([]string, 0, len(candidates))

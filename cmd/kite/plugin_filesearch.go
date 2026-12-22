@@ -51,25 +51,36 @@ type FileIndex interface {
 type fileSearchService struct{}
 
 func searchFiles(ctx context.Context, query string, kind FileKind, limit int) ([]FileResult, error) {
+	results, _, err := searchFilesWithSource(ctx, query, kind, limit)
+	return results, err
+}
+
+// searchFilesWithSource 与 searchFiles 相同，另返回命中的通道来源：
+// everything（外部 HTTP）/ es / bundled（内置 Everything）/ minimal（宿主最小索引）。
+func searchFilesWithSource(ctx context.Context, query string, kind FileKind, limit int) ([]FileResult, string, error) {
 	s := &fileSearchService{}
 	// 1. 外部 Everything HTTP（用户配置 / 常见端口）
 	if results, available, err := s.searchEverything(ctx, query, kind, limit); available {
-		return results, nil
+		return results, "everything", nil
 	} else if ctx.Err() != nil {
-		return nil, ctx.Err()
+		return nil, "", ctx.Err()
 	} else if err != nil {
 		_ = err
 	}
 	// 2. Everything 命令行（用户配置 / PATH / 内置 es.exe）：若本机已运行 Everything（通常带服务），可复用其完整索引
 	if results, available, _ := s.searchEs(ctx, query, kind, limit); available {
-		return results, nil
+		return results, "es", nil
 	}
 	// 3. 内置绿色版 Everything（无需安装；索引用户常用目录与 fileSearchRoots）
 	if results, available, _ := s.searchBundledEverything(ctx, query, kind, limit); available {
-		return results, nil
+		return results, "bundled", nil
 	}
 	// 4. 宿主最小索引
-	return s.searchMinimal(ctx, query, kind, limit)
+	results, err := s.searchMinimal(ctx, query, kind, limit)
+	if err != nil {
+		return nil, "", err
+	}
+	return results, "minimal", nil
 }
 
 func (s *fileSearchService) everythingEndpointList() []string {

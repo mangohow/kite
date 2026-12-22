@@ -15,8 +15,10 @@
 //   5. 插件页保存 KV → 通过插件 token 回读一致
 //   6. 两个插件的 localStorage 相互隔离（独立 origin）
 //   7. 设置页正常渲染快捷键；外观页不透明度滑块填充与滑块对齐
-//   8. 设置页「大模型」：添加模型（本地 mock 上游）→ 测试连接 → 保存进列表 → Key 不回显
-//   9. 插件 token 不能访问大模型管理接口、未声明权限的插件不能调用 chat / storage / schedule / commands
+//   8. 设置页「文件搜索」：保存索引目录 → 通道检测 → 测试搜索命中（最小索引来源）
+//   9. 设置页「后台任务」：空状态与宿主接口 / 插件 token 403
+//  10. 设置页「大模型」：添加模型（本地 mock 上游）→ 测试连接 → 保存进列表 → Key 不回显
+//  11. 插件 token 不能访问大模型 / 文件设置 / 任务管理接口、未声明权限的插件不能调用 chat / storage / schedule / commands
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -607,7 +609,70 @@ async function main() {
     });
     check(llmChatDeny.status === 403, "未声明 llm 权限的插件调用 chat 被拒绝", `HTTP ${llmChatDeny.status}`);
 
-    // ---- 11. 页面异常兜底 ----
+    // ---- 11. 设置页「文件搜索」与「后台任务」 ----
+    const searchRoot = path.join(tmp, "search-root-e2e");
+    fs.mkdirSync(searchRoot, { recursive: true });
+    fs.writeFileSync(path.join(searchRoot, "e2e-report.txt"), "kite e2e file", "utf8");
+    const saveFiles = await httpJSON(`${hostBase}/api/settings/files`, {
+      method: "POST",
+      token: hostToken,
+      body: { roots: [searchRoot], everythingHost: "127.0.0.1", everythingPort: 1, esPath: "" },
+    });
+    check(
+      saveFiles.status === 200 && saveFiles.data.ok === true && saveFiles.data.roots.length === 1,
+      "POST /api/settings/files 保存索引目录与通道配置",
+      `HTTP ${saveFiles.status}`,
+    );
+    const filesDeny = await httpJSON(`${hostBase}/api/settings/files`, { token: demoAToken });
+    check(filesDeny.status === 403, "插件 token 访问文件搜索设置被拒绝", `HTTP ${filesDeny.status}`);
+
+    await settingsPage.eval('document.querySelector(\'.tab[data-tab="files"]\').click(), true');
+    await settingsPage.waitFor(
+      '!document.querySelector("#panel-files").hidden && document.querySelectorAll("#filesChannels .chan-card").length === 4 && document.querySelector("#filesRootList").innerText.includes("search-root-e2e")',
+      8000,
+      "设置页文件搜索页签加载",
+    );
+    await settingsPage.waitFor(
+      '!document.querySelector("#filesChannels").innerText.includes("未检测")',
+      8000,
+      "文件搜索通道自动检测完成",
+    );
+    const filesText = await settingsPage.eval('document.querySelector("#filesChannels").innerText');
+    check(
+      filesText.includes("内置绿色版 Everything") && filesText.includes("未启用") && filesText.includes("外部 Everything HTTP"),
+      "文件搜索页展示内置 Everything / 外部 HTTP / es.exe / 最小索引通道",
+    );
+    await settingsPage.eval(`(() => {
+      const el = document.querySelector("#fileTestQuery");
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      set.call(el, "e2e-report");
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      document.querySelector("#btnFileSearchTest").click();
+      return true;
+    })()`);
+    await settingsPage.waitFor(
+      'document.querySelector("#fileTestResult").innerText.includes("e2e-report.txt") && document.querySelector("#fileTestResult").innerText.includes("宿主最小索引")',
+      10000,
+      "文件搜索测试命中并显示来源",
+    );
+    check(true, "设置页测试搜索命中 e2e-report.txt（来源：宿主最小索引）");
+
+    await settingsPage.eval('document.querySelector(\'.tab[data-tab="schedules"]\').click(), true');
+    await settingsPage.waitFor(
+      '!document.querySelector("#panel-schedules").hidden && !document.querySelector("#schedEmpty").hidden && document.querySelector("#schedSummary").innerText.includes("任务")',
+      8000,
+      "设置页后台任务页签空状态",
+    );
+    const schedHost = await httpJSON(`${hostBase}/api/schedules`, { token: hostToken });
+    check(
+      schedHost.status === 200 && schedHost.data.ok === true && Array.isArray(schedHost.data.tasks) && schedHost.data.tasks.length === 0,
+      "GET /api/schedules 宿主返回任务列表",
+      `HTTP ${schedHost.status}`,
+    );
+    const schedDeny = await httpJSON(`${hostBase}/api/schedules`, { token: demoAToken });
+    check(schedDeny.status === 403, "插件 token 访问后台任务管理被拒绝", `HTTP ${schedDeny.status}`);
+
+    // ---- 12. 页面异常兜底 ----
     check(pageErrors.length === 0, "页面无未捕获异常", pageErrors.join(" | "));
   } finally {
     try {

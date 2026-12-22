@@ -215,6 +215,25 @@ func scheduleSetLastRun(pluginID, code string, ms int64, disable bool) error {
 	return err
 }
 
+func scheduleSetEnabled(pluginID, code string, enabled bool) error {
+	db, err := ensureHostDB()
+	if err != nil {
+		return err
+	}
+	v := 0
+	if enabled {
+		v = 1
+	}
+	res, err := db.Exec("UPDATE plugin_schedules SET enabled = ?, updated_at = ? WHERE plugin_id = ? AND code = ?", v, time.Now().UnixMilli(), pluginID, code)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
 func scheduleInsertRun(pluginID, code string, startedAt int64, status string) (int64, error) {
 	db, err := ensureHostDB()
 	if err != nil {
@@ -242,6 +261,11 @@ func scheduleInsertPlainRun(pluginID, code string, startedAt, finishedAt int64, 
 
 // scheduleRuns 返回某个插件的执行记录（新的在前，最多 limit 条）。
 func scheduleRuns(pluginID string, limit int) ([]ScheduleRun, error) {
+	return scheduleRunsFilter(pluginID, "", limit)
+}
+
+// scheduleRunsFilter 按插件 / 任务 code 过滤执行记录（pluginID 或 code 为空表示不过滤）。
+func scheduleRunsFilter(pluginID, code string, limit int) ([]ScheduleRun, error) {
 	db, err := ensureHostDB()
 	if err != nil {
 		return nil, err
@@ -249,11 +273,15 @@ func scheduleRuns(pluginID string, limit int) ([]ScheduleRun, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
-	q := "SELECT id, plugin_id, code, started_at, finished_at, status, error_message, duration_ms FROM plugin_schedule_runs"
+	q := "SELECT id, plugin_id, code, started_at, finished_at, status, error_message, duration_ms FROM plugin_schedule_runs WHERE 1=1"
 	args := []any{}
 	if pluginID != "" {
-		q += " WHERE plugin_id = ?"
+		q += " AND plugin_id = ?"
 		args = append(args, pluginID)
+	}
+	if code != "" {
+		q += " AND code = ?"
+		args = append(args, code)
 	}
 	q += " ORDER BY id DESC LIMIT ?"
 	args = append(args, limit)
@@ -515,8 +543,14 @@ func triggerSchedule(pluginID, code string, nowMs int64) {
 	go dispatchSchedule(s)
 }
 
-// dispatchSchedule 执行一次触发：并发超限直接记录 skipped，否则在 goroutine 中执行并写记录。
+// dispatchSchedule 执行一次触发并记录运行结果（异步调用方通常用 go dispatchSchedule）。
 func dispatchSchedule(s *PluginSchedule) {
+	_, _, _ = dispatchScheduleSync(s)
+}
+
+// dispatchScheduleSync 同步执行一次任务调度：并发超限直接记录 skipped；
+// 否则在调用方 goroutine 中执行并写入执行记录，返回最终状态、错误与耗时（宿主设置页「立即运行」复用）。
+func dispatchScheduleSync(s *PluginSchedule) (status, errMsg string, durationMS int64) {
 	key := schedKey(s.PluginID, s.Code)
 	nowMs := time.Now().UnixMilli()
 	sched.mu.Lock()
@@ -524,8 +558,9 @@ func dispatchSchedule(s *PluginSchedule) {
 	if sched.running[key] >= limit {
 		running := sched.running[key]
 		sched.mu.Unlock()
-		scheduleInsertPlainRun(s.PluginID, s.Code, nowMs, nowMs, "skipped", fmt.Sprintf("并发上限（%d）已达，当前运行 %d 个", limit, running), 0)
-		return
+		msg := fmt.Sprintf("并发上限（%d）已达，当前运行 %d 个", limit, running)
+		scheduleInsertPlainRun(s.PluginID, s.Code, nowMs, nowMs, "skipped", msg, 0)
+		return "skipped", msg, 0
 	}
 	sched.running[key]++
 	sched.mu.Unlock()
@@ -542,7 +577,7 @@ func dispatchSchedule(s *PluginSchedule) {
 		log.Printf("kite: schedule %s/%s insert run: %v", s.PluginID, s.Code, err)
 	}
 	start := time.Now()
-	status, errMsg := runScheduleProtected(s)
+	status, errMsg = runScheduleProtected(s)
 	finish := time.Now()
 	duration := finish.Sub(start).Milliseconds()
 	if status == "" {
@@ -553,6 +588,7 @@ func dispatchSchedule(s *PluginSchedule) {
 	} else {
 		scheduleInsertPlainRun(s.PluginID, s.Code, start.UnixMilli(), finish.UnixMilli(), status, errMsg, duration)
 	}
+	return status, errMsg, duration
 }
 
 func runScheduleProtected(s *PluginSchedule) (status, errMsg string) {

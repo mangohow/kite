@@ -1013,6 +1013,8 @@ func startPluginServer() {
 	registerKVRoutes(mux)
 	registerConsentRoutes(mux)
 	registerSettingsRoutes(mux)
+	registerFileSettingsRoutes(mux)
+	registerScheduleAdminRoutes(mux)
 	registerAppearanceRoutes(mux)
 	registerPluginSettingsRoutes(mux)
 	registerGenericRoutes(mux)

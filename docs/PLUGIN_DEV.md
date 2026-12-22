@@ -158,6 +158,15 @@ await api("/api/plugin/settings", { values: { greeting: "晚上好" } });  // PO
 - `password` 类型加密落盘（DPAPI / AES-256-GCM），宿主接口只返回 `secretsSet`，更新时留空表示保持原值（插件页 `GET /api/plugin/settings` 返回自身生效值；`POST` 响应同样不回显 `password` 以外的脱敏信息由调用方按需处理）。
 - 插件设置只有该插件自己的 token 与宿主页面能读写；插件 token 访问 `/api/plugins/*` 一律 403。
 
+### 宿主设置页管理接口（仅宿主 token）
+
+以下接口只供 Kite 设置页调用，插件 token 一律返回 403：
+
+- `GET/POST /api/settings/files`：读取 / 保存文件搜索配置（`roots`、`everythingHost`、`everythingPort`、`esPath`），保存时校验目录存在、端口范围与 es 文件，并返回内置 Everything 状态 / 默认目录 / 生效索引目录。
+- `POST /api/settings/files/test`：检测索引通道（`{channels:{everything,bundled,es,roots}}`）；带 `query` 时按已保存配置真实搜索并返回 `{ok, source:"everything"|"es"|"bundled"|"minimal", results}`。
+- `GET /api/schedules`：插件后台任务列表（触发规则、payload 预览、启用状态、下次运行、上次运行、插件可用性、状态统计）。
+- `POST /api/schedules/toggle` `{pluginId, code, enabled}`；`POST /api/schedules/run` `{pluginId, code}`（同步执行一次任务并记录，返回 `{status, error, durationMs}`，不改变下次计划时间）；`POST /api/schedules/delete` `{pluginId, code}`（删除任务定义与运行记录）；`GET /api/schedules/runs?pluginId=&code=&limit=`。
+
 ### 通用能力 API（按 scope 授权）
 
 ```js

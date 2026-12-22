@@ -87,6 +87,8 @@ func setupSubsystemHarness(t *testing.T) *subsystemHarness {
 	registerCommandRoutes(mux)
 	registerPluginSettingsRoutes(mux)
 	registerPluginManageRoutes(mux)
+	registerFileSettingsRoutes(mux)
+	registerScheduleAdminRoutes(mux)
 	h := &subsystemHarness{
 		mux:         mux,
 		demoToken:   pluginToken("demo"),
@@ -1391,6 +1393,278 @@ func TestEverythingHTTPRealFormatAndBundledConfig(t *testing.T) {
 	info := bundledEverythingInfo()
 	if info["enabled"] != false || info["ready"] != false {
 		t.Fatalf("bundled info before start = %v", info)
+	}
+}
+
+// ---------- 设置页：文件搜索与后台任务管理接口 ----------
+
+func TestFileSettingsAdminAPI(t *testing.T) {
+	h := setupSubsystemHarness(t)
+
+	// 宿主读取配置与内置 Everything 状态
+	code, out := h.do(t, "GET", "/api/settings/files", h.hostToken, nil)
+	if code != 200 || out["platform"] == "" || out["maxRoots"] != float64(32) {
+		t.Fatalf("GET file settings = %d %v", code, out)
+	}
+	if _, ok := out["bundled"].(map[string]any); !ok {
+		t.Fatalf("file settings missing bundled info: %v", out)
+	}
+	if roots, _ := out["roots"].([]any); len(roots) != 0 {
+		t.Fatalf("initial roots = %v", out["roots"])
+	}
+	// 插件 token 不可访问
+	if code, _ := h.do(t, "GET", "/api/settings/files", h.demoToken, nil); code != 403 {
+		t.Fatalf("plugin GET file settings = %d, want 403", code)
+	}
+	if code, _ := h.do(t, "POST", "/api/settings/files", h.demoToken, map[string]any{"roots": []string{}}); code != 403 {
+		t.Fatalf("plugin POST file settings = %d, want 403", code)
+	}
+
+	// 准备搜索根目录、测试文件与伪 es.exe
+	root := t.TempDir()
+	sub := filepath.Join(root, "docs")
+	_ = os.MkdirAll(sub, 0o755)
+	report := filepath.Join(root, "report-admin.txt")
+	if err := os.WriteFile(report, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fakeEs := filepath.Join(root, "es.exe")
+	if err := os.WriteFile(fakeEs, []byte("stub"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// 校验失败路径
+	if code, out := h.do(t, "POST", "/api/settings/files", h.hostToken, map[string]any{"roots": []string{filepath.Join(root, "missing")}}); code != 400 || !strings.Contains(fmt.Sprint(out["error"]), "不存在") {
+		t.Fatalf("missing root = %d %v", code, out)
+	}
+	if code, _ := h.do(t, "POST", "/api/settings/files", h.hostToken, map[string]any{"everythingPort": 70000}); code != 400 {
+		t.Fatalf("bad port should 400, got %d", code)
+	}
+	if code, _ := h.do(t, "POST", "/api/settings/files", h.hostToken, map[string]any{"everythingHost": "http://127.0.0.1"}); code != 400 {
+		t.Fatalf("bad host should 400, got %d", code)
+	}
+	if code, _ := h.do(t, "POST", "/api/settings/files", h.hostToken, map[string]any{"esPath": sub}); code != 400 {
+		t.Fatalf("directory esPath should 400, got %d", code)
+	}
+
+	// 保存：目录去重归一化 + 外部 Everything + es.exe
+	code, out = h.do(t, "POST", "/api/settings/files", h.hostToken, map[string]any{
+		"roots": []string{root, root, " "}, "everythingHost": "127.0.0.1", "everythingPort": 12345, "esPath": fakeEs,
+	})
+	if code != 200 || out["ok"] != true {
+		t.Fatalf("save file settings = %d %v", code, out)
+	}
+	if roots, _ := out["roots"].([]any); len(roots) != 1 || roots[0] != root {
+		t.Fatalf("saved roots = %v", out["roots"])
+	}
+	cfg := loadConfig()
+	if len(cfg.FileSearchRoots) != 1 || cfg.EverythingHost != "127.0.0.1" || cfg.EverythingPort != 12345 || cfg.EsPath != fakeEs {
+		t.Fatalf("persisted config = roots=%v host=%q port=%d es=%q", cfg.FileSearchRoots, cfg.EverythingHost, cfg.EverythingPort, cfg.EsPath)
+	}
+
+	// 通道检测（无 query）：返回 everything / bundled / es / roots
+	code, out = h.do(t, "POST", "/api/settings/files/test", h.hostToken, map[string]any{})
+	if code != 200 || out["ok"] != true {
+		t.Fatalf("channels test = %d %v", code, out)
+	}
+	chs, _ := out["channels"].(map[string]any)
+	if chs == nil {
+		t.Fatalf("missing channels: %v", out)
+	}
+	for _, k := range []string{"everything", "bundled", "es", "roots"} {
+		if _, ok := chs[k]; !ok {
+			t.Errorf("channels missing %s: %v", k, chs)
+		}
+	}
+	if ev, _ := chs["everything"].(map[string]any); ev["available"] != false {
+		t.Errorf("everything should be unavailable in test: %v", ev)
+	}
+	if es, _ := chs["es"].(map[string]any); es["available"] != true || es["path"] != fakeEs {
+		t.Errorf("es channel = %v", es)
+	}
+	if code, _ := h.do(t, "POST", "/api/settings/files/test", h.demoToken, map[string]any{}); code != 403 {
+		t.Fatalf("plugin channels test = %d, want 403", code)
+	}
+	if code, _ := h.do(t, "GET", "/api/settings/files/test", h.hostToken, nil); code != 405 {
+		t.Fatalf("GET file test = %d, want 405", code)
+	}
+
+	// 测试搜索：强制外部 HTTP 不可达、es 不存在（mock 无真实 es），走最小索引并返回来源
+	if _, err := updateConfig(func(c *AppConfig) {
+		c.EverythingHost = "127.0.0.1"
+		c.EverythingPort = 1
+		c.EsPath = filepath.Join(root, "missing-es.exe")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	code, out = h.do(t, "POST", "/api/settings/files/test", h.hostToken, map[string]any{"query": "report-admin"})
+	if code != 200 || out["ok"] != true || out["source"] != "minimal" {
+		t.Fatalf("test search = %d %v", code, out)
+	}
+	results, _ := out["results"].([]any)
+	if len(results) != 1 {
+		t.Fatalf("test search results = %v", out["results"])
+	}
+	if r0, _ := results[0].(map[string]any); r0["path"] != report || r0["name"] != "report-admin.txt" {
+		t.Fatalf("test search result = %v", r0)
+	}
+	if code, _ := h.do(t, "POST", "/api/settings/files/test", h.hostToken, map[string]any{"query": "bad\nquery"}); code != 400 {
+		t.Fatalf("bad query control char should 400, got %d", code)
+	}
+
+	// 清除配置（端口 0、空目录、空 es）
+	code, out = h.do(t, "POST", "/api/settings/files", h.hostToken, map[string]any{
+		"roots": []string{}, "everythingHost": "", "everythingPort": 0, "esPath": "",
+	})
+	if code != 200 || out["ok"] != true {
+		t.Fatalf("clear file settings = %d %v", code, out)
+	}
+	cfg = loadConfig()
+	if len(cfg.FileSearchRoots) != 0 || cfg.EverythingHost != "" || cfg.EverythingPort != 0 || cfg.EsPath != "" {
+		t.Fatalf("cleared config = %+v", cfg)
+	}
+}
+
+func TestScheduleAdminAPI(t *testing.T) {
+	h := setupSubsystemHarness(t)
+	oldHidden := scheduleRunHidden
+	t.Cleanup(func() { scheduleRunHidden = oldHidden })
+
+	// 插件注册两条任务（both 模式 + host 模式）
+	if code, out := h.do(t, "POST", "/api/schedule/register", h.demoToken, map[string]any{"code": "adm1", "interval": 60000, "mode": "both"}); code != 200 {
+		t.Fatalf("register adm1 = %d %v", code, out)
+	}
+	if code, out := h.do(t, "POST", "/api/schedule/register", h.demoToken, map[string]any{"code": "adm2", "cron": "*/5 * * * *", "mode": "host", "payload": map[string]any{"x": 1}}); code != 200 {
+		t.Fatalf("register adm2 = %d %v", code, out)
+	}
+
+	// 列表：宿主可读，插件不可读
+	if code, _ := h.do(t, "GET", "/api/schedules", h.demoToken, nil); code != 403 {
+		t.Fatalf("plugin list schedules = %d, want 403", code)
+	}
+	code, out := h.do(t, "GET", "/api/schedules", h.hostToken, nil)
+	if code != 200 || out["ok"] != true {
+		t.Fatalf("list schedules = %d %v", code, out)
+	}
+	tasks, _ := out["tasks"].([]any)
+	if len(tasks) != 2 {
+		t.Fatalf("tasks len = %d %v", len(tasks), tasks)
+	}
+	byCode := map[string]map[string]any{}
+	for _, it := range tasks {
+		m, _ := it.(map[string]any)
+		byCode[fmt.Sprint(m["code"])] = m
+	}
+	t1, t2 := byCode["adm1"], byCode["adm2"]
+	if t1["pluginName"] != "Demo" || t1["enabled"] != true || t1["mode"] != "both" || t1["pluginAvailable"] != true || t1["nextRunAt"].(float64) <= 0 {
+		t.Fatalf("adm1 task = %v", t1)
+	}
+	if t2["cron"] != "*/5 * * * *" || t2["mode"] != "host" || !strings.Contains(fmt.Sprint(t2["payloadPreview"]), `"x":1`) {
+		t.Fatalf("adm2 task = %v", t2)
+	}
+	stats, _ := out["stats"].(map[string]any)
+	if stats["total"] != float64(2) || stats["enabled"] != float64(2) || out["maxConcurrent"] != float64(1) || out["timeoutSec"] != float64(60) {
+		t.Fatalf("schedules stats = %v timeout=%v", stats, out["timeoutSec"])
+	}
+
+	// 暂停 / 启用
+	if code, _ := h.do(t, "POST", "/api/schedules/toggle", h.demoToken, map[string]any{"pluginId": "demo", "code": "adm1", "enabled": false}); code != 403 {
+		t.Fatalf("plugin toggle = %d, want 403", code)
+	}
+	code, out = h.do(t, "POST", "/api/schedules/toggle", h.hostToken, map[string]any{"pluginId": "demo", "code": "adm1", "enabled": false})
+	if code != 200 || out["enabled"] != false || out["nextRunAt"] != float64(0) {
+		t.Fatalf("toggle disable = %d %v", code, out)
+	}
+	if s, _ := scheduleGet("demo", "adm1"); s == nil || s.Enabled {
+		t.Fatalf("adm1 should be disabled in DB: %+v", s)
+	}
+	if code, out := h.do(t, "POST", "/api/schedules/toggle", h.hostToken, map[string]any{"pluginId": "demo", "code": "adm1", "enabled": true}); code != 200 || out["enabled"] != true || out["nextRunAt"].(float64) <= 0 {
+		t.Fatalf("toggle enable = %d %v", code, out)
+	}
+	if code, _ := h.do(t, "POST", "/api/schedules/toggle", h.hostToken, map[string]any{"pluginId": "demo", "code": "missing", "enabled": true}); code != 404 {
+		t.Fatalf("toggle missing = %d, want 404", code)
+	}
+
+	// 立即运行（同步，both 模式无活跃页 → 隐藏页桩）
+	var gotRun *PluginSchedule
+	scheduleRunHidden = func(ctx context.Context, pluginID string, s *PluginSchedule) (string, string) {
+		gotRun = s
+		return "success", ""
+	}
+	code, out = h.do(t, "POST", "/api/schedules/run", h.hostToken, map[string]any{"pluginId": "demo", "code": "adm1"})
+	if code != 200 || out["ok"] != true || out["status"] != "success" || out["durationMs"].(float64) < 0 {
+		t.Fatalf("run adm1 = %d %v", code, out)
+	}
+	if gotRun == nil || gotRun.Code != "adm1" {
+		t.Fatalf("manual run did not dispatch plugin schedule: %+v", gotRun)
+	}
+	// 失败结果
+	scheduleRunHidden = func(ctx context.Context, pluginID string, s *PluginSchedule) (string, string) {
+		return "failure", "boom"
+	}
+	code, out = h.do(t, "POST", "/api/schedules/run", h.hostToken, map[string]any{"pluginId": "demo", "code": "adm1"})
+	if code != 200 || out["ok"] != false || out["status"] != "failure" || out["error"] != "boom" {
+		t.Fatalf("run adm1 failure = %d %v", code, out)
+	}
+	if code, _ := h.do(t, "POST", "/api/schedules/run", h.demoToken, map[string]any{"pluginId": "demo", "code": "adm1"}); code != 403 {
+		t.Fatalf("plugin run = %d, want 403", code)
+	}
+	if code, _ := h.do(t, "POST", "/api/schedules/run", h.hostToken, map[string]any{"pluginId": "demo", "code": "missing"}); code != 404 {
+		t.Fatalf("run missing = %d, want 404", code)
+	}
+
+	// 运行记录与列表 lastRun
+	code, out = h.do(t, "GET", "/api/schedules/runs?pluginId=demo&code=adm1&limit=10", h.hostToken, nil)
+	if code != 200 {
+		t.Fatalf("runs list = %d %v", code, out)
+	}
+	runs, _ := out["runs"].([]any)
+	if len(runs) != 2 {
+		t.Fatalf("runs len = %d %v", len(runs), runs)
+	}
+	r0, _ := runs[0].(map[string]any)
+	if r0["status"] != "failure" || r0["error"] != "boom" || r0["code"] != "adm1" {
+		t.Fatalf("latest run = %v", r0)
+	}
+	if r1, _ := runs[1].(map[string]any); r1["status"] != "success" {
+		t.Fatalf("older run = %v", r1)
+	}
+	if code, _ := h.do(t, "GET", "/api/schedules/runs?pluginId=demo&code=adm1", h.demoToken, nil); code != 403 {
+		t.Fatalf("plugin runs = %d, want 403", code)
+	}
+	code, out = h.do(t, "GET", "/api/schedules", h.hostToken, nil)
+	for _, it := range out["tasks"].([]any) {
+		m, _ := it.(map[string]any)
+		if m["code"] == "adm1" {
+			lr, _ := m["lastRun"].(map[string]any)
+			if lr["status"] != "failure" || lr["error"] != "boom" {
+				t.Fatalf("list lastRun = %v", m["lastRun"])
+			}
+		}
+	}
+	stats, _ = out["stats"].(map[string]any)
+	sc, _ := stats["statusCounts"].(map[string]any)
+	if sc["success"] != float64(1) || sc["failure"] != float64(1) {
+		t.Fatalf("status counts = %v", sc)
+	}
+
+	// 删除（连带历史记录）
+	if code, _ := h.do(t, "POST", "/api/schedules/delete", h.demoToken, map[string]any{"pluginId": "demo", "code": "adm1"}); code != 403 {
+		t.Fatalf("plugin delete = %d, want 403", code)
+	}
+	code, out = h.do(t, "POST", "/api/schedules/delete", h.hostToken, map[string]any{"pluginId": "demo", "code": "adm1"})
+	if code != 200 || out["ok"] != true {
+		t.Fatalf("delete adm1 = %d %v", code, out)
+	}
+	if s, _ := scheduleGet("demo", "adm1"); s != nil {
+		t.Fatalf("adm1 still exists after delete: %+v", s)
+	}
+	if runs, _ := scheduleRunsFilter("demo", "adm1", 10); len(runs) != 0 {
+		t.Fatalf("adm1 runs not deleted: %v", runs)
+	}
+	code, out = h.do(t, "GET", "/api/schedules", h.hostToken, nil)
+	if len(out["tasks"].([]any)) != 1 {
+		t.Fatalf("tasks after delete = %v", out["tasks"])
 	}
 }
 
