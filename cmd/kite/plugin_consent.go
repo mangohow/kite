@@ -104,6 +104,8 @@ func permissionInfo(scope string) permScopeInfo {
 		return permScopeInfo{scope, "命令补全", "向启动器的 > 命令系统注册命令，并在用户选中时收到执行回调"}
 	case "auth":
 		return permScopeInfo{scope, "第三方账号授权", "通过宿主 OAuth 流程连接第三方服务（如 GitLab）；令牌保存在宿主系统凭据中，插件拿不到原始令牌"}
+	case "gitlab":
+		return permScopeInfo{scope, "GitLab 集成", "使用 GitLab OAuth 授权访问你的 GitLab 账号：搜索并在浏览器中打开你有权限访问的项目"}
 	case "files":
 		return permScopeInfo{scope, "文件搜索", "使用宿主文件索引（Everything / es.exe / 配置目录）搜索本机文件与文件夹"}
 	default:

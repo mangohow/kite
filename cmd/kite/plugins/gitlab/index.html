@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GitLab</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <path fill="currentColor" d="M32 52 12.5 38l4.4-18.6a1.9 1.9 0 0 1 3.7 0L24 32h16l3.4-12.6a1.9 1.9 0 0 1 3.7 0L51.5 38z" />
+            <path fill="rgba(255,255,255,.75)" d="M32 52 24 32h16z" />
+          </svg>
+        </span>
+        <div class="brand-text">
+          <b>GitLab</b>
+          <span class="status-pill" id="statusPill">读取中…</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="btn primary" id="btnAuth" type="button">授权 GitLab</button>
+        <button class="btn ghost" id="btnLogout" type="button" hidden>退出登录</button>
+        <button class="btn ghost icon-only" id="btnRefresh" title="刷新授权与项目" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="card search-card">
+        <div class="card-head">
+          <div>
+            <h2>项目搜索</h2>
+            <p class="sub">也可以在启动器输入 <code>&gt;glb:关键词</code> 或 <code>glb 关键词</code> 直接搜索</p>
+          </div>
+          <span class="count" id="searchCount"></span>
+        </div>
+        <form class="search-bar" id="searchForm">
+          <div class="search-input">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="M16 16l4.5 4.5" />
+            </svg>
+            <input id="projectQuery" type="text" placeholder="输入项目名称或路径关键词，例如 billing 或 team/app" autocomplete="off" spellcheck="false" />
+          </div>
+          <button class="btn primary" id="btnSearch" type="submit">搜索</button>
+          <button class="btn ghost" id="btnMyProjects" type="button">我的项目</button>
+        </form>
+        <div class="result-area" id="resultArea"></div>
+      </section>
+
+      <aside class="side">
+        <section class="card auth-card">
+          <div class="card-head">
+            <h2>授权状态</h2>
+            <span class="tag" id="authTag">未授权</span>
+          </div>
+          <div class="kv"><span>当前账号</span><b id="accountText">—</b></div>
+          <div class="kv"><span>GitLab 地址</span><b id="serverText" class="mono">—</b></div>
+          <div class="kv"><span>OAuth 应用</span><b id="configText">—</b></div>
+          <p class="hint" id="authHint"></p>
+        </section>
+
+        <section class="card config-card">
+          <div class="card-head">
+            <h2>OAuth 应用设置</h2>
+            <span class="tag soft">环境变量优先</span>
+          </div>
+          <form id="configForm" class="config-form">
+            <label class="field">
+              <span>GitLab 地址</span>
+              <input id="cfgBaseUrl" type="text" placeholder="https://gitlab.com" spellcheck="false" autocomplete="off" />
+            </label>
+            <label class="field">
+              <span>Client ID</span>
+              <input id="cfgClientId" type="text" placeholder="OAuth 应用 Client ID" spellcheck="false" autocomplete="off" />
+            </label>
+            <label class="field">
+              <span>Client Secret</span>
+              <input id="cfgClientSecret" type="password" placeholder="OAuth 应用 Client Secret" autocomplete="off" />
+            </label>
+            <label class="field">
+              <span>授权范围</span>
+              <input id="cfgScopes" type="text" placeholder="api read_user" spellcheck="false" autocomplete="off" />
+            </label>
+            <div class="form-foot">
+              <button class="btn primary" type="submit" id="btnSaveConfig">保存设置</button>
+              <span class="hint" id="configHint">也可用环境变量 KITE_GITLAB_* 覆盖</span>
+            </div>
+          </form>
+        </section>
+      </aside>
+    </main>
+
+    <div id="toast" class="toast" hidden></div>
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -203,6 +203,7 @@ const BUNDLED = [
   { id: "mysql", name: "MySQL", desc: "管理 MySQL 连接，浏览库表、执行 SQL，支持用自然语言生成 SQL。" },
   { id: "redis", name: "Redis", desc: "浏览与操作 Redis：SCAN、全类型详情、命令台与连接管理。" },
   { id: "docker", name: "Docker", desc: "通过 SSH / TCP 连接远程 Docker，管理容器、镜像、卷与网络。" },
+  { id: "gitlab", name: "GitLab", desc: "OAuth 授权 GitLab，在启动器 > 命令或插件页搜索项目并在浏览器打开。" },
 ];
 
 function renderBundle() {

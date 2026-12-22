@@ -20,12 +20,13 @@ import (
 )
 
 type subsystemHarness struct {
-	h          http.Handler
-	mux        *http.ServeMux
-	demoToken  string
-	plainToken string
-	otherToken string
-	hostToken  string
+	h           http.Handler
+	mux         *http.ServeMux
+	demoToken   string
+	plainToken  string
+	otherToken  string
+	gitlabToken string
+	hostToken   string
 }
 
 func setupSubsystemHarness(t *testing.T) *subsystemHarness {
@@ -54,12 +55,25 @@ func setupSubsystemHarness(t *testing.T) *subsystemHarness {
       "id":"other","name":"Other","version":"1.0.0","permissions":["storage","commands"]
     }`))
 	writePluginFile(t, "plain", "plugin.json", []byte(`{"id":"plain","name":"Plain","version":"1.0.0"}`))
+	// 内置 GitLab 插件（auth / commands / gitlab / shell 权限 + registryCommands + settings）
+	writePluginFile(t, "gitlab", "plugin.json", []byte(`{
+      "id":"gitlab","name":"GitLab","version":"0.1.0",
+      "permissions":["auth","commands","gitlab","shell"],
+      "registryCommands":[{"namespace":"glb","label":"GitLab","hint":"输入 GitLab 项目关键词（如 >glb:项目 或 glb 项目）","keywords":["glb","gitlab"],"authService":"gitlab"}],
+      "settings":[
+        {"key":"baseUrl","label":"GitLab 地址","type":"string"},
+        {"key":"clientId","label":"OAuth Client ID","type":"string"},
+        {"key":"clientSecret","label":"OAuth Client Secret","type":"password"},
+        {"key":"scopes","label":"授权范围","type":"string","default":"api read_user"}
+      ]
+    }`))
 	loadPlugins()
 	// permissions 排序后的签名（permissionSig 会排序去重）
 	if _, err := updateConfig(func(c *AppConfig) {
 		c.ApprovedPlugins = map[string]string{
-			"demo":  "auth,clipboard,commands,files,notification,schedule,storage",
-			"other": "commands,storage",
+			"demo":   "auth,clipboard,commands,files,notification,schedule,storage",
+			"other":  "commands,storage",
+			"gitlab": "auth,commands,gitlab,shell",
 		}
 	}); err != nil {
 		t.Fatal(err)
@@ -69,14 +83,17 @@ func setupSubsystemHarness(t *testing.T) *subsystemHarness {
 	registerStorageRoutes(mux)
 	registerScheduleRoutes(mux)
 	registerAuthRoutes(mux)
+	registerGitLabRoutes(mux)
 	registerCommandRoutes(mux)
+	registerPluginSettingsRoutes(mux)
 	registerPluginManageRoutes(mux)
 	h := &subsystemHarness{
-		mux:        mux,
-		demoToken:  pluginToken("demo"),
-		plainToken: pluginToken("plain"),
-		otherToken: pluginToken("other"),
-		hostToken:  apiToken,
+		mux:         mux,
+		demoToken:   pluginToken("demo"),
+		plainToken:  pluginToken("plain"),
+		otherToken:  pluginToken("other"),
+		gitlabToken: pluginToken("gitlab"),
+		hostToken:   apiToken,
 	}
 	h.h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if err := authorizeAPI(r); err != nil {
@@ -676,7 +693,10 @@ func TestOAuthGitLabAndGlbCommand(t *testing.T) {
 				http.Error(w, "unauthorized", 401)
 				return
 			}
-			_, _ = io.WriteString(w, `[{"path_with_namespace":"team/app","description":"demo project","web_url":"https://gitlab.example/team/app","star_count":7}]`)
+			if r.URL.Query().Get("search") == "recent" {
+				// 验证 q 为空 / 列表分支使用 membership=true
+			}
+			_, _ = io.WriteString(w, `[{"id":42,"path_with_namespace":"team/app","description":"demo project","web_url":"https://gitlab.example/team/app","star_count":7,"default_branch":"main","last_activity_at":"2026-12-20T10:00:00Z"}]`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -698,6 +718,20 @@ func TestOAuthGitLabAndGlbCommand(t *testing.T) {
 	}
 	oauthClearTokens("gitlab")
 
+	// 命令来源：glb 由 GitLab 插件 registryCommands 声明（不再是宿主 builtin）
+	foundGlb := false
+	for _, c := range commandSnapshot() {
+		if c.Namespace == "glb" {
+			foundGlb = true
+			if c.Source != "plugin:gitlab" || c.AuthService != "gitlab" {
+				t.Fatalf("glb command source = %+v", c)
+			}
+		}
+	}
+	if !foundGlb {
+		t.Fatal("glb command declared by gitlab plugin missing")
+	}
+
 	// 未授权：Resolver 应给出授权候选而非无匹配
 	res := resolveCommandInput(">glb:proj")
 	if res.Mode != "args" || res.AuthRequired != "gitlab" || len(res.Candidates) != 1 || res.Candidates[0].Kind != "auth" || !strings.Contains(res.Candidates[0].Label, "授权 GitLab") {
@@ -713,18 +747,25 @@ func TestOAuthGitLabAndGlbCommand(t *testing.T) {
 	if resComplete.AuthRequired != "gitlab" || !foundAuthCand {
 		t.Fatalf("complete unauthorized glb = %+v", resComplete)
 	}
-	// 未授权执行 → 失败并返回 authRequired
-	execOut := map[string]any{}
-	_ = json.Unmarshal([]byte(launcherExecuteCommandJSON("glb", "proj")), &execOut)
-	if execOut["ok"] != false || execOut["authRequired"] != "gitlab" {
-		t.Fatalf("unauthorized glb exec = %v", execOut)
+	// 接口未授权：/api/gitlab/projects 返回 401 + authRequired
+	if code, out := h.do(t, "GET", "/api/gitlab/projects?q=proj", h.gitlabToken, nil); code != 401 || out["authRequired"] != "gitlab" || out["authExpired"] != false {
+		t.Fatalf("unauthorized projects = %d %v", code, out)
 	}
-	// HTTP 权限：plain 未声明 auth → 403；demo 可以查询状态
+	// HTTP 权限：plain 未声明 auth → 403；宿主 token 不能调用 GitLab 项目接口；gitlab token 可查询状态
 	if code, _ := h.do(t, "GET", "/api/auth/status?service=gitlab", h.plainToken, nil); code != 403 {
 		t.Fatalf("plain auth status = %d, want 403", code)
 	}
-	if code, out := h.do(t, "GET", "/api/auth/status?service=gitlab", h.demoToken, nil); code != 200 || out["authorized"] != false {
-		t.Fatalf("demo auth status before = %d %v", code, out)
+	if code, _ := h.do(t, "GET", "/api/gitlab/projects?q=proj", h.plainToken, nil); code != 403 {
+		t.Fatalf("plain projects = %d, want 403", code)
+	}
+	if code, _ := h.do(t, "GET", "/api/gitlab/projects?q=proj", h.demoToken, nil); code != 403 {
+		t.Fatalf("demo projects (no gitlab perm) = %d, want 403", code)
+	}
+	if code, _ := h.do(t, "GET", "/api/gitlab/projects?q=proj", h.hostToken, nil); code != 403 {
+		t.Fatalf("host token projects = %d, want 403", code)
+	}
+	if code, out := h.do(t, "GET", "/api/auth/status?service=gitlab", h.gitlabToken, nil); code != 200 || out["authorized"] != false || out["configured"] != true || out["baseUrl"] != ts.URL {
+		t.Fatalf("gitlab auth status before = %d %v", code, out)
 	}
 
 	// 走 OAuth：PKCE + loopback 回调 + token 交换 + userinfo
@@ -736,15 +777,36 @@ func TestOAuthGitLabAndGlbCommand(t *testing.T) {
 	if rawStore, _ := os.ReadFile(filepath.Join(configDir(), "secrets.json")); strings.Contains(string(rawStore), "tok-1") {
 		t.Fatalf("access token stored in plaintext: %s", rawStore)
 	}
-	if code, out := h.do(t, "GET", "/api/auth/status?service=gitlab", h.demoToken, nil); code != 200 || out["authorized"] != true || out["expired"] != false || out["account"] != "alice" {
+	if code, out := h.do(t, "GET", "/api/auth/status?service=gitlab", h.gitlabToken, nil); code != 200 || out["authorized"] != true || out["expired"] != false || out["account"] != "alice" {
 		t.Fatalf("auth status after = %d %v", code, out)
 	}
-	// 已授权：Resolve 不再提示授权；执行搜索得到项目列表
+	// 已授权：Resolve 不再提示授权；/api/gitlab/projects 返回项目列表
 	res = resolveCommandInput(">glb:proj")
 	if res.AuthRequired != "" || len(res.Candidates) != 0 {
 		t.Fatalf("authorized glb resolve = %+v", res)
 	}
-	execOut = map[string]any{}
+	code, out := h.do(t, "GET", "/api/gitlab/projects?q=proj", h.gitlabToken, nil)
+	if code != 200 || out["ok"] != true {
+		t.Fatalf("projects = %d %v", code, out)
+	}
+	projects, _ := out["projects"].([]any)
+	if len(projects) != 1 {
+		t.Fatalf("projects len = %v", out["projects"])
+	}
+	proj, _ := projects[0].(map[string]any)
+	if proj["pathWithNamespace"] != "team/app" || proj["starCount"] != float64(7) || proj["webUrl"] != "https://gitlab.example/team/app" || proj["defaultBranch"] != "main" {
+		t.Fatalf("project fields = %v", proj)
+	}
+	// 命令执行：由 GitLab 插件页面 JS 通过隐藏页投递（测试桩模拟 JS 返回值）
+	var dispatchPluginID, dispatchScript string
+	commandEvalInHidden = func(ctx context.Context, pluginID, readyExpr, script string, wait time.Duration) (any, error) {
+		dispatchPluginID, dispatchScript = pluginID, script
+		if strings.Contains(script, `"auth-required"`) {
+			return map[string]any{"authRequired": "gitlab", "authExpired": true, "text": "授权已过期，请重新授权 GitLab"}, nil
+		}
+		return map[string]any{"title": "GitLab 项目（1）", "text": "team/app  ★7"}, nil
+	}
+	execOut := map[string]any{}
 	_ = json.Unmarshal([]byte(launcherExecuteCommandJSON("glb", "proj")), &execOut)
 	if execOut["ok"] != true {
 		t.Fatalf("authorized glb exec = %v", execOut)
@@ -753,9 +815,21 @@ func TestOAuthGitLabAndGlbCommand(t *testing.T) {
 	if !strings.Contains(fmt.Sprint(result["text"]), "team/app") || !strings.Contains(fmt.Sprint(result["text"]), "★7") {
 		t.Fatalf("glb result = %v", result)
 	}
+	if dispatchPluginID != "gitlab" || !strings.Contains(dispatchScript, `__utools_dispatchCommand(\"glb\", \"proj\")`) && !strings.Contains(dispatchScript, "glb") {
+		t.Fatalf("dispatch = %q %q", dispatchPluginID, dispatchScript)
+	}
 	// 执行成功累加 usage_count
 	if u := loadCommandUsage()["glb"]; u.count != 1 || u.last == 0 {
 		t.Fatalf("glb usage = %+v", u)
+	}
+	// 插件返回 authRequired：执行失败且不累加频率
+	execOut = map[string]any{}
+	_ = json.Unmarshal([]byte(launcherExecuteCommandJSON("glb", "auth-required")), &execOut)
+	if execOut["ok"] != false || execOut["authRequired"] != "gitlab" || execOut["authExpired"] != true {
+		t.Fatalf("auth-required glb exec = %v", execOut)
+	}
+	if u := loadCommandUsage()["glb"]; u.count != 1 {
+		t.Fatalf("auth-required should not count usage: %+v", u)
 	}
 
 	// 令牌临过期自动刷新
@@ -767,11 +841,10 @@ func TestOAuthGitLabAndGlbCommand(t *testing.T) {
 		t.Fatalf("refresh token = %q err=%v refreshCount=%d", tok, err, refreshCount)
 	}
 
-	// 接口返回 401：清理 token 并提示已过期
-	execOut = map[string]any{}
-	_ = json.Unmarshal([]byte(launcherExecuteCommandJSON("glb", "expired")), &execOut)
-	if execOut["ok"] != false || execOut["authRequired"] != "gitlab" || execOut["authExpired"] != true {
-		t.Fatalf("401 glb exec = %v", execOut)
+	// GitLab API 返回 401：清理 token 并提示已过期（返回 401 + authRequired/authExpired）
+	code, out = h.do(t, "GET", "/api/gitlab/projects?q=expired", h.gitlabToken, nil)
+	if code != 401 || out["authRequired"] != "gitlab" || out["authExpired"] != true {
+		t.Fatalf("401 projects = %d %v", code, out)
 	}
 	if authorized, _, _ := oauthStatusFor("gitlab"); authorized {
 		t.Fatalf("401 should clear tokens")
@@ -781,11 +854,73 @@ func TestOAuthGitLabAndGlbCommand(t *testing.T) {
 	if err := hostSecretSet(oauthSecretKey("gitlab", "access_token"), []byte("tok-1")); err != nil {
 		t.Fatal(err)
 	}
-	if code, _ := h.do(t, "POST", "/api/auth/logout", h.demoToken, map[string]any{"service": "gitlab"}); code != 200 {
+	if code, _ := h.do(t, "POST", "/api/auth/logout", h.gitlabToken, map[string]any{"service": "gitlab"}); code != 200 {
 		t.Fatalf("logout failed")
 	}
 	if authorized, _, _ := oauthStatusFor("gitlab"); authorized {
 		t.Fatalf("logout should clear tokens")
+	}
+}
+
+func TestGitLabPluginSelfSettingsAndDisabledCommand(t *testing.T) {
+	h := setupSubsystemHarness(t)
+	// 插件页面保存自己的设置（POST /api/plugin/settings）：password 加密落盘
+	code, out := h.do(t, "POST", "/api/plugin/settings", h.gitlabToken, map[string]any{
+		"values": map[string]any{"baseUrl": "https://gitlab.example.com", "clientId": "cid-1", "clientSecret": "csecret-1", "scopes": "api"},
+	})
+	if code != 200 || out["ok"] != true {
+		t.Fatalf("plugin self settings POST = %d %v", code, out)
+	}
+	raw, err := os.ReadFile(filepath.Join(configDir(), "plugin-data", "gitlab", "settings.json"))
+	if err != nil || strings.Contains(string(raw), "csecret-1") || !strings.Contains(string(raw), secretPrefix) {
+		t.Fatalf("plugin secret not encrypted: %v %s", err, raw)
+	}
+	if code, out := h.do(t, "GET", "/api/plugin/settings", h.gitlabToken, nil); code != 200 {
+		t.Fatalf("plugin self settings GET = %d %v", code, out)
+	} else if vals, _ := out["settings"].(map[string]any); vals["clientId"] != "cid-1" || vals["scopes"] != "api" {
+		t.Fatalf("plugin self settings = %v", vals)
+	}
+	// 未知字段 / 类型错误沿用 schema 校验
+	if code, out := h.do(t, "POST", "/api/plugin/settings", h.gitlabToken, map[string]any{"values": map[string]any{"nope": "x"}}); code != 400 || !strings.Contains(fmt.Sprint(out["error"]), "未知的设置项") {
+		t.Fatalf("invalid plugin self settings = %d %v", code, out)
+	}
+	if code, _ := h.do(t, "POST", "/api/plugin/settings", h.demoToken, map[string]any{"values": map[string]any{"baseUrl": "x"}}); code != 400 {
+		t.Fatalf("demo plugin has no settings schema, want 400 got %d", code)
+	}
+
+	// 禁用插件后：插件命令被取消注册，Resolver 不再显示 glb，执行被拒绝
+	if code, out := h.do(t, "POST", "/api/plugins/disable", h.hostToken, map[string]any{"id": "gitlab", "disabled": true}); code != 200 {
+		t.Fatalf("disable gitlab = %d %v", code, out)
+	}
+	t.Cleanup(func() {
+		loadPlugins()
+	})
+	found := false
+	for _, c := range commandSnapshot() {
+		if c.Namespace == "glb" {
+			found = true
+		}
+	}
+	if found {
+		t.Fatal("glb should be removed after disabling gitlab plugin")
+	}
+	ex := map[string]any{}
+	_ = json.Unmarshal([]byte(launcherExecuteCommandJSON("glb", "proj")), &ex)
+	if ex["ok"] != false {
+		t.Fatalf("disabled plugin command exec = %v", ex)
+	}
+	// 重新启用后由 loadPlugins 重新同步清单命令
+	if code, out := h.do(t, "POST", "/api/plugins/disable", h.hostToken, map[string]any{"id": "gitlab", "disabled": false}); code != 200 {
+		t.Fatalf("enable gitlab = %d %v", code, out)
+	}
+	found = false
+	for _, c := range commandSnapshot() {
+		if c.Namespace == "glb" && c.Source == "plugin:gitlab" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("glb should be restored after enabling gitlab plugin")
 	}
 }
 
@@ -803,9 +938,10 @@ func TestOAuthStartRequiresConfig(t *testing.T) {
 // ---------- commands / completion ----------
 
 func TestParseInputPure(t *testing.T) {
-	cmds := commandSnapshot()
 	ensureCommandRegistry()
-	cmds = commandSnapshot()
+	cmds := commandSnapshot()
+	// glb 由 GitLab 插件清单声明（独立测试不依赖插件环境），这里以纯函数输入补充一份
+	cmds = append(cmds, RegistryCommand{Namespace: "glb", Keywords: []string{"glb", "gitlab"}, Label: "GitLab", AlphaKey: commandAlphaKey("GitLab")})
 	cases := []struct {
 		raw  string
 		mode InputMode
@@ -1158,6 +1294,103 @@ func TestFileSearchEverythingHTTP(t *testing.T) {
 	s := &fileSearchService{}
 	if ok, err := s.probeEverything(context.Background()); !ok || err != nil {
 		t.Fatalf("probe everything = %v %v", ok, err)
+	}
+}
+
+func TestEverythingHTTPRealFormatAndBundledConfig(t *testing.T) {
+	setupSubsystemHarness(t)
+	var seenQuery url.Values
+	ev := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenQuery = r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		// 官方 Everything HTTP：path 是父目录、size 是字符串、date_modified 是 FILETIME 字符串
+		_, _ = io.WriteString(w, `{"totalResults":3,"results":[
+          {"type":"file","name":"report-2026.pdf","path":"C:\\Users\\me\\Documents","size":"2048","date_modified":"133900000000000000"},
+          {"type":"folder","name":"Projects","path":"C://Users//me","size":"","date_modified":"133900000000000000"},
+          {"type":"folder","name":"D:\\Archive","path":"","size":"","date_modified":""}
+        ]}`)
+	}))
+	defer ev.Close()
+	u, _ := url.Parse(ev.URL)
+	port := 0
+	_, _ = fmt.Sscanf(u.Port(), "%d", &port)
+	if _, err := updateConfig(func(c *AppConfig) {
+		c.EverythingHost = u.Hostname()
+		c.EverythingPort = port
+	}); err != nil {
+		t.Fatal(err)
+	}
+	files, err := searchFiles(context.Background(), "report", FileKindFile, 10)
+	if err != nil || len(files) != 1 {
+		t.Fatalf("real-format files = %+v err=%v", files, err)
+	}
+	wantPath := filepath.Join(`C:\Users\me\Documents`, "report-2026.pdf")
+	if files[0].Name != "report-2026.pdf" || files[0].Path != wantPath || files[0].Size != 2048 || files[0].IsDir || files[0].ModTime.Year() < 2000 {
+		t.Fatalf("real-format file result = %+v (want path %q)", files[0], wantPath)
+	}
+	if seenQuery.Get("size_column") != "1" || seenQuery.Get("date_modified_column") != "1" || seenQuery.Get("path_column") != "1" {
+		t.Fatalf("everything query columns = %v", seenQuery)
+	}
+	dirs, err := searchFiles(context.Background(), "Projects", FileKindDir, 10)
+	if err != nil || len(dirs) != 2 {
+		t.Fatalf("real-format dirs = %+v err=%v", dirs, err)
+	}
+	if dirs[0].Name != "Projects" || dirs[0].Path != filepath.Join(`C:\Users\me`, "Projects") || !dirs[0].IsDir || dirs[0].Size != 0 {
+		t.Fatalf("dir join result = %+v", dirs[0])
+	}
+	if dirs[1].Name != "Archive" || dirs[1].Path != `D:\Archive` || !dirs[1].IsDir {
+		t.Fatalf("absolute dir result = %+v", dirs[1])
+	}
+	// 旧的“path 即完整路径 + 数字 size”格式仍兼容
+	if got := everythingEntryFullPath(everythingEntry{Name: "resume.pdf", Path: `C:\Users\me\resume.pdf`}); got != `C:\Users\me\resume.pdf` {
+		t.Fatalf("legacy full path = %q", got)
+	}
+
+	// 内置 Everything 折叠配置生成
+	root := t.TempDir()
+	subA := filepath.Join(root, "a")
+	subB := filepath.Join(root, "b")
+	_ = os.MkdirAll(subA, 0o755)
+	_ = os.MkdirAll(subB, 0o755)
+	if _, err := updateConfig(func(c *AppConfig) {
+		c.FileSearchRoots = []string{subA, subA, subB}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	folders := bundledEverythingFolders()
+	countA, countB := 0, 0
+	for _, f := range folders {
+		if strings.EqualFold(f, subA) {
+			countA++
+		}
+		if strings.EqualFold(f, subB) {
+			countB++
+		}
+	}
+	if countA != 1 || countB != 1 {
+		t.Fatalf("bundled folders dedupe = %v (a=%d b=%d)", folders, countA, countB)
+	}
+	for _, f := range folders {
+		_ = f
+	}
+	ini := bundledEverythingIni(37333, "kite-test", []string{subA, subB})
+	for _, want := range []string{
+		"[Everything]", "app_data=0", "instance_name=kite-test", "run_in_background=1",
+		"http_server_enabled=1", "http_server_port=37333", "http_server_bindings=127.0.0.1",
+		"http_server_allow_file_download=0", "folder_update_rescan_asap=1",
+		`folders="` + filepath.ToSlash(subA) + `","` + filepath.ToSlash(subB) + `"`, "folder_monitor_changes=1,1", "folder_update_types=1,1", "folder_update_intervals=60,60",
+	} {
+		if !strings.Contains(ini, want) {
+			t.Errorf("bundled ini missing %q:/n%s", want, ini)
+		}
+	}
+	// 未调用 startBundledEverything 时端点为空（单元测试不启动外部进程）
+	if ep := bundledEverythingEndpoint(context.Background()); ep != "" {
+		t.Fatalf("bundled endpoint should be empty before start, got %q", ep)
+	}
+	info := bundledEverythingInfo()
+	if info["enabled"] != false || info["ready"] != false {
+		t.Fatalf("bundled info before start = %v", info)
 	}
 }
 

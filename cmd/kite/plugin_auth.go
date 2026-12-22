@@ -153,6 +153,8 @@ type oauthService struct {
 	ClientID     string
 	ClientSecret string
 	Scopes       string
+	// ConfigHint 在缺少 Client ID 时提示如何配置（由提供该服务的插件填写）。
+	ConfigHint string
 }
 
 func envOr(key, def string) string {
@@ -162,24 +164,39 @@ func envOr(key, def string) string {
 	return def
 }
 
+// OAuth 服务提供者由各插件后端注册（例如内置 GitLab 插件注册 gitlab / glb），
+// 宿主本身不再硬编码具体第三方服务。
+var (
+	oauthProvidersMu sync.RWMutex
+	oauthProviders   = map[string]func() (*oauthService, error){}
+)
+
+func registerOAuthService(name string, fn func() (*oauthService, error)) {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if name == "" || fn == nil {
+		return
+	}
+	oauthProvidersMu.Lock()
+	oauthProviders[name] = fn
+	oauthProvidersMu.Unlock()
+}
+
 func oauthServiceFor(service string) (*oauthService, error) {
-	switch strings.ToLower(strings.TrimSpace(service)) {
-	case "gitlab", "glb":
-		base := strings.TrimRight(envOr("KITE_GITLAB_BASE_URL", "https://gitlab.com"), "/")
-		return &oauthService{
-			Service:      "gitlab",
-			Name:         "GitLab",
-			BaseURL:      base,
-			AuthorizeURL: base + "/oauth/authorize",
-			TokenURL:     base + "/oauth/token",
-			UserinfoURL:  base + "/api/v4/user",
-			ClientID:     strings.TrimSpace(os.Getenv("KITE_GITLAB_CLIENT_ID")),
-			ClientSecret: strings.TrimSpace(os.Getenv("KITE_GITLAB_CLIENT_SECRET")),
-			Scopes:       envOr("KITE_GITLAB_SCOPES", "api read_user"),
-		}, nil
-	default:
+	name := strings.ToLower(strings.TrimSpace(service))
+	oauthProvidersMu.RLock()
+	fn := oauthProviders[name]
+	oauthProvidersMu.RUnlock()
+	if fn == nil {
 		return nil, fmt.Errorf("不支持的授权服务：%s", service)
 	}
+	svc, err := fn()
+	if err != nil {
+		return nil, err
+	}
+	if svc == nil {
+		return nil, fmt.Errorf("授权服务 %s 不可用", service)
+	}
+	return svc, nil
 }
 
 func oauthSecretKey(service, field string) string {
@@ -378,7 +395,11 @@ func oauthStart(ctx context.Context, service string) error {
 		return err
 	}
 	if svc.ClientID == "" {
-		return fmt.Errorf("未配置 %s OAuth 应用：请设置环境变量 KITE_GITLAB_CLIENT_ID / KITE_GITLAB_CLIENT_SECRET", svc.Name)
+		hint := strings.TrimSpace(svc.ConfigHint)
+		if hint == "" {
+			hint = "请在插件设置中填写 OAuth Client ID / Client Secret"
+		}
+		return fmt.Errorf("未配置 %s OAuth 应用：%s", svc.Name, hint)
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -545,7 +566,8 @@ func handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 	authorized, expired, account := oauthStatusFor(svc.Service)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"service": svc.Service, "name": svc.Name, "authorized": authorized,
-		"expired": expired, "account": account,
+		"expired": expired, "account": account, "baseUrl": svc.BaseURL,
+		"configured": strings.TrimSpace(svc.ClientID) != "",
 	})
 }
 

@@ -638,6 +638,7 @@ func main() {
 	initPluginDir()
 	bootstrapBundledPlugins()
 	initStorageSubsystem()
+	startBundledEverything()
 	loadPlugins()
 	startPluginServer()
 	initCommandSubsystem()
@@ -705,8 +706,10 @@ func main() {
 	})
 
 	if err := mygo.App.Run(); err != nil {
+		stopBundledEverything()
 		log.Fatal(err)
 	}
+	stopBundledEverything()
 }
 
 // ---------- 计算器 ----------

@@ -1,6 +1,6 @@
 # Kite 路线图
 
-> 状态基线：**0.11.0** — 启动器（首页图标网格 + `>` 命令补全 + 不透明度/壁纸）+ 精简三栏设置页 + 热加载插件系统 + 插件市场 + 宿主多模型管理 + **插件宿主核心子系统**（每插件独立 SQLite 存储、Preload `window.utools` 桥接、后台定时任务与隐藏页执行、`>` 命令 / FileIndex / GitLab OAuth）+ MySQL 全面升级 + Docker（实时日志/事件、容器文件、镜像工作流、扩展运行参数、批量清理、连接安全）+ Redis；CI 含前端 e2e 冒烟（`--serve` + 无头 Chrome/CDP）。
+> 状态基线：**0.12.0** — 启动器（首页图标网格 + `>` 命令补全 + 不透明度/壁纸）+ 精简三栏设置页 + 热加载插件系统 + 插件市场 + 宿主多模型管理 + **插件宿主核心子系统**（每插件独立 SQLite 存储、Preload `window.utools` 桥接、后台定时任务与隐藏页执行、`>` 命令 / FileIndex）+ **GitLab 出厂插件**（OAuth 授权、项目搜索、`glb` 清单命令）+ **内置绿色版 Everything + ES**（免安装文件搜索）+ MySQL 全面升级 + Docker（实时日志/事件、容器文件、镜像工作流、扩展运行参数、批量清理、连接安全）+ Redis；CI 含前端 e2e 冒烟（`--serve` + 无头 Chrome/CDP）。
 > 下表按「不补就会挡路」到「锦上添花」排序。
 
 ## P0 — 正确性 / 安全 / 可交付
@@ -78,7 +78,16 @@
 - [x] **`>` 命令与补全系统**：`RegistryCommand` 模型与 `command_usage` / `plugin_commands` 持久化；`ParseInput` 纯函数；显式命名空间、关键词 + 空格、内容感知（`MatchRule` regex/over/img/files/window）三形态；分档排序（常用 `usage>=3` 或 7 天内，其余 AlphaKey，阈值可配）；前缀 → 子序列 → 拼音（首字母 / 全拼前缀）→ Label 分层筛选；`AlphaKey` 拼音首字母；执行成功才累加频率；插件 `registerCommand` / `onCommand` 与活跃页 / 隐藏页执行；启动器前端 40ms 防抖、分组下拉、Hint、授权候选、过期重授权、结果面板。
 - [x] **FileIndex 与远程命令**：内置 `file` / `dir` 走 Everything HTTP（可配端口/进程内探测）→ `es.exe` → 配置根目录最小索引（fsnotify 失效 + 10s TTL + 5 万条上限）；`/api/files/test` 通道自检；内置 `glb`（GitLab 项目搜索）由 OAuth 门控：PKCE + loopback 回调、PKCE verifier / state 校验、token 刷新、401 清 token 并提示重新授权；授权 token 存宿主 secrets（`mygo.Secrets` 优先，回退加密 `secrets.json`）。
 - [x] **测试**：`plugin_subsystems_test.go` 覆盖 cron / 存储 CAS / 路径安全 / 调度各模式与异常 / OAuth+glb / 命令解析排序筛选 / Everything 与最小索引 / 桥接契约；启动器命令前端无头 Chrome + `mygo` stub 10 项走查；真实 MyGo WebView 两阶段验证（可见插件注册任务 → 无窗口启动后隐藏页自动执行并写入 SQLite）；e2e 冒烟加入新 scope 权限拒绝断言；全量 `go test ./...` / `go vet` / `go build` / `bun run build:web`。
-- [ ] 后续可选：Compose / 多主机视图、Windows npipe / Docker Context / Swarm；OAuth 服务配置管理 UI（当前用环境变量）；插件后台任务管理 UI（列表 / 手动触发 / 记录查看）；Everything 设置界面（当前通过 `config.json` / 环境变量）。
+- [ ] 后续可选：Compose / 多主机视图、Windows npipe / Docker Context / Swarm；插件后台任务管理 UI（列表 / 手动触发 / 记录查看）；Everything 索引目录设置界面（当前通过 `config.json` 的 `fileSearchRoots` / 环境变量）。
+
+## P1 — GitLab 插件化 + 内置绿色版 Everything（0.12.0）
+
+- [x] **GitLab 改造成出厂插件**：`cmd/kite/plugins/gitlab/`（清单 + 页面 + 图标 + 设置 schema），`permissions: ["auth","commands","gitlab","shell"]`；插件页展示授权状态 / 账号 / GitLab 地址，编辑 OAuth 应用（baseUrl / clientId / clientSecret 加密不回显 / scopes，env 优先），授权 / 重新授权 / 退出，项目搜索与最近项目列表，在浏览器打开项目。
+- [x] **命令清单声明 `registryCommands`**：`PluginManifest.RegistryCommands` + 宿主同步（启动 / 热重载 / 禁用卸载清理，来源 `plugin:<id>`，需 `commands` 权限），`glb` 由 GitLab 插件声明并带 `authService: "gitlab"`；插件禁用 / 未授权时命令在解析中自动隐藏；插件命令返回 `{authRequired, authExpired}` 转为授权错误且不累加频率。
+- [x] **GitLab 后端插件化**：`plugin_gitlab.go` 注册 OAuth 服务提供者（`plugin_auth.go` 通用化，不再硬编码 GitLab）；`/api/gitlab/projects` 项目搜索（`gitlab` 权限、401 清理与 `authRequired`）；`/api/plugin/settings` 支持插件 `POST` 修改自身设置（schema 校验、password 留空保持）；`gitlab` 权限说明与管理页必备插件卡片。
+- [x] **内置绿色版 Everything + ES**：嵌入 `everything.exe`（1.4.1.1028 x64，MIT）+ `Everything.lng` + `es.exe` + `License.txt`，释放到 `<数据目录>/everything` 并以命名实例后台启动；仅监听 `127.0.0.1`（端口 37211–37230），关闭 HTTP 文件下载；文件夹索引 `Desktop` / `Documents` / `Downloads` + `fileSearchRoots`（非管理员可用）；配置变更自动重启、运行中实例复用、退出 `-exit`；`--serve` / `KITE_EVERYTHING_BUNDLED=0` 禁用。
+- [x] **文件搜索回退链**：外部 Everything HTTP → `es.exe`（配置 / PATH / 内置 es.exe，复用本机已运行 Everything 的完整索引）→ 内置绿色版 Everything HTTP → 最小索引；修正 Everything HTTP JSON 解析（父目录 + 名称还原完整路径、字符串 size、FILETIME date_modified，兼容旧式响应）。
+- [x] **测试与验证**：`plugin_subsystems_test.go` 覆盖 GitLab 插件 OAuth / `/api/gitlab/projects` / 清单 `glb` / 设置自更新 / 禁用清理、Everything 真实格式解析与内置 ini 生成；e2e 冒烟 28 项通过；无头 Chrome 验证 GitLab 插件页（未授权态 / 保设置 / 未授权搜索）；原生 WebView2 实测 GitLab OAuth 授权 → 项目列表 → `>glb` 活跃页与隐藏页执行、启动器 `>file` 经内置 Everything 命中、内置实例复用与 `fileSearchRoots` 变更重启、仅回环监听。
 
 ## P2 — 工程化
 
@@ -91,7 +100,7 @@
 
 ## 建议的下一步（顺序）
 
-1. 宿主核心子系统后续：后台任务管理 UI 与 OAuth 配置 UI、Everything 设置界面、Compose / 多主机视图 / Windows npipe / Docker Context / Swarm / 终端审计；Redis 深度能力：全类型结构化编辑（hash / list / set / zset / stream）、INFO 面板、批量删除与导出；MySQL 后续：外键页签、ER 图、手动事务按钮、大表后台导出。
+1. 宿主核心子系统后续：插件后台任务管理 UI、Everything 索引目录设置界面（可视化编辑 `fileSearchRoots` / 状态检查）、更多 OAuth 服务插件；Docker Compose / 多主机视图 / Windows npipe / Docker Context / Swarm / 终端审计；Redis 全类型结构化编辑（hash / list / set / zset / stream）、INFO 面板、批量删除与导出；MySQL 外键页签、ER 图、手动事务按钮、大表后台导出。
 2. 启动器：剪贴板历史、文件搜索、窗口切换、主题细化（浅 / 深 / 壁纸模糊度）与多语言。
 3. 插件生态：市场分类、SDK 模板、启动器本体窗口 e2e 冒烟。
 4. 工程化：应用图标 / 代码签名、自动更新（mygo updater）与发布流程。

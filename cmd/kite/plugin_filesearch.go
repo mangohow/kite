@@ -52,6 +52,7 @@ type fileSearchService struct{}
 
 func searchFiles(ctx context.Context, query string, kind FileKind, limit int) ([]FileResult, error) {
 	s := &fileSearchService{}
+	// 1. 外部 Everything HTTP（用户配置 / 常见端口）
 	if results, available, err := s.searchEverything(ctx, query, kind, limit); available {
 		return results, nil
 	} else if ctx.Err() != nil {
@@ -59,9 +60,15 @@ func searchFiles(ctx context.Context, query string, kind FileKind, limit int) ([
 	} else if err != nil {
 		_ = err
 	}
+	// 2. Everything 命令行（用户配置 / PATH / 内置 es.exe）：若本机已运行 Everything（通常带服务），可复用其完整索引
 	if results, available, _ := s.searchEs(ctx, query, kind, limit); available {
 		return results, nil
 	}
+	// 3. 内置绿色版 Everything（无需安装；索引用户常用目录与 fileSearchRoots）
+	if results, available, _ := s.searchBundledEverything(ctx, query, kind, limit); available {
+		return results, nil
+	}
+	// 4. 宿主最小索引
 	return s.searchMinimal(ctx, query, kind, limit)
 }
 
@@ -87,36 +94,20 @@ func (s *fileSearchService) everythingEndpointList() []string {
 }
 
 func (s *fileSearchService) probeEndpoint(ctx context.Context, endpoint string) error {
-	u := "http://" + endpoint + "/?json=1&count=1"
-	reqCtx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
-	defer cancel()
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, u, nil)
-	if err != nil {
-		return err
-	}
-	resp, err := (&http.Client{Timeout: 2 * time.Second}).Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 256<<10))
-	// Everything JSON 响应顶层是对象且含 results 字段；其它 HTTP 服务即使 200 也不算
-	var probe struct {
-		Results []json.RawMessage `json:"results"`
-	}
-	if err := json.Unmarshal(body, &probe); err != nil || probe.Results == nil {
-		return errors.New("响应不像 Everything HTTP JSON")
-	}
-	return nil
+	return probeEverythingHTTP(ctx, endpoint, 1500*time.Millisecond)
 }
 
 func (s *fileSearchService) probeEverything(ctx context.Context) (bool, error) {
 	var lastErr error
 	for _, ep := range s.everythingEndpointList() {
 		if err := s.probeEndpoint(ctx, ep); err == nil {
+			return true, nil
+		} else {
+			lastErr = err
+		}
+	}
+	if ep := bundledEverythingEndpoint(ctx); ep != "" {
+		if err := probeEverythingHTTP(ctx, ep, 900*time.Millisecond); err == nil {
 			return true, nil
 		} else {
 			lastErr = err
@@ -129,10 +120,57 @@ func (s *fileSearchService) probeEverything(ctx context.Context) (bool, error) {
 }
 
 type everythingEntry struct {
-	Name string `json:"name"`
-	Path string `json:"path"`
-	Type string `json:"type"`
-	Size int64  `json:"size"`
+	Name         string          `json:"name"`
+	Path         string          `json:"path"`
+	Type         string          `json:"type"`
+	Size         json.RawMessage `json:"size"`
+	DateModified json.RawMessage `json:"date_modified"`
+}
+
+// everythingEntryFullPath 还原完整路径：Everything HTTP 的 path 是父目录，
+// name 是文件/目录名；同时兼容直接返回完整路径（path 以 name 结尾）的旧式响应。
+func everythingEntryFullPath(e everythingEntry) string {
+	name := strings.TrimSpace(e.Name)
+	p := strings.TrimSpace(e.Path)
+	if name == "" {
+		return ""
+	}
+	if p == "" || filepath.IsAbs(name) {
+		return name
+	}
+	base := filepath.Base(p)
+	if strings.EqualFold(base, name) && (strings.HasSuffix(p, "\\"+name) || strings.HasSuffix(p, "/"+name)) {
+		return p
+	}
+	return filepath.Join(p, name)
+}
+
+func parseEverythingSize(raw json.RawMessage) int64 {
+	s := strings.Trim(strings.TrimSpace(string(raw)), `"`)
+	if s == "" || s == "null" {
+		return 0
+	}
+	if n, err := strconv.ParseInt(s, 10, 64); err == nil {
+		return n
+	}
+	if f, err := strconv.ParseFloat(s, 64); err == nil {
+		return int64(f)
+	}
+	return 0
+}
+
+// parseEverythingModTime 解析 Everything HTTP 的 date_modified（Windows FILETIME，100ns 自 1601 UTC）。
+func parseEverythingModTime(raw json.RawMessage) time.Time {
+	s := strings.Trim(strings.TrimSpace(string(raw)), `"`)
+	if s == "" || s == "null" {
+		return time.Time{}
+	}
+	ft, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || ft <= 0 {
+		return time.Time{}
+	}
+	const windowsToUnixEpoch100ns = 116444736000000000
+	return time.Unix(0, (ft-windowsToUnixEpoch100ns)*100).UTC()
 }
 
 func (s *fileSearchService) searchEverythingEndpoint(ctx context.Context, endpoint, query string, kind FileKind, limit int) ([]FileResult, error) {
@@ -141,6 +179,8 @@ func (s *fileSearchService) searchEverythingEndpoint(ctx context.Context, endpoi
 	q.Set("json", "1")
 	q.Set("count", strconv.Itoa(max(limit*2, limit)))
 	q.Set("path_column", "1")
+	q.Set("size_column", "1")
+	q.Set("date_modified_column", "1")
 	q.Set("sort", "name")
 	reqCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
@@ -165,7 +205,8 @@ func (s *fileSearchService) searchEverythingEndpoint(ctx context.Context, endpoi
 	}
 	out := make([]FileResult, 0, len(raw.Results))
 	for _, e := range raw.Results {
-		if e.Path == "" {
+		full := everythingEntryFullPath(e)
+		if full == "" {
 			continue
 		}
 		isDir := strings.EqualFold(e.Type, "folder") || strings.EqualFold(e.Type, "dir")
@@ -175,11 +216,14 @@ func (s *fileSearchService) searchEverythingEndpoint(ctx context.Context, endpoi
 		if kind == FileKindDir && !isDir {
 			continue
 		}
-		name := e.Name
-		if name == "" {
-			name = filepath.Base(e.Path)
+		name := strings.TrimSpace(e.Name)
+		if name == "" || filepath.IsAbs(name) {
+			name = filepath.Base(full)
 		}
-		out = append(out, FileResult{Name: name, Path: e.Path, IsDir: isDir, Size: e.Size})
+		out = append(out, FileResult{
+			Name: name, Path: full, IsDir: isDir,
+			Size: parseEverythingSize(e.Size), ModTime: parseEverythingModTime(e.DateModified),
+		})
 		if len(out) >= limit {
 			break
 		}
@@ -202,6 +246,19 @@ func (s *fileSearchService) searchEverything(ctx context.Context, query string, 
 	return nil, false, lastErr
 }
 
+// searchBundledEverything 使用内置绿色版 Everything 的本机 HTTP 接口搜索。
+func (s *fileSearchService) searchBundledEverything(ctx context.Context, query string, kind FileKind, limit int) ([]FileResult, bool, error) {
+	ep := bundledEverythingEndpoint(ctx)
+	if ep == "" {
+		return nil, false, errors.New("内置 Everything 尚未就绪")
+	}
+	results, err := s.searchEverythingEndpoint(ctx, ep, query, kind, limit)
+	if err != nil {
+		return nil, false, err
+	}
+	return results, true, nil
+}
+
 func resolveEsPath(cfg AppConfig) string {
 	p := strings.TrimSpace(cfg.EsPath)
 	if p != "" {
@@ -214,7 +271,7 @@ func resolveEsPath(cfg AppConfig) string {
 	if found, err := exec.LookPath("es.exe"); err == nil {
 		return found
 	}
-	return ""
+	return bundledEsPath()
 }
 
 func (s *fileSearchService) searchEs(ctx context.Context, query string, kind FileKind, limit int) ([]FileResult, bool, error) {
@@ -387,7 +444,7 @@ func (idx *minimalFileIndex) rebuildLocked(ctx context.Context, roots []string, 
 func (s *fileSearchService) searchMinimal(ctx context.Context, query string, kind FileKind, limit int) ([]FileResult, error) {
 	roots := normalizeSearchRoots(loadConfig().FileSearchRoots)
 	if len(roots) == 0 {
-		return nil, errors.New("文件搜索需要 Everything（启用 HTTP 服务器）或 es.exe，或在配置中设置 fileSearchRoots 搜索目录")
+		return nil, errors.New("未找到可用的文件索引：内置 Everything 尚未就绪，也未检测到外部 Everything HTTP / es.exe，且未配置 fileSearchRoots 搜索目录")
 	}
 	key := strings.Join(roots, "|")
 	ensureMinimalIndexWatcher(roots, key)

@@ -45,6 +45,9 @@ id 只能是小写字母 / 数字 / `.` `_` `-`；目标目录已存在且非空
   "commands": [
     { "id": "open", "title": "我的插件", "subtitle": "在启动器里显示的一行", "keywords": "demo 示例" }
   ],
+  "registryCommands": [
+    { "namespace": "notes", "label": "笔记搜索", "hint": "输入笔记关键词", "keywords": ["notes", "note"], "authService": "" }
+  ],
   "settings": [
     { "key": "greeting", "label": "问候语", "type": "string", "default": "你好" },
     { "key": "apiKey", "label": "API Key", "type": "password", "description": "加密保存，不回显" }
@@ -55,6 +58,7 @@ id 只能是小写字母 / 数字 / `.` `_` `-`；目标目录已存在且非空
 - `id`：小写字母 / 数字 / `.` `_` `-`，同时是目录名与数据隔离键。
 - `permissions`：需要访问的 API scope（见下表）。没声明的 scope 会返回 403；`kv`（插件独立存储）无需声明即可用。
 - `commands`：启动器命令，出现在「插件」分组。
+- `registryCommands`：向 `>` 命令系统声明的命令（需要 `commands` 权限）。`namespace` 需符合 `^[a-z0-9][a-z0-9._-]{0,31}$`；可选 `keywords`（关键词直达）、`hint`（参数提示）、`authService`（未授权时宿主自动把候选项装饰为「授权 X」并返回 `authRequired`）、`match`（`MatchRule` 内容感知）。宿主在启动 / 热重载 / 启用禁用时自动同步（持久化到 `plugin_commands`，`Source` 为 `plugin:<id>`），实际执行由插件页 `window.utools.onCommand(namespace, handler)` 提供（活跃页优先，无活跃页时拉起隐藏页）。
 - `icon`：插件目录内图标文件路径（svg / png / jpg / webp），显示在启动器、管理页与授权页。
 - `homepage`：插件主页 / 文档地址，管理页可一键在浏览器中打开。
 - `minAppVersion`：要求的 Kite 最低版本（如 `0.5.0`）；当前版本低于它时插件不加载、不能打开。
@@ -127,6 +131,7 @@ async function api(path, body, method = body ? "POST" : "GET") {
 | `commands` | `/api/commands/register` | 向启动器 `>` 命令系统注册插件命令 |
 | `auth` | `/api/auth/*` | 第三方 OAuth 授权状态 / 发起 / 登出（令牌只在宿主） |
 | `files` | `/api/files/test` | 文件搜索通道测试（file/dir 内置命令走宿主 FileIndex） |
+| `gitlab` | `/api/gitlab/projects` | GitLab 项目搜索（经宿主 OAuth 令牌调用 GitLab API；未授权返回 401 + `authRequired`） |
 | — | `/api/plugins/*`、`/api/market/*`、`/api/appearance` | 仅宿主（插件管理 / 设置页）可调用，插件 token 一律 403 |
 
 ### KV 存储（`/api/kv`）
@@ -142,14 +147,15 @@ await api("/api/kv/theme", undefined, "DELETE");        // DELETE 删除
 
 ### 插件设置（`/api/plugin/settings`）
 
-`plugin.json` 里声明 `settings[]`，管理页会为插件渲染「设置」弹窗；插件页读取有效值（默认值 + 用户保存值）：
+`plugin.json` 里声明 `settings[]`，管理页会为插件渲染「设置」弹窗；插件页读取有效值（默认值 + 用户保存值），也可以通过同一接口修改自己的设置：
 
 ```js
 const { settings } = await api("/api/plugin/settings");  // 如 { greeting: "你好，Kite" }
+await api("/api/plugin/settings", { values: { greeting: "晚上好" } });  // POST：按 schema 校验后保存
 ```
 
 - 支持类型：`string`、`text`（多行）、`number`、`boolean`、`select`（带 `options: [{label, value}]`）、`password`。
-- `password` 类型加密落盘（DPAPI / AES-256-GCM），宿主接口只返回 `secretsSet`，更新时留空表示保持原值。
+- `password` 类型加密落盘（DPAPI / AES-256-GCM），宿主接口只返回 `secretsSet`，更新时留空表示保持原值（插件页 `GET /api/plugin/settings` 返回自身生效值；`POST` 响应同样不回显 `password` 以外的脱敏信息由调用方按需处理）。
 - 插件设置只有该插件自己的 token 与宿主页面能读写；插件 token 访问 `/api/plugins/*` 一律 403。
 
 ### 通用能力 API（按 scope 授权）
@@ -330,14 +336,26 @@ plugin-data/<id>/
 
 ### 3. `>` 命令与补全（`commands` 权限）
 
-插件可向启动器注册命令（与内置 `file` / `dir` / `glb` 共用同一张命令表）：
+插件可向启动器注册命令（与内置 `file` / `dir`、以及内置 GitLab 插件的 `glb` 共用同一张命令表）。推荐在 `plugin.json` 的 `registryCommands` 静态声明（启动即可用，不依赖先打开插件页），页面只需注册处理器；也可以运行时调用 `utools.registerCommand`：
+
+```json
+{
+  "permissions": ["commands"],
+  "registryCommands": [
+    { "namespace": "notes", "label": "笔记搜索", "hint": "输入笔记关键词", "keywords": ["notes", "note"], "authService": "gitlab" }
+  ]
+}
+```
 
 ```js
+// 页面内只需提供执行处理器（静态声明见上；运行时注册还可传 namespace/label/hint）
 await utools.registerCommand("notes", "笔记搜索", "输入笔记关键词");
 utools.onCommand("notes", async (query) => {
   return { title: "笔记搜索", text: "匹配 " + query + " 的笔记列表…" };
 });
 ```
+
+- `authService`：命令依赖宿主已注册的 OAuth 服务（如 `gitlab`，由 GitLab 插件后端注册）时，未授权 / 授权过期状态下解析结果会把候选项标记为 `kind: "auth"` 并返回 `authRequired` / `authExpired`，启动器展示「授权 XX」候选；执行后若需重新授权，插件处理器返回 `{ authRequired: "gitlab", authExpired: true, text: "授权已过期…" }`，宿主转换为 `ok:false` 授权失败且**不累加**使用频率。
 
 - `namespace` 与 `label` / `hint` 注册后持久化；`namespace` 与内置命令及其他插件的命名标识（namespace / keywords）共享命名空间，冲突会被拒绝（`已被 plugin:<id> 占用` / `标识符与 … 冲突`）。同插件重复注册表示更新（省略的 `label` / `hint` 保留旧值）。
 - 启动器输入解析（纯函数）：
@@ -348,15 +366,18 @@ utools.onCommand("notes", async (query) => {
 - 频率：`command_usage` 表只在**命令执行成功后**累加 `usage_count` 并写 `last_used_at`；插件卸载 / 禁用时清理该插件命令与其使用记录。
 - 执行路由：插件命令由宿主优先投递到活跃插件页；无活跃页时拉起隐藏窗口（同样 `Untrusted` + `ThrottlingOff` + PreloadScript，等待 `onCommand` 注册）执行后销毁。返回字符串或 `{ title, text }`；插件命令失败 / 超时不累加频率。
 
-### 4. 文件搜索与 GitLab 命令
+### 4. 文件搜索与 GitLab 插件
 
 - 内置 `file` / `dir`：`FileIndex` 依次尝试
-  1. **Everything HTTP**：`config.json` 的 `everythingHost` / `everythingPort`（端口为 0 时探测 80 / 8080，也可用 `KITE_EVERYTHING_PORT`），请求 `/?search=…&json=1&count=…&path_column=1&sort=name`；
-  2. **es.exe**：`esPath` 或 PATH 中的 `es.exe`；
-  3. **宿主最小索引**：遍历 `fileSearchRoots` 配置的目录（fsnotify 监听失效 + 10 秒 TTL，最多 50,000 条），未配置时返回引导错误。
-  - `GET /api/files/test`（宿主 token 或带 `files` 权限的插件）返回各通道是否可用，用于排查配置。
-- 内置 `glb`（关键词 `glb` / `gitlab`）：远程 GitLab 项目搜索，需要 OAuth 授权。
-  - 授权通过宿主 `window.utools.auth` / `Launcher.StartAuth` 走 **PKCE + loopback 回调**：环境变量 `KITE_GITLAB_BASE_URL`（默认 `https://gitlab.com`）、`KITE_GITLAB_CLIENT_ID`、`KITE_GITLAB_CLIENT_SECRET`（可选）、`KITE_GITLAB_SCOPES`（默认 `api read_user`）。授权回调页显示「授权完成」后可关闭浏览器标签。
-  - 令牌只存宿主（`mygo.Secrets` 系统凭据库优先；无 GUI / 不可用时回退到数据目录 `secrets.json`，值用 DPAPI / AES-256-GCM 加密，0600）；插件拿不到 token。过期前 30 秒自动用 `refresh_token` 刷新；接口 401 时清理令牌并提示重新授权。
-  - 未授权时 `>glb` 候选显示「授权 GitLab」，回车触发授权；已授权后 `>glb:关键词` 回车调用 `/api/v4/projects?search=…` 展示项目列表。授权过期时执行结果显示「授权已过期」，再次回车或点击结果即可重新授权。
-- 权限：`storage` / `schedule` / `commands` / `auth` / `files` 都必须在 `plugin.json` 的 `permissions` 里声明并在授权窗口同意；修改权限列表后需要重新授权。
+  1. **外部 Everything HTTP**：`config.json` 的 `everythingHost` / `everythingPort`（端口为 0 时探测 80 / 8080，也可用 `KITE_EVERYTHING_PORT`），请求 `/?search=…&json=1&count=…&path_column=1&size_column=1&date_modified_column=1&sort=name`；结果 `path` 为父目录、`name` 为名称，还原为完整路径（兼容旧式完整路径响应）；
+  2. **es.exe**：`esPath` → PATH 中的 `es.exe` → **内置 `es.exe`**（连接本机正在运行的 Everything；若用户已安装 Everything 服务，可直接复用其完整 NTFS 索引）；
+  3. **内置绿色版 Everything**：宿主将内嵌的便携版 Everything（`1.4.1.1028 x64`，MIT；见 `cmd/kite/assets/everything/`）释放到 `%APPDATA%\kite\everything\` 并以命名实例后台启动，仅监听 `127.0.0.1:37211–37230` 回环 HTTP（关闭文件下载），自动索引 `Desktop` / `Documents` / `Downloads` 与 `fileSearchRoots` 配置目录（文件夹索引无需管理员权限；修改 `fileSearchRoots` 后下次启动自动重启内置实例）；`--serve` 不启动，`KITE_EVERYTHING_BUNDLED=0` 可禁用；
+  4. **宿主最小索引**：遍历 `fileSearchRoots` 配置的目录（fsnotify 监听失效 + 10 秒 TTL，最多 50,000 条），未配置时返回引导错误。
+  - `GET /api/files/test`（宿主 token 或带 `files` 权限的插件）返回 `everything` / `bundled` / `es` / `roots` 各通道状态，便于排查配置。
+- **GitLab 是内置插件（`cmd/kite/plugins/gitlab/`）而非宿主内置命令**：
+  - 清单声明 `permissions: ["auth","commands","gitlab","shell"]`，`commands`（启动器入口）与 `registryCommands` 里的 `glb`（`keywords: ["glb","gitlab"]`、`authService: "gitlab"`），以及 `settings[]`（`baseUrl` / `clientId` / `clientSecret` / `scopes`）。
+  - 授权：插件页调用 `/api/auth/*`（或 `window.utools.auth`）走宿主 **PKCE + loopback 回调**；OAuth 服务由 `plugin_gitlab.go` 注册（`registerOAuthService("gitlab"|"glb")`），配置优先级：环境变量 `KITE_GITLAB_BASE_URL` / `KITE_GITLAB_CLIENT_ID` / `KITE_GITLAB_CLIENT_SECRET` / `KITE_GITLAB_SCOPES` > 插件设置 > 默认值（`https://gitlab.com`、`api read_user`）。授权回调页显示「授权完成」后可关闭浏览器标签。
+  - 令牌只存宿主（`mygo.Secrets` 系统凭据库优先；无 GUI / 不可用时回退到数据目录 `secrets.json`，值用 DPAPI / AES-256-GCM 加密，0600）；插件拿不到原始 token。过期前 30 秒自动用 `refresh_token` 刷新；接口 401 时清理令牌并提示重新授权。
+  - 搜索：插件页 JS 调用 `GET /api/gitlab/projects?q=关键词&limit=10`（`q` 为空时按 `membership=true` 列出最近项目）；后端调用 `GET <base>/api/v4/projects`，返回 `{ ok, projects: [{id,pathWithNamespace,description,webUrl,starCount,lastActivityAt,defaultBranch}] }`；未授权 / 401 返回 `401 {error, authRequired:"gitlab", authExpired}`。
+  - 执行 `>glb:`：启动器解析 → 若未授权展示「授权 GitLab」候选，回车走 `Launcher.StartAuth("gitlab")`；已授权后回车投递到 GitLab 插件页的 `glbCommand`（活跃窗口或自动隐藏页），格式化结果并记录使用频率；过期时结果提示重新授权。
+- 权限：`storage` / `schedule` / `commands` / `auth` / `files` / `gitlab` 都必须在 `plugin.json` 的 `permissions` 里声明并在授权窗口同意；修改权限列表后需要重新授权。

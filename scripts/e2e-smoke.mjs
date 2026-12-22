@@ -353,7 +353,7 @@ async function main() {
       managerInfo.countText,
     );
     check(
-      managerInfo.names.includes("Demo A") && managerInfo.names.includes("MySQL") && managerInfo.names.includes("Docker"),
+      managerInfo.names.includes("Demo A") && managerInfo.names.includes("MySQL") && managerInfo.names.includes("Docker") && managerInfo.names.includes("GitLab"),
       "管理页侧栏展示插件名称与出厂插件",
       managerInfo.names.join(" / "),
     );
@@ -364,7 +364,7 @@ async function main() {
       marketConfig: !!document.querySelector("#marketConfig"),
     }))()`);
     check(
-      marketShell.hero && marketShell.bundle === 3 && marketShell.dropzone && marketShell.marketConfig,
+      marketShell.hero && marketShell.bundle === 4 && marketShell.dropzone && marketShell.marketConfig,
       "市场首页渲染横幅 / 必备插件 / 本地安装 / 市场设置",
       `必备插件 ${marketShell.bundle} 个`,
     );

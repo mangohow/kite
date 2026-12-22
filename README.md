@@ -1,6 +1,6 @@
 # Kite
 
-类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.11.0**（按 `design.md` 补齐宿主核心子系统：每插件独立 SQLite 存储与 `window.utools` Preload 桥接、后台任务调度（cron / 间隔 / 一次性、隐藏页执行）、`>` 命令与补全系统（内置 file/dir/glb 与插件命令、Everything / GitLab OAuth）；Docker 插件实时日志/事件流、容器文件、镜像工作流、批量清理与连接安全）。
+类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.12.0**（**GitLab 改造成出厂插件**：插件页配置 OAuth / 授权 / 搜索项目，`glb` 命令由插件清单 `registryCommands` 声明并通过插件页执行；**内置绿色版 Everything + ES** 提供开箱即用的文件搜索：自动释放到数据目录、后台命名实例仅监听回环 HTTP、索引用户常用目录与 `fileSearchRoots`，并兼容本机已运行 Everything 的完整索引；延续 0.11.0 插件宿主核心子系统（每插件独立 SQLite 存储、Preload `window.utools` 桥接、后台任务调度、`>` 命令与补全）与 Docker 插件增强）。
 
 ## 运行
 
@@ -58,7 +58,7 @@ go build -o kite ./cmd/kite && node scripts/e2e-smoke.mjs   # 前端 e2e 冒烟�
 **插件存放在用户插件目录，独立于主程序；改文件即生效。**
 
 - 插件目录：`%APPDATA%\kite\plugins\<id>\`（即 `os.UserConfigDir()/kite/plugins`）
-- 出厂插件（MySQL、Redis、Docker）放在仓库 `cmd/kite/plugins/` 里，**首次启动**时复制到用户插件目录并写 `.seeded` 标记（JSON 记录已播种过的插件 id）；此后删掉 = 卸载，不会自动装回。可在「插件管理 → 恢复出厂插件」重新覆盖。
+- 出厂插件（MySQL、Redis、Docker、GitLab）放在仓库 `cmd/kite/plugins/` 里，**首次启动**时复制到用户插件目录并写 `.seeded` 标记（JSON 记录已播种过的插件 id）；此后删掉 = 卸载，不会自动装回。可在「插件管理 → 恢复出厂插件」重新覆盖。
 - **出厂插件自动升级 / 新增下发**：每次启动比较内置插件与用户目录：
   - 已安装但内置版本更高 → 自动用新版覆盖（已卸载的跳过），不会覆盖同版本下的本地修改；
   - 应用更新新增的内置插件（从未播种过，如旧版用户升级到 0.4.0 新增的 Docker）→ 自动安装；
@@ -75,7 +75,7 @@ go build -o kite ./cmd/kite && node scripts/e2e-smoke.mjs   # 前端 e2e 冒烟�
 - 插件页面由本地 HTTP 服务提供：`http://127.0.0.1:<随机端口>/plugins/<id>/index.html#token=<插件 token>`（token 放在 URL fragment，不发送到服务器、不进 Referer），页面用 `X-Kite-Token` 请求业务 API。
 - **独立 origin 存储隔离**：每个插件分配独立的 `127.0.0.1:<端口>` 来源，`localStorage` / `sessionStorage` / `IndexedDB` 天然按插件隔离，互不可见。
 - **通用能力 API**（按 scope 授权）：`/api/clipboard`（GET 读 / POST 写剪贴板）、`/api/notification`（POST 系统通知）、`/api/shell/open-external`（POST 用系统默认程序打开 http(s) / mailto 链接）、`/api/dialog/open`（POST 打开文件 / 目录选择框），需在 `permissions` 声明 `clipboard` / `notification` / `shell` / `dialog`；`--serve` 无界面模式下返回 503。
-- **插件设置**：`plugin.json` 的 `settings[]` 声明配置项（string / text / number / boolean / select / password），管理页自动渲染设置弹窗；插件页用 `GET /api/plugin/settings` 读取生效值（`{settings:{...}}`），`password` 类型加密保存且不回显。
+- **插件设置**：`plugin.json` 的 `settings[]` 声明配置项（string / text / number / boolean / select / password），管理页自动渲染设置弹窗；插件页用 `GET /api/plugin/settings` 读取生效值（`{settings:{...}}`），也可用 `POST /api/plugin/settings {values:{...}}` 修改自己的设置（同样按 schema 校验，`password` 留空保持原值、加密落盘）。
 - **页面安全**：所有插件页 / 管理页 / 授权页 / 设置页响应带严格 CSP（`default-src 'none'`、仅同源脚本与 API、`connect-src 'self'`、禁内联脚本）、`Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff`；静态文件 `Cache-Control: no-cache`。
 - **出错兜底**：HTTP handler 统一 `recover`（panic → 500 JSON + 堆栈日志）；插件渲染进程崩溃 / 页面加载失败时显示兜底页（可一键重新加载），不影响宿主与其他插件窗口；启动器命令执行 panic 转成错误提示。
 - 运行时新增能力：写一个 `/api/<scope>/...` 的 handler 并在插件 `plugin.json` 的 `permissions` 里声明同样名字即可。
@@ -143,9 +143,21 @@ go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.4.0 -sha256 
   - 每插件独立 SQLite `plugin-data/<id>/data/data.db`：`kv_store`（JSON KV）与 `documents`（`_rev` 乐观并发 CAS 文档）；`data/` 内 `dataFs` 相对路径读写、`tmp/` 启动清空、`cache/` 不自动清理；
   - 统一 `safeJoin` 防穿越（拒绝 `..`、绝对路径、盘符、NUL、保留的数据库文件名）；主库与插件库启用 WAL + `synchronous=NORMAL`；
   - 卸载默认**保留数据**，管理页可明确选择「同时清除私有数据」（`removeData: true`）；禁用/卸载会清理调度任务、运行记录与插件命令注册。
+  - **插件清单 `registryCommands`（0.12.0）**：插件可在 `plugin.json` 里声明 `registryCommands: [{namespace,label,hint,keywords,authService,match}]`（需 `commands` 权限），宿主在启动 / 热重载时自动同步进 `>` 命令表（`Source: plugin:<id>`），执行仍由插件页面 `onCommand` / 隐藏页完成；插件禁用 / 卸载时自动移除。
 - **后台任务调度**：`utools.requestSchedule({ code, cron | interval | oneShot, payload, mode })` + `onScheduleTrigger`；支持 5/6 字段 cron、毫秒间隔（最小 50ms）、一次性时间戳；`host` / `launch` / `both` 三种执行模式——无活跃插件窗口时创建 **隐藏窗口**（`Untrusted` + `BackgroundThrottling: ThrottlingOff` + PreloadScript），等待回调注册后 `Eval` 投递并销毁；单次 60s 超时、panic / reject 记 `failure`、每插件并发上限默认 1（`scheduleMaxConcurrent`）；执行记录写入 `plugin_schedule_runs`，重启恢复任务且错过的触发只记 `skipped` 不补跑。
-- **`>` 命令与补全**：三种触发形态共享同一命令表——`>ns:query` 显式命名空间、`ns query` 关键词 + 空格、内容感知 `MatchRule`（已存在文件/目录路径等）；纯函数 `ParseInput`、分档排序（常用：`usage>=3` 或 7 天内使用，其余按 AlphaKey）、前缀 → 子序列 → 拼音 → Label 筛选；`command_usage` 只在执行成功后累加并跨重启保留；启动器前端 40ms 防抖、`常用/全部` 分组下拉、参数 Hint、授权候选项、结果面板与过期重授权。内置 `file` / `dir` 走 Everything HTTP → `es.exe` → 配置根目录最小索引（fsnotify 失效）；内置 `glb` 以 GitLab OAuth（PKCE + loopback 回调，PUT env `KITE_GITLAB_CLIENT_ID` / `KITE_GITLAB_CLIENT_SECRET` / `KITE_GITLAB_BASE_URL`）门控项目搜索；插件可用 `registerCommand` / `onCommand` 注册命令，执行通过活跃页或隐藏页路由。
-- **凭据**：OAuth token 等只放宿主 secrets（`mygo.Secrets` 系统凭据库优先，无 GUI / 不可用时回退 `secrets.json` 加密文件，0600），插件只能通过业务接口获知授权状态，拿不到原始 token。
+- **`>` 命令与补全**：三种触发形态共享同一命令表——`>ns:query` 显式命名空间、`ns query` 关键词 + 空格、内容感知 `MatchRule`（已存在文件/目录路径等）；纯函数 `ParseInput`、分档排序（常用：`usage>=3` 或 7 天内使用，其余按 AlphaKey）、前缀 → 子序列 → 拼音 → Label 筛选；`command_usage` 只在执行成功后累加并跨重启保留；启动器前端 40ms 防抖、`常用/全部` 分组下拉、参数 Hint、授权候选项、结果面板与过期重授权。内置 `file` / `dir` 走 FileIndex：外部 Everything HTTP → `es.exe`（配置 / PATH / 内置 ES）→ 内置绿色版 Everything → 配置根目录最小索引（fsnotify 失效）。**GitLab 命令不再是宿主内置**：`glb` 由内置 GitLab 插件在 `registryCommands` 中声明，插件页面 JS 调用 `/api/gitlab/projects` 并格式化结果；通用 `authService` 装饰在未授权时展示授权候选。插件可用 `registerCommand` / `onCommand` 注册命令，执行通过活跃页或隐藏页路由。
+- **凭据**：OAuth token 等只放宿主 secrets（`mygo.Secrets` 系统凭据库优先，无 GUI / 不可用时回退 `secrets.json` 加密文件，0600），插件只能通过业务接口获知授权状态，拿不到原始 token。OAuth 服务定义由插件后端注册（`registerOAuthService`），当前内置 GitLab 插件注册 `gitlab` / `glb`。
+
+## 内置绿色版 Everything（文件搜索，0.12.0）
+
+Kite 内嵌了官方便携版 Everything（`1.4.1.1028 x64`，MIT 许可，详见 `cmd/kite/assets/everything/License.txt`）与 Everything CLI `es.exe`，不需要用户安装 Everything 或管理员权限即可使用启动器的 `file` / `dir` 搜索：
+
+- **自动释放与启动**：桌面模式首次可用时释放到 `%APPDATA%\kite\everything\`（`everything.exe` / `Everything.lng` / `es.exe` / `License.txt` / 生成的 `Everything.ini`），以命名实例（默认数据目录为 `kite`，自定义 `KITE_DATA_DIR` 自动附加路径哈希避免冲突）后台启动；`--serve` 无界面模式不启动；`KITE_EVERYTHING_BUNDLED=0` 可禁用。
+- **安全**：只监听 `127.0.0.1` 回环地址（`http_server_bindings=127.0.0.1`，自动选 `37211–37230` 端口），关闭 HTTP 文件下载（`http_server_allow_file_download=0`），不显示托盘/窗口；退出 Kite 时向该实例发送 `-exit`。
+- **索引范围**：用户 `Desktop` / `Documents` / `Downloads` 与 `config.json` 的 `fileSearchRoots`（文件夹索引不需要管理员权限 / Everything 服务；以管理员身份运行时 Everything 还会自动纳入 NTFS 卷）；`fileSearchRoots` 修改后下次启动自动重建配置并重启内置实例。
+- **搜索优先级**：外部 Everything HTTP（配置 / 环境变量 / 80·8080 自动探测）→ `es.exe`（配置 `esPath` → PATH → **内置 `es.exe`**；若本机已运行 Everything 且带服务，可直接复用其完整 NTFS 索引）→ **内置绿色版 Everything HTTP** → 宿主最小索引（`fileSearchRoots`，fsnotify 失效 + 10 秒 TTL）。
+- 解析 Everything HTTP JSON 时还原「`path` 为父目录 + `name` 为文件名」的完整路径（同时兼容旧式完整路径响应）、字符串尺寸与 FILETIME 修改时间。
+- `GET /api/files/test`（宿主 token 或带 `files` 权限的插件）返回 `everything` / `bundled` / `es` / `roots` 各通道状态，便于排查。
 
 ## 安全与隐私
 
@@ -167,6 +179,16 @@ go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.4.0 -sha256 
 - 旧版 `config.json` 里的单模型 `llm` 字段启动时自动迁移到 `llmProfiles`（默认模型 `default`）并加密。
 
 ## 内置插件
+
+### GitLab（`permissions: ["auth", "commands", "gitlab", "shell"]`，插件版本 0.1.0）
+
+GitLab 集成作为**独立出厂插件**接入（`cmd/kite/plugins/gitlab/`，管理页「必备插件」与侧栏可见），宿主不再内置 `glb` 命令处理或 GitLab 服务硬编码：
+
+- **插件页面**：展示授权状态（未授权 / 已授权 / 过期、账号、GitLab 地址、OAuth 应用配置状态）、配置 OAuth 应用（GitLab 地址 / Client ID / Client Secret（加密不回显）/ 授权范围，可用环境变量 `KITE_GITLAB_BASE_URL` / `KITE_GITLAB_CLIENT_ID` / `KITE_GITLAB_CLIENT_SECRET` / `KITE_GITLAB_SCOPES` 覆盖；优先级：环境变量 > 插件设置 > 默认值）、发起 / 重新授权、退出登录、搜索项目与「我的最近项目」（按最近活动排序）、一键在浏览器打开项目。
+- **`>` 命令**：插件清单 `registryCommands` 声明 `glb`（关键词 `glb` / `gitlab`，`authService: "gitlab"`）；启动器解析由宿主通用机制完成，执行时调用插件页的 `glbCommand`（活跃窗口或自动隐藏窗口），通过 `GET /api/gitlab/projects?q=…` 获取项目并格式化为 `GitLab 项目（N）` 结果；插件返回 `{authRequired, authExpired}` 时宿主转换为授权失败且不累加使用频率。
+- **后端**：`plugin_gitlab.go` 注册 OAuth 服务（`registerOAuthService("gitlab" | "glb")`，读取插件设置 / 环境变量），提供 `/api/gitlab/projects`（插件 token + `gitlab` 权限；`q` 为空时按 `membership=true` 列出最近项目，最多 30 条；401 时清空令牌并返回 `authRequired` / `authExpired`）。授权流程复用宿主通用 PKCE + loopback OAuth（`plugin_auth.go`），令牌只存宿主 secrets（`mygo.Secrets` 优先，回退加密 `secrets.json`），自动刷新、过期清理。
+- **插件设置**：`plugin.json` 的 `settings[]` 声明 `baseUrl` / `clientId` / `clientSecret`（password）/ `scopes`，插件页通过 `GET/POST /api/plugin/settings` 读写自身配置；管理页也自动渲染同一份设置表单。
+- 授权凭证作用域：`auth`（/api/auth）、`commands`（清单命令）、`gitlab`（/api/gitlab）、`shell`（在浏览器打开项目）。
 
 ### MySQL（`permissions: ["mysql", "llm"]`）
 
@@ -281,8 +303,10 @@ bun run build:web                  # 前端类型检查 + 构建到 dist/
 | `plugin_llm_test.go` / `launcher_home_test.go` | 多模型 CRUD / 加密 / 迁移 / 插件调用权限、启动器首页分组与固定单测 |
 | `host_db.go` / `plugin_storage.go` | 宿主 SQLite（`kite.db`：调度 / 运行记录 / 命令频率 / 插件命令）与每插件独立 SQLite 存储、`safeJoin`、KV / 文档 CAS、dataFs、tmp 清理、卸载数据处置 |
 | `plugin_schedule.go` / `cron.go` | 后台任务：cron 5/6 字段解析、5 年范围下次触发、持久化任务与执行记录、调度循环、并发上限、超时 / panic、重启恢复跳过、`host/launch/both` 路由 |
-| `plugin_bridge.go` / `plugin_hidden.go` / `plugin_auth.go` / `plugin_filesearch.go` | Preload `window.utools` 桥接脚本、Untrusted 隐藏页执行器、宿主 secrets 与 GitLab PKCE OAuth、Everything/es/最小索引 FileIndex |
-| `plugin_commands.go` | 命令注册表与插件命令持久化、`ParseInput` 纯函数、AlphaKey 拼音、分档排序与分层筛选、内置 `file/dir/glb` 处理器、启动器 `Resolve` / `ExecuteCommand` / `StartAuth` 绑定 |
+| `plugin_bridge.go` / `plugin_hidden.go` / `plugin_auth.go` / `plugin_filesearch.go` | Preload `window.utools` 桥接脚本、Untrusted 隐藏页执行器、宿主 secrets 与通用 PKCE OAuth 服务注册（服务由插件后端提供）、FileIndex（外部 Everything HTTP / es.exe / 内置 Everything / 最小索引） |
+| `plugin_gitlab.go` | GitLab 插件后端：注册 `gitlab`/`glb` OAuth 服务（读取插件设置与环境变量）、`/api/gitlab/projects` 项目搜索（授权门控、401 清理、分页上限） |
+| `everything_portable.go` | 内置绿色版 Everything + ES：嵌入资源释放到数据目录、实例与端口管理、生成 `Everything.ini`、文件夹索引范围、配置变更重启、回环 HTTP 探测、退出清理 |
+| `plugin_commands.go` | 命令注册表与插件命令持久化、`ParseInput` 纯函数、AlphaKey 拼音、分档排序与分层筛选、插件清单 `registryCommands` 同步、插件命令授权结果转换、内置 `file/dir` 处理器、启动器 `Resolve` / `ExecuteCommand` / `StartAuth` 绑定 |
 | `plugin_docker.go` / `docker_client.go` | Docker 连接（含私钥口令 / 主机指纹 TOFU / TLS CA + mTLS）、概览、容器列表与扩展运行参数、镜像 / 数据卷 / 网络接口、TCP/TLS/SSH 传输与流解复用 |
 | `plugin_docker_stream.go` / `plugin_docker_files.go` | Docker 流式能力（日志跟随与下载、events、pull/push/build 进度）、镜像标签 / 历史 / 导出 / 导入、统一清理；容器文件列表 / 下载 / 上传 / 新建目录 / 删除 |
 | `plugin_docker_terminal.go` | 交互式终端 WebSocket（exec TTY / resize / exit code，token 子协议鉴权） |
@@ -294,15 +318,15 @@ bun run build:web                  # 前端类型检查 + 构建到 dist/
 | `appearance.go` | 启动器外观：不透明度 / 预设与自定义壁纸（`/api/appearance`、`Launcher.Appearance`、窗口实时应用）与 `appearance_test.go` |
 | `devserver.go` | `kite --serve` 无界面插件服务模式（供浏览器调试 / 自动化走查） |
 | `manager/` / `consent/` / `settings/` | 内嵌宿主页面（与插件共用 CSP 与 token 传入方式） |
-| `plugins/` | 出厂插件源码（MySQL、Redis、Docker；首次启动复制到用户目录） |
-| `assets/` | 内嵌应用图标 `icon.png` 与托盘图标 `tray.png` |
+| `plugins/` | 出厂插件源码（MySQL、Redis、Docker、GitLab；首次启动复制到用户目录） |
+| `assets/` | 内嵌应用图标 `icon.png`、托盘图标 `tray.png` 与 `assets/everything/`（绿色版 `everything.exe` / `Everything.lng` / `es.exe` / `License.txt`） |
 | `p0_test.go` | P0 单元测试：加密存储、接口脱敏、授权闸门、签名校验、签名安装 |
 | `docker_test.go` | Docker 单元测试：连接脱敏、端口解析、镜像引用拆分、argv 规则、日志解复用、mock API 全流程 |
 | `plugin_ext_test.go` / `plugin_market_test.go` / `plugin_market_ext_test.go` | 插件扩展 API、市场安装回滚、zip 安装与 zip-slip 单测 |
 | `plugin_scaffold_test.go` / `plugin_isolation_test.go` | 脚手架、独立 origin、更新提示条、scope 闸门单测 |
 | `extra_test.go` | 计算器、拼音匹配、Redis 命令解析、KV、权限、出厂插件升级单测 |
 | `e2e_live_test.go` | 真实 MySQL/Redis/Docker 端到端 + mock 大模型生成 SQL（`KITE_LIVE=1 go test -run TestLive -v ./cmd/kite`） |
-| `plugin_subsystems_test.go` | 新子系统单测：cron、存储 KV/文档 CAS/路径安全/卸载、调度验证/模式/并发/超时/panic/重启恢复、OAuth+glb、命令解析/排序/筛选/持久化、FileIndex Everything/最小索引/内容匹配、桥接契约 |
+| `plugin_subsystems_test.go` | 新子系统单测：cron、存储 KV/文档 CAS/路径安全/卸载、调度验证/模式/并发/超时/panic/重启恢复、GitLab 插件 OAuth + `/api/gitlab/projects` + 清单 `glb` 命令 + 插件设置自更新/禁用清理、命令解析/排序/筛选/持久化、FileIndex（真实格式 Everything HTTP 解析、内置配置生成）/最小索引/内容匹配、桥接契约 |
 | `design.md` | 宿主核心子系统实现规格（后台任务 / 数据存储 / 命令补全）与其行为边界 |
 
 根目录其它：
@@ -330,7 +354,7 @@ go test -run TestLive -v .
 
 `TestLiveDocker` 通过 SSH 连接真实服务器上的 Docker：测试连接、概览、容器列表/详情/日志/监控、镜像列表、数据卷与网络创建删除，并用本地镜像完整跑一遍「创建 → 运行 → exec → 停止 → 启动 → 强制删除」；`TestLiveDockerExt` 在同一主机验证 0.10 扩展能力：TOFU 指纹记录与篡改拒绝、扩展运行参数生效、日志快照/实时跟随流/关键字下载、events 事件流、容器目录浏览/上传/下载/新建目录/删除（含路径穿越与根目录保护）、镜像构建/历史/标签/导出/导入；`TestDockerExtMockServerTCP`（不需真实 Docker）用 mock Engine API 验证 pull / push（`X-Registry-Auth`）/ build（tar 上下文与 `aux.ID`）/ tag / history / export / import / prune（`filters` 与汇总）的流式协议细节。
 
-0.11.0 宿主核心子系统由 `plugin_subsystems_test.go` 离线覆盖（cron、SQLite 存储与乐观并发、调度模式/并发/超时/panic/恢复、OAuth+glb、命令解析筛选排序、FileIndex Everything/最小索引、桥接契约）；启动器 `>` 命令模式另用无头 Chrome + `mygo` stub 走查（分组补全、Hint、授权候选、过期重授权、内容感知并集、防抖）；真实 MyGo 窗口下验证了 Untrusted + PreloadScript + SQLite 写入 + 隐藏调度窗口执行（阶段一打开插件注册任务，阶段二不打开任何插件窗口自动拉起隐藏页并写入 `kv_store` / `plugin_schedule_runs`）。
+0.11.0 宿主核心子系统由 `plugin_subsystems_test.go` 离线覆盖（cron、SQLite 存储与乐观并发、调度模式/并发/超时/panic/恢复、GitLab 插件 OAuth / 项目接口 / 清单命令 / 设置自更新与禁用清理、命令解析筛选排序、FileIndex 真实格式 Everything HTTP 解析与内置配置、最小索引、桥接契约）；启动器 `>` 命令模式另用无头 Chrome + `mygo` stub 走查（分组补全、Hint、授权候选、过期重授权、内容感知并集、防抖）；真实 MyGo 窗口下验证了 Untrusted + PreloadScript + SQLite 写入 + 隐藏调度窗口执行；0.12.0 在原生 WebView2 中验证：启动器全局图标网格出现 GitLab、`>file:` 经内置绿色版 Everything 命中索引文件、GitLab 插件页完成真实 PKCE OAuth（Mock GitLab）并加载最近项目、`>glb:` 在插件窗口活跃与关闭后（隐藏页）两种路径均返回项目结果；内置 Everything 的配置变更自动重启、实例复用与仅回环监听均已实测。
 
 不设 `KITE_LIVE=1` 时真实服务测试自动跳过，CI 不依赖外部服务。
 

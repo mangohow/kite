@@ -5,10 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -130,8 +128,8 @@ func initCommandSubsystem() {
 		return
 	}
 	cmdSys.mu.Lock()
-	defer cmdSys.mu.Unlock()
 	if cmdSys.initialized {
+		cmdSys.mu.Unlock()
 		return
 	}
 	cmdSys.initialized = true
@@ -142,6 +140,16 @@ func initCommandSubsystem() {
 	registerBuiltinCommandsLocked()
 	// 从宿主数据库恢复插件命令声明（页面重启后会重新 registerCommand 更新 handler）
 	loadPluginCommandsLocked()
+	cmdSys.mu.Unlock()
+	// 同步插件清单里声明的 registryCommands（首次启动 / 重启后保持可用）
+	syncPluginRegistryCommands()
+}
+
+func commandRegistryInitialized() bool {
+	cmdSys.mu.RLock()
+	ok := cmdSys.initialized
+	cmdSys.mu.RUnlock()
+	return ok
 }
 
 // resetCommandSubsystemForTest 清空内存注册表（测试切换临时数据目录时使用）。
@@ -176,12 +184,7 @@ func registerBuiltinCommandsLocked() {
 		Match:   &MatchRule{Type: "files", FileType: []string{"dir"}},
 		handler: fileCommandHandler{kind: FileKindDir, label: "文件夹"},
 	}
-	glbCmd := &RegistryCommand{
-		Namespace: "glb", Keywords: []string{"glb", "gitlab"}, Label: "GitLab", Hint: "输入 GitLab 项目关键词",
-		AlphaKey: commandAlphaKey("GitLab"), Source: "builtin", AuthService: "gitlab",
-		handler: glbCommandHandler{},
-	}
-	for _, c := range []*RegistryCommand{fileCmd, dirCmd, glbCmd} {
+	for _, c := range []*RegistryCommand{fileCmd, dirCmd} {
 		cmdSys.byNS[c.Namespace] = c
 		upsertCommandUsageRow(c.Namespace, c.AlphaKey)
 	}
@@ -227,6 +230,126 @@ func loadPluginCommandsLocked() {
 		}
 		cmdSys.byNS[r.ns] = cmd
 		upsertCommandUsageRow(r.ns, cmd.AlphaKey)
+	}
+}
+
+// ---------- 插件清单声明的 registryCommands 同步 ----------
+
+var (
+	manifestCmdMu sync.Mutex
+	manifestCmdNS = map[string]string{} // namespace -> 声明它的插件 id
+)
+
+func pluginHasPermission(p PluginManifest, scope string) bool {
+	for _, x := range p.Permissions {
+		if x == scope || x == "*" {
+			return true
+		}
+	}
+	return false
+}
+
+// syncPluginRegistryCommands 把各插件 plugin.json 里 registryCommands 声明的命令
+// 同步进命令注册表：新增 / 更新 / 移除（插件卸载、禁用、删除声明后）。
+func syncPluginRegistryCommands() {
+	ensureCommandRegistry()
+	pluginMu.RLock()
+	list := make([]PluginManifest, len(pluginList))
+	copy(list, pluginList)
+	disabled := make(map[string]bool, len(disabledPlugins))
+	for k, v := range disabledPlugins {
+		disabled[k] = v
+	}
+	pluginMu.RUnlock()
+
+	type declared struct {
+		pluginID string
+		rc       PluginRegistryCommand
+	}
+	desired := map[string]declared{}
+	for _, p := range list {
+		if disabled[p.ID] || pluginIncompatible(p) || !pluginHasPermission(p, "commands") {
+			continue
+		}
+		for _, rc := range p.RegistryCommands {
+			ns := strings.ToLower(strings.TrimSpace(rc.Namespace))
+			if ns == "" || !commandNamespaceRe.MatchString(ns) {
+				log.Printf("kite: plugin %s registryCommand invalid namespace %q", p.ID, rc.Namespace)
+				continue
+			}
+			if prev, ok := desired[ns]; ok {
+				if prev.pluginID != p.ID {
+					log.Printf("kite: plugin %s registryCommand %s conflicts with plugin %s", p.ID, ns, prev.pluginID)
+				}
+				continue
+			}
+			desired[ns] = declared{pluginID: p.ID, rc: rc}
+		}
+	}
+
+	// 新增 / 更新
+	for ns, d := range desired {
+		rc := d.rc
+		label := strings.TrimSpace(rc.Label)
+		if label == "" {
+			label = ns
+		}
+		hint := strings.TrimSpace(rc.Hint)
+		kws := make([]string, 0, len(rc.Keywords))
+		seen := map[string]bool{}
+		for _, k := range rc.Keywords {
+			k = strings.ToLower(strings.TrimSpace(k))
+			if k == "" || seen[k] {
+				continue
+			}
+			seen[k] = true
+			kws = append(kws, k)
+		}
+		if len(kws) == 0 {
+			kws = []string{ns}
+		}
+		cmd := &RegistryCommand{
+			Namespace: ns, Keywords: kws, Label: label, Hint: hint,
+			AlphaKey: commandAlphaKey(label), Source: "plugin:" + d.pluginID,
+			AuthService: strings.TrimSpace(rc.AuthService), Match: rc.Match,
+			handler: &pluginCommandHandler{pluginID: d.pluginID, namespace: ns},
+		}
+		if err := registerCommandInternal(cmd); err != nil {
+			log.Printf("kite: plugin %s registryCommand %s: %v", d.pluginID, ns, err)
+		}
+	}
+
+	// 移除已不再声明的清单命令
+	manifestCmdMu.Lock()
+	defer manifestCmdMu.Unlock()
+	for ns, pid := range manifestCmdNS {
+		if d, ok := desired[ns]; ok && d.pluginID == pid {
+			continue
+		}
+		cmdSys.mu.Lock()
+		c := cmdSys.byNS[ns]
+		removed := false
+		if c != nil && c.Source == "plugin:"+pid {
+			delete(cmdSys.byNS, ns)
+			removed = true
+		}
+		cmdSys.mu.Unlock()
+		if removed {
+			if db, err := ensureHostDB(); err == nil {
+				_, _ = db.Exec("DELETE FROM command_usage WHERE namespace = ?", ns)
+				_, _ = db.Exec("DELETE FROM plugin_commands WHERE plugin_id = ? AND namespace = ?", pid, ns)
+			}
+		}
+		delete(manifestCmdNS, ns)
+	}
+	for ns, d := range desired {
+		cmdSys.mu.RLock()
+		c := cmdSys.byNS[ns]
+		ok := c != nil && c.Source == "plugin:"+d.pluginID
+		cmdSys.mu.RUnlock()
+		if ok {
+			manifestCmdNS[ns] = d.pluginID
+		}
 	}
 }
 
@@ -365,6 +488,13 @@ func removePluginCommandsForPlugin(pluginID string) {
 	if db, err := ensureHostDB(); err == nil {
 		_, _ = db.Exec("DELETE FROM plugin_commands WHERE plugin_id = ?", pluginID)
 	}
+	manifestCmdMu.Lock()
+	for ns, pid := range manifestCmdNS {
+		if pid == pluginID {
+			delete(manifestCmdNS, ns)
+		}
+	}
+	manifestCmdMu.Unlock()
 }
 
 func upsertCommandUsageRow(namespace, alphaKey string) {
@@ -617,11 +747,33 @@ func matchKeywordPrefix(raw string, cmds []RegistryCommand) (ns, query string, o
 	return "", "", false
 }
 
+// commandAvailable 判断命令当前是否可用：插件命令要求所属插件已安装、未禁用、
+// 版本兼容且已通过权限授权；内置命令始终可用。
+func commandAvailable(c *RegistryCommand) bool {
+	if c == nil {
+		return false
+	}
+	if c.Source == "builtin" {
+		return true
+	}
+	if id := strings.TrimPrefix(c.Source, "plugin:"); id != c.Source {
+		p := findPlugin(id)
+		if p == nil || pluginDisabled(id) || pluginIncompatible(*p) {
+			return false
+		}
+		return pluginConsentState(*p) == "approved"
+	}
+	return true
+}
+
 func commandSnapshot() []RegistryCommand {
 	cmdSys.mu.RLock()
 	defer cmdSys.mu.RUnlock()
 	out := make([]RegistryCommand, 0, len(cmdSys.byNS))
 	for _, c := range cmdSys.byNS {
+		if !commandAvailable(c) {
+			continue
+		}
 		cp := *c
 		cp.handler = nil
 		out = append(out, cp)
@@ -635,6 +787,9 @@ func registryCommands() []*RegistryCommand {
 	defer cmdSys.mu.RUnlock()
 	out := make([]*RegistryCommand, 0, len(cmdSys.byNS))
 	for _, c := range cmdSys.byNS {
+		if !commandAvailable(c) {
+			continue
+		}
 		out = append(out, c)
 	}
 	return out
@@ -998,77 +1153,6 @@ func (h fileCommandHandler) Execute(ctx context.Context, query string) (CommandR
 	return CommandResult{Title: fmt.Sprintf("找到 %d 个%s", len(results), h.label), Text: strings.Join(lines, "\n")}, nil
 }
 
-type glbCommandHandler struct{}
-
-func (glbCommandHandler) Execute(ctx context.Context, query string) (CommandResult, error) {
-	q := strings.TrimSpace(query)
-	if q == "" {
-		return CommandResult{Title: "GitLab", Text: "请输入要搜索的 GitLab 项目关键词"}, nil
-	}
-	svc, err := oauthServiceFor("gitlab")
-	if err != nil {
-		return CommandResult{}, err
-	}
-	token, err := oauthAccessToken("gitlab")
-	if err != nil {
-		expired := strings.Contains(err.Error(), "过期")
-		msg := "尚未授权 GitLab，请先授权后再搜索"
-		if expired {
-			msg = "授权已过期，请重新授权 GitLab"
-		}
-		return CommandResult{}, &authRequiredCommandError{Service: "gitlab", Expired: expired, Message: msg}
-	}
-	endpoint := svc.BaseURL + "/api/v4/projects?" + url.Values{
-		"search": {q}, "simple": {"true"}, "per_page": {"10"}, "order_by": {"last_activity_at"},
-	}.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return CommandResult{}, err
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Accept", "application/json")
-	resp, err := oauthHTTPClient.Do(req)
-	if err != nil {
-		return CommandResult{}, fmt.Errorf("请求 GitLab 失败：%w", err)
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
-	if resp.StatusCode == http.StatusUnauthorized {
-		oauthClearTokens("gitlab")
-		return CommandResult{}, &authRequiredCommandError{Service: "gitlab", Expired: true, Message: "授权已过期，请重新授权 GitLab"}
-	}
-	if resp.StatusCode != http.StatusOK {
-		return CommandResult{}, fmt.Errorf("GitLab 返回错误（%d）：%s", resp.StatusCode, truncateStr(strings.TrimSpace(string(body)), 200))
-	}
-	var projects []struct {
-		PathWithNamespace string `json:"path_with_namespace"`
-		Description       string `json:"description"`
-		WebURL            string `json:"web_url"`
-		StarCount         int    `json:"star_count"`
-	}
-	if err := json.Unmarshal(body, &projects); err != nil {
-		return CommandResult{}, fmt.Errorf("解析 GitLab 响应失败：%w", err)
-	}
-	if len(projects) == 0 {
-		return CommandResult{Title: "GitLab 项目", Text: fmt.Sprintf("没有找到与 %q 匹配的项目", q)}, nil
-	}
-	lines := make([]string, 0, len(projects))
-	for _, p := range projects {
-		line := p.PathWithNamespace
-		if p.StarCount > 0 {
-			line += fmt.Sprintf("  ★%d", p.StarCount)
-		}
-		if p.Description != "" {
-			line += "  — " + truncateStr(strings.ReplaceAll(p.Description, "\n", " "), 80)
-		}
-		if p.WebURL != "" {
-			line += "\n    " + p.WebURL
-		}
-		lines = append(lines, line)
-	}
-	return CommandResult{Title: fmt.Sprintf("GitLab 项目（%d）", len(projects)), Text: strings.Join(lines, "\n")}, nil
-}
-
 // ---------- 插件命令 ----------
 
 type pluginCommandHandler struct {
@@ -1093,11 +1177,28 @@ func (h *pluginCommandHandler) Execute(ctx context.Context, query string) (Comma
 	script := fmt.Sprintf("window.__utools_dispatchCommand(%q, %q)", h.namespace, query)
 	if pg := scheduleActivePage(h.pluginID); pg != nil {
 		v, err := pg.EvalContext(ctx, script)
-		return commandResultFromEval(v, err)
+		return pluginCommandResult(v, err)
 	}
 	ready := fmt.Sprintf(`!!(window.utools && typeof window.__utools_dispatchCommand === "function" && typeof window.utools.__commandHandlerReady === "function" && window.utools.__commandHandlerReady(%q))`, h.namespace)
 	v, err := commandEvalInHidden(ctx, h.pluginID, ready, script, 3*time.Second)
-	return commandResultFromEval(v, err)
+	return pluginCommandResult(v, err)
+}
+
+// pluginCommandResult 把插件命令的返回值归一化；插件返回 {authRequired, authExpired}
+// 时转换为 authRequiredCommandError，让启动器展示重新授权提示且不累加使用频率。
+func pluginCommandResult(v any, err error) (CommandResult, error) {
+	res, err := commandResultFromEval(v, err)
+	if err != nil {
+		return CommandResult{}, err
+	}
+	if res.AuthRequired != "" {
+		msg := strings.TrimSpace(res.Text)
+		if msg == "" {
+			msg = "需要重新授权"
+		}
+		return CommandResult{}, &authRequiredCommandError{Service: res.AuthRequired, Expired: res.AuthExpired, Message: msg}
+	}
+	return res, nil
 }
 
 func commandResultFromEval(v any, err error) (CommandResult, error) {
@@ -1122,9 +1223,17 @@ func commandResultFromEval(v any, err error) (CommandResult, error) {
 		}
 		if t, ok := x["text"].(string); ok {
 			res.Text = t
+		} else if t, ok := x["error"].(string); ok {
+			res.Text = t
 		} else {
 			b, _ := json.Marshal(x)
 			res.Text = string(b)
+		}
+		if s, ok := x["authRequired"].(string); ok {
+			res.AuthRequired = s
+		}
+		if b, ok := x["authExpired"].(bool); ok {
+			res.AuthExpired = b
 		}
 		return res, nil
 	default:
@@ -1190,6 +1299,7 @@ func handleFilesTest(w http.ResponseWriter, r *http.Request) {
 	roots := normalizeSearchRoots(cfg.FileSearchRoots)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"everything": map[string]any{"available": evOK, "error": errString(evErr)},
+		"bundled":    bundledEverythingInfo(),
 		"es":         map[string]any{"available": esPath != "", "path": esPath},
 		"roots":      roots,
 	})

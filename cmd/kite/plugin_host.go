@@ -51,6 +51,18 @@ type PluginCommand struct {
 	Keywords string `json:"keywords"`
 }
 
+// PluginRegistryCommand 是插件在 plugin.json 的 registryCommands 里声明的一条 > 命令。
+// 宿主在插件加载时自动注册到命令注册表（Source = plugin:<id>），由插件页面通过
+// window.utools.onCommand(namespace, handler) 提供执行逻辑；需要 commands 权限。
+type PluginRegistryCommand struct {
+	Namespace   string     `json:"namespace"`
+	Label       string     `json:"label"`
+	Hint        string     `json:"hint"`
+	Keywords    []string   `json:"keywords,omitempty"`
+	AuthService string     `json:"authService,omitempty"`
+	Match       *MatchRule `json:"match,omitempty"`
+}
+
 // PluginManifest 是 plugin.json 的内容。
 type PluginManifest struct {
 	ID          string `json:"id"`
@@ -66,6 +78,8 @@ type PluginManifest struct {
 	MinAppVersion string          `json:"minAppVersion,omitempty"`
 	Permissions   []string        `json:"permissions"`
 	Commands      []PluginCommand `json:"commands"`
+	// RegistryCommands 声明插件向 > 命令系统注册的命令（需要 commands 权限）。
+	RegistryCommands []PluginRegistryCommand `json:"registryCommands,omitempty"`
 	// Settings 声明插件自己的配置项，宿主会在插件管理页渲染设置表单。
 	Settings []PluginSetting `json:"settings,omitempty"`
 }
@@ -452,6 +466,11 @@ func loadPlugins() {
 	}
 	pluginMu.Unlock()
 	log.Printf("kite: plugins loaded from disk: %d", len(list))
+	// 运行期热重载 / 启用禁用后同步插件在清单里声明的 > 命令；首次启动时
+	// 命令子系统尚未初始化，由 initCommandSubsystem 负责首次同步。
+	if commandRegistryInitialized() {
+		syncPluginRegistryCommands()
+	}
 }
 
 // computePluginSigs 计算每个插件目录的内容签名（文件路径+大小+修改时间），包含本地开发目录。
@@ -744,6 +763,8 @@ func pluginIcon(id string) string {
 		return "zap"
 	case "docker":
 		return "docker"
+	case "gitlab":
+		return "globe"
 	}
 	return "puzzle"
 }
@@ -999,6 +1020,7 @@ func startPluginServer() {
 	registerStorageRoutes(mux)
 	registerScheduleRoutes(mux)
 	registerAuthRoutes(mux)
+	registerGitLabRoutes(mux)
 	registerCommandRoutes(mux)
 
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

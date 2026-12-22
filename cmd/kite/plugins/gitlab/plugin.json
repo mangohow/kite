@@ -1,0 +1,60 @@
+{
+  "id": "gitlab",
+  "name": "GitLab",
+  "version": "0.1.0",
+  "description": "连接 GitLab：OAuth 授权后在启动器 > 命令或插件页搜索项目，并在浏览器中打开",
+  "author": "Kite",
+  "icon": "icon.svg",
+  "permissions": [
+    "auth",
+    "commands",
+    "gitlab",
+    "shell"
+  ],
+  "commands": [
+    {
+      "id": "open",
+      "title": "GitLab",
+      "subtitle": "OAuth 授权 · 项目搜索 · >glb 命令",
+      "keywords": "gitlab glb 项目 project 仓库 repo 代码 oauth 授权"
+    }
+  ],
+  "registryCommands": [
+    {
+      "namespace": "glb",
+      "label": "GitLab",
+      "hint": "输入 GitLab 项目关键词（如 >glb:项目 或 glb 项目）",
+      "keywords": ["glb", "gitlab"],
+      "authService": "gitlab"
+    }
+  ],
+  "settings": [
+    {
+      "key": "baseUrl",
+      "label": "GitLab 地址",
+      "type": "string",
+      "placeholder": "https://gitlab.com",
+      "description": "自建 GitLab 填写例如 https://gitlab.example.com；留空使用 https://gitlab.com。环境变量 KITE_GITLAB_BASE_URL 优先"
+    },
+    {
+      "key": "clientId",
+      "label": "OAuth Client ID",
+      "type": "string",
+      "placeholder": "a1b2c3d4...",
+      "description": "GitLab → Preference → Applications 创建 OAuth 应用的 Application ID；环境变量 KITE_GITLAB_CLIENT_ID 优先"
+    },
+    {
+      "key": "clientSecret",
+      "label": "OAuth Client Secret",
+      "type": "password",
+      "description": "加密保存且不回显，留空保持已保存值；环境变量 KITE_GITLAB_CLIENT_SECRET 优先"
+    },
+    {
+      "key": "scopes",
+      "label": "授权范围",
+      "type": "string",
+      "default": "api read_user",
+      "description": "OAuth scope，默认 api read_user（搜索项目需要 api 或 read_api）；环境变量 KITE_GITLAB_SCOPES 优先"
+    }
+  ]
+}

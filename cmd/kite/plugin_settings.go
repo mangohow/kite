@@ -194,9 +194,6 @@ func registerPluginSettingsRoutes(mux *http.ServeMux) {
 }
 
 func handlePluginSelfSettings(w http.ResponseWriter, r *http.Request) {
-	if !methodOnly(w, r, http.MethodGet) {
-		return
-	}
 	owner, err := pluginOwner(r)
 	if err != nil {
 		writeErr(w, http.StatusForbidden, err)
@@ -211,7 +208,36 @@ func handlePluginSelfSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, errors.New("插件不存在或已被卸载"))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"settings": effectivePluginSettings(*p)})
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, map[string]any{"settings": effectivePluginSettings(*p)})
+	case http.MethodPost, http.MethodPut:
+		// 插件页面修改自己的设置：同样按 manifest 的 settings schema 校验，
+		// password 字段留空保持原值，明文不会落盘。
+		var in struct {
+			Values map[string]any `json:"values"`
+		}
+		if err := decodeBody(r, &in); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		if len(p.Settings) == 0 {
+			writeErr(w, http.StatusBadRequest, errors.New("该插件没有声明可配置的设置项"))
+			return
+		}
+		if err := applyPluginSettings(*p, in.Values); err != nil {
+			var bad validationError
+			if errors.As(err, &bad) {
+				writeErr(w, http.StatusBadRequest, err)
+			} else {
+				writeErr(w, http.StatusInternalServerError, err)
+			}
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "settings": effectivePluginSettings(*p)})
+	default:
+		writeErr(w, http.StatusMethodNotAllowed, errors.New("不支持的请求方法"))
+	}
 }
 
 // validationError 表示调用方提交的值不符合 schema（对应 400）。
