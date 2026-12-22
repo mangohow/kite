@@ -96,6 +96,16 @@ func permissionInfo(scope string) permScopeInfo {
 		return permScopeInfo{scope, "打开外部链接", "调用系统默认浏览器打开 http / https / mailto 链接"}
 	case "dialog":
 		return permScopeInfo{scope, "文件选择对话框", "弹出系统文件选择窗口，获取你主动选择的文件或目录路径"}
+	case "storage":
+		return permScopeInfo{scope, "插件私有存储", "在本插件独立的 SQLite 数据库与 data / tmp / cache 目录中保存键值、文档和文件（其他插件无法读取）"}
+	case "schedule":
+		return permScopeInfo{scope, "后台定时任务", "在宿主中注册定时 / 间隔 / 一次性任务；插件窗口关闭后宿主可按需拉起隐藏页面执行任务"}
+	case "commands":
+		return permScopeInfo{scope, "命令补全", "向启动器的 > 命令系统注册命令，并在用户选中时收到执行回调"}
+	case "auth":
+		return permScopeInfo{scope, "第三方账号授权", "通过宿主 OAuth 流程连接第三方服务（如 GitLab）；令牌保存在宿主系统凭据中，插件拿不到原始令牌"}
+	case "files":
+		return permScopeInfo{scope, "文件搜索", "使用宿主文件索引（Everything / es.exe / 配置目录）搜索本机文件与文件夹"}
 	default:
 		return permScopeInfo{scope, "接口 " + scope, "访问宿主提供的 /api/" + scope + " 接口"}
 	}

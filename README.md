@@ -1,6 +1,6 @@
 # Kite
 
-类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.10.0**（Docker 插件补齐实时日志/事件流、容器文件管理、镜像构建/推送/导入导出、扩展运行参数、批量清理与连接安全；设置页不透明度滑块填充对齐修复）。
+类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.11.0**（按 `design.md` 补齐宿主核心子系统：每插件独立 SQLite 存储与 `window.utools` Preload 桥接、后台任务调度（cron / 间隔 / 一次性、隐藏页执行）、`>` 命令与补全系统（内置 file/dir/glb 与插件命令、Everything / GitLab OAuth）；Docker 插件实时日志/事件流、容器文件、镜像工作流、批量清理与连接安全）。
 
 ## 运行
 
@@ -134,11 +134,25 @@ go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.4.0 -sha256 
 - 安装流程：校验清单签名与摘要格式 → 下载 zip → 校验 `sha256` → 校验 `plugin.json` 的 `id` 与市场条目一致 → 拒绝 zip-slip 路径 → 解压到 `.install-*` 临时目录 → 原子替换 `plugins/<id>/` → 触发热加载。
 - 相关 API（需宿主 token）：`GET/POST /api/market/config`、`GET /api/market/list`、`POST /api/market/install`、`POST /api/market/install-upload`、`GET /api/plugins`、`POST /api/plugins/{reload,uninstall,reset-bundled,open}`、`GET/POST /api/plugins/consent`。
 
+## 插件宿主核心子系统（0.11.0 · 参考 `design.md`）
+
+插件窗口以 **`Untrusted: true`** 创建，不能调用 `mygo.Bind` 或直接接触文件/数据库/凭据；宿主通过 `PreloadScript` 注入 `window.utools` 桥接层（统一调度入口 `__utools_dispatchSchedule` / `__utools_dispatchCommand`），所有能力经带插件 token 的 HTTP 接口由 Go 侧按 `manifest.permissions` 强制鉴权。完整契约与示例见 `docs/PLUGIN_DEV.md`。
+
+- **数据存储分层**：
+  - 宿主 SQLite `%APPDATA%\kite\kite.db`：`plugin_schedules`、`plugin_schedule_runs`、`command_usage`、`plugin_commands`；
+  - 每插件独立 SQLite `plugin-data/<id>/data/data.db`：`kv_store`（JSON KV）与 `documents`（`_rev` 乐观并发 CAS 文档）；`data/` 内 `dataFs` 相对路径读写、`tmp/` 启动清空、`cache/` 不自动清理；
+  - 统一 `safeJoin` 防穿越（拒绝 `..`、绝对路径、盘符、NUL、保留的数据库文件名）；主库与插件库启用 WAL + `synchronous=NORMAL`；
+  - 卸载默认**保留数据**，管理页可明确选择「同时清除私有数据」（`removeData: true`）；禁用/卸载会清理调度任务、运行记录与插件命令注册。
+- **后台任务调度**：`utools.requestSchedule({ code, cron | interval | oneShot, payload, mode })` + `onScheduleTrigger`；支持 5/6 字段 cron、毫秒间隔（最小 50ms）、一次性时间戳；`host` / `launch` / `both` 三种执行模式——无活跃插件窗口时创建 **隐藏窗口**（`Untrusted` + `BackgroundThrottling: ThrottlingOff` + PreloadScript），等待回调注册后 `Eval` 投递并销毁；单次 60s 超时、panic / reject 记 `failure`、每插件并发上限默认 1（`scheduleMaxConcurrent`）；执行记录写入 `plugin_schedule_runs`，重启恢复任务且错过的触发只记 `skipped` 不补跑。
+- **`>` 命令与补全**：三种触发形态共享同一命令表——`>ns:query` 显式命名空间、`ns query` 关键词 + 空格、内容感知 `MatchRule`（已存在文件/目录路径等）；纯函数 `ParseInput`、分档排序（常用：`usage>=3` 或 7 天内使用，其余按 AlphaKey）、前缀 → 子序列 → 拼音 → Label 筛选；`command_usage` 只在执行成功后累加并跨重启保留；启动器前端 40ms 防抖、`常用/全部` 分组下拉、参数 Hint、授权候选项、结果面板与过期重授权。内置 `file` / `dir` 走 Everything HTTP → `es.exe` → 配置根目录最小索引（fsnotify 失效）；内置 `glb` 以 GitLab OAuth（PKCE + loopback 回调，PUT env `KITE_GITLAB_CLIENT_ID` / `KITE_GITLAB_CLIENT_SECRET` / `KITE_GITLAB_BASE_URL`）门控项目搜索；插件可用 `registerCommand` / `onCommand` 注册命令，执行通过活跃页或隐藏页路由。
+- **凭据**：OAuth token 等只放宿主 secrets（`mygo.Secrets` 系统凭据库优先，无 GUI / 不可用时回退 `secrets.json` 加密文件，0600），插件只能通过业务接口获知授权状态，拿不到原始 token。
+
 ## 安全与隐私
 
 - **敏感信息落盘加密**：`config.json` 里的 MySQL / Redis 密码、Docker 连接（SSH 密码、SSH 私钥口令、TLS 客户端私钥）与模型 API Key 不再明文保存。Windows 用 **DPAPI**（`CryptProtectData`，绑定当前 Windows 用户，带 `kite.config.v1` 熵）；DPAPI 不可用时以及 macOS / Linux 用 **AES-256-GCM**，密钥在 `%APPDATA%\kite\secret.key`（0600）。存储格式 `enc:v1:<base64>`。
 - **旧配置自动迁移**：启动时若发现历史明文密码 / API Key，会就地重写为密文（日志 `plaintext secrets in config.json encrypted at rest`），无需重填。
 - **接口不回显**：`GET /api/mysql/conns`、`/api/redis/conns`、`/api/docker/conns` 只返回 `hasPassword: true/false`，不返回密码；大模型配置只返回 `hasKey`，不返回 API Key。编辑连接 / 模型时留空表示保持不变（编辑连接测试也复用已保存密码 / Key）。
+- **插件私有数据与凭据**：插件私有 SQLite / dataFs / tmp 均在 `plugin-data/<id>/` 下按 token 归属隔离；OAuth 等宿主秘密保留在系统凭据库或加密的 `secrets.json`；插件窗口 Untrusted + 严格 CSP，能力一律由 Go 侧权限闸门裁决。
 - **清除 API Key**：`/api/llm/profiles` 传 `clearKey: true`（或在设置页勾选「清除已保存的 API Key」）可清除该模型的 Key。
 
 ## 大模型管理
@@ -213,6 +227,8 @@ kite/
 │   ├── kite/                  # 应用主程序（Go 主包，mygo.config.ts 的 main）
 │   │   ├── main.go            #   启动器窗口、全局热键、IPC（Launcher）、托盘入口
 │   │   ├── plugin_*.go        #   插件宿主 / 市场 / 授权 / 通用 API / 设置 / 脚手架
+│   │   ├── plugin_storage.go / host_db.go / plugin_schedule.go / cron.go  # 私有 SQLite 存储、宿主 SQLite、后台调度与 cron
+│   │   ├── plugin_bridge.go / plugin_hidden.go / plugin_commands.go / plugin_auth.go / plugin_filesearch.go  # Preload 桥接、隐藏页执行、命令补全、OAuth、FileIndex
 │   │   ├── plugin_mysql*.go / plugin_redis.go / plugin_docker*.go / plugin_llm.go
 │   │   ├── docker_client.go   #   Docker TCP/TLS/SSH 传输层
 │   │   ├── secret*.go         #   敏感字段加密（DPAPI / AES-256-GCM 回退）
@@ -227,7 +243,8 @@ kite/
 ├── resources/icon.png         # 安装包 / 应用图标（mygo 打包用）
 ├── market/                    # 插件市场示例（registry.example.json + 说明）
 ├── scripts/e2e-smoke.mjs      # 前端 e2e 冒烟（--serve + 无头 Chrome / CDP）
-├── docs/                      # PLUGIN_DEV.md（插件开发）、ROADMAP.md（路线图）
+├── docs/                      # PLUGIN_DEV.md（插件开发与 window.utools 桥接）、ROADMAP.md（路线图）
+├── design.md                  # 插件宿主核心子系统设计规格（调度 / 存储 / 命令补全）
 ├── .github/workflows/         # ci.yml（单测 + e2e）、market.yml（市场构建）
 ├── mygo.config.ts / package.json / vite.config.ts / tsconfig.json
 ├── go.mod / go.sum / bun.lock
@@ -262,6 +279,10 @@ bun run build:web                  # 前端类型检查 + 构建到 dist/
 | `plugin_redis.go` | Redis 插件后端 API |
 | `plugin_mysql_ext_test.go` / `mysql_ext_live_test.go` | MySQL 扩展单测（语句拆分 / 只读判定 / 行 SQL / 列定义 / 加密 / AI 流式）与真实库实时测试（含 SSH 隧道 / 事务 / 导入导出） |
 | `plugin_llm_test.go` / `launcher_home_test.go` | 多模型 CRUD / 加密 / 迁移 / 插件调用权限、启动器首页分组与固定单测 |
+| `host_db.go` / `plugin_storage.go` | 宿主 SQLite（`kite.db`：调度 / 运行记录 / 命令频率 / 插件命令）与每插件独立 SQLite 存储、`safeJoin`、KV / 文档 CAS、dataFs、tmp 清理、卸载数据处置 |
+| `plugin_schedule.go` / `cron.go` | 后台任务：cron 5/6 字段解析、5 年范围下次触发、持久化任务与执行记录、调度循环、并发上限、超时 / panic、重启恢复跳过、`host/launch/both` 路由 |
+| `plugin_bridge.go` / `plugin_hidden.go` / `plugin_auth.go` / `plugin_filesearch.go` | Preload `window.utools` 桥接脚本、Untrusted 隐藏页执行器、宿主 secrets 与 GitLab PKCE OAuth、Everything/es/最小索引 FileIndex |
+| `plugin_commands.go` | 命令注册表与插件命令持久化、`ParseInput` 纯函数、AlphaKey 拼音、分档排序与分层筛选、内置 `file/dir/glb` 处理器、启动器 `Resolve` / `ExecuteCommand` / `StartAuth` 绑定 |
 | `plugin_docker.go` / `docker_client.go` | Docker 连接（含私钥口令 / 主机指纹 TOFU / TLS CA + mTLS）、概览、容器列表与扩展运行参数、镜像 / 数据卷 / 网络接口、TCP/TLS/SSH 传输与流解复用 |
 | `plugin_docker_stream.go` / `plugin_docker_files.go` | Docker 流式能力（日志跟随与下载、events、pull/push/build 进度）、镜像标签 / 历史 / 导出 / 导入、统一清理；容器文件列表 / 下载 / 上传 / 新建目录 / 删除 |
 | `plugin_docker_terminal.go` | 交互式终端 WebSocket（exec TTY / resize / exit code，token 子协议鉴权） |
@@ -280,7 +301,9 @@ bun run build:web                  # 前端类型检查 + 构建到 dist/
 | `plugin_ext_test.go` / `plugin_market_test.go` / `plugin_market_ext_test.go` | 插件扩展 API、市场安装回滚、zip 安装与 zip-slip 单测 |
 | `plugin_scaffold_test.go` / `plugin_isolation_test.go` | 脚手架、独立 origin、更新提示条、scope 闸门单测 |
 | `extra_test.go` | 计算器、拼音匹配、Redis 命令解析、KV、权限、出厂插件升级单测 |
-| `e2e_live_test.go` | 真实 MySQL/Redis 端到端 + mock 大模型生成 SQL（`KITE_LIVE=1 go test -run TestLive -v ./cmd/kite`） |
+| `e2e_live_test.go` | 真实 MySQL/Redis/Docker 端到端 + mock 大模型生成 SQL（`KITE_LIVE=1 go test -run TestLive -v ./cmd/kite`） |
+| `plugin_subsystems_test.go` | 新子系统单测：cron、存储 KV/文档 CAS/路径安全/卸载、调度验证/模式/并发/超时/panic/重启恢复、OAuth+glb、命令解析/排序/筛选/持久化、FileIndex Everything/最小索引/内容匹配、桥接契约 |
+| `design.md` | 宿主核心子系统实现规格（后台任务 / 数据存储 / 命令补全）与其行为边界 |
 
 根目录其它：
 
@@ -306,6 +329,8 @@ go test -run TestLive -v .
 ```
 
 `TestLiveDocker` 通过 SSH 连接真实服务器上的 Docker：测试连接、概览、容器列表/详情/日志/监控、镜像列表、数据卷与网络创建删除，并用本地镜像完整跑一遍「创建 → 运行 → exec → 停止 → 启动 → 强制删除」；`TestLiveDockerExt` 在同一主机验证 0.10 扩展能力：TOFU 指纹记录与篡改拒绝、扩展运行参数生效、日志快照/实时跟随流/关键字下载、events 事件流、容器目录浏览/上传/下载/新建目录/删除（含路径穿越与根目录保护）、镜像构建/历史/标签/导出/导入；`TestDockerExtMockServerTCP`（不需真实 Docker）用 mock Engine API 验证 pull / push（`X-Registry-Auth`）/ build（tar 上下文与 `aux.ID`）/ tag / history / export / import / prune（`filters` 与汇总）的流式协议细节。
+
+0.11.0 宿主核心子系统由 `plugin_subsystems_test.go` 离线覆盖（cron、SQLite 存储与乐观并发、调度模式/并发/超时/panic/恢复、OAuth+glb、命令解析筛选排序、FileIndex Everything/最小索引、桥接契约）；启动器 `>` 命令模式另用无头 Chrome + `mygo` stub 走查（分组补全、Hint、授权候选、过期重授权、内容感知并集、防抖）；真实 MyGo 窗口下验证了 Untrusted + PreloadScript + SQLite 写入 + 隐藏调度窗口执行（阶段一打开插件注册任务，阶段二不打开任何插件窗口自动拉起隐藏页并写入 `kv_store` / `plugin_schedule_runs`）。
 
 不设 `KITE_LIVE=1` 时真实服务测试自动跳过，CI 不依赖外部服务。
 

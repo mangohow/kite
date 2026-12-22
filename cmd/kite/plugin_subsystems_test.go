@@ -1,0 +1,1203 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo"
+)
+
+type subsystemHarness struct {
+	h          http.Handler
+	mux        *http.ServeMux
+	demoToken  string
+	plainToken string
+	otherToken string
+	hostToken  string
+}
+
+func setupSubsystemHarness(t *testing.T) *subsystemHarness {
+	t.Helper()
+	setupPluginTestEnv(t)
+	oldOS := hostSecretsOS
+	hostSecretsOS = false
+	oldHeadless := headlessMode
+	headlessMode = false
+	oldOpen := oauthOpenBrowser
+	oldDispatch := scheduleDispatchFunc
+	oldActive := scheduleActivePage
+	oldEvalPage := scheduleEvalOnPage
+	oldRunHidden := scheduleRunHidden
+	oldEvalHidden := commandEvalInHidden
+	oldSchedTimeout := scheduleTimeout
+
+	// 目录与插件
+	initStorageSubsystem()
+	resetCommandSubsystemForTest()
+	writePluginFile(t, "demo", "plugin.json", []byte(`{
+      "id":"demo","name":"Demo","version":"1.0.0",
+      "permissions":["auth","clipboard","commands","files","notification","schedule","storage"]
+    }`))
+	writePluginFile(t, "other", "plugin.json", []byte(`{
+      "id":"other","name":"Other","version":"1.0.0","permissions":["storage","commands"]
+    }`))
+	writePluginFile(t, "plain", "plugin.json", []byte(`{"id":"plain","name":"Plain","version":"1.0.0"}`))
+	loadPlugins()
+	// permissions 排序后的签名（permissionSig 会排序去重）
+	if _, err := updateConfig(func(c *AppConfig) {
+		c.ApprovedPlugins = map[string]string{
+			"demo":  "auth,clipboard,commands,files,notification,schedule,storage",
+			"other": "commands,storage",
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	initCommandSubsystem()
+	mux := http.NewServeMux()
+	registerStorageRoutes(mux)
+	registerScheduleRoutes(mux)
+	registerAuthRoutes(mux)
+	registerCommandRoutes(mux)
+	registerPluginManageRoutes(mux)
+	h := &subsystemHarness{
+		mux:        mux,
+		demoToken:  pluginToken("demo"),
+		plainToken: pluginToken("plain"),
+		otherToken: pluginToken("other"),
+		hostToken:  apiToken,
+	}
+	h.h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := authorizeAPI(r); err != nil {
+			writeErr(w, http.StatusForbidden, err)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+	t.Cleanup(func() {
+		stopScheduler()
+		closeAllPluginDBs()
+		closeHostDB()
+		resetCommandSubsystemForTest()
+		hostSecretsOS = oldOS
+		headlessMode = oldHeadless
+		oauthOpenBrowser = oldOpen
+		scheduleDispatchFunc = oldDispatch
+		scheduleActivePage = oldActive
+		scheduleEvalOnPage = oldEvalPage
+		scheduleRunHidden = oldRunHidden
+		commandEvalInHidden = oldEvalHidden
+		scheduleTimeout = oldSchedTimeout
+		sched.mu.Lock()
+		sched.next = map[string]int64{}
+		sched.running = map[string]int{}
+		sched.mu.Unlock()
+	})
+	return h
+}
+
+func (h *subsystemHarness) do(t *testing.T, method, path, token string, body any) (int, map[string]any) {
+	t.Helper()
+	var rd io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rd = bytes.NewReader(b)
+	}
+	r := httptest.NewRequest(method, path, rd)
+	if body != nil {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	if token != "" {
+		r.Header.Set("X-Kite-Token", token)
+	}
+	w := httptest.NewRecorder()
+	h.h.ServeHTTP(w, r)
+	var out map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	return w.Code, out
+}
+
+func waitUntil(t *testing.T, timeout time.Duration, fn func() bool, msg string) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if fn() {
+			return
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	t.Fatalf("timeout waiting for %s", msg)
+}
+
+// ---------- cron ----------
+
+func TestCronParseAndNext(t *testing.T) {
+	base := time.Date(2026, 12, 22, 10, 30, 15, 0, time.Local)
+	spec, err := ParseCron("*/15 * * * * *") // 6 字段：每 15 秒
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := spec.Next(base); !got.Equal(time.Date(2026, 12, 22, 10, 30, 30, 0, time.Local)) {
+		t.Fatalf("next = %v", got)
+	}
+	spec, err = ParseCron("0 */5 * * * *")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := spec.Next(time.Date(2026, 12, 22, 10, 34, 59, 0, time.Local)); !got.Equal(time.Date(2026, 12, 22, 10, 35, 0, 0, time.Local)) {
+		t.Fatalf("next5 = %v", got)
+	}
+	spec, err = ParseCron("30 8 * * mon-fri")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := spec.Next(time.Date(2026, 12, 25, 9, 0, 0, 0, time.Local)) // 周五 9 点之后 → 周一 8:30
+	if next.Weekday() != time.Monday || next.Hour() != 8 || next.Minute() != 30 || next.Second() != 0 {
+		t.Fatalf("weekday next = %v", next)
+	}
+	// 日 / 周都限制时为 OR
+	spec, _ = ParseCron("0 9 15 * mon")
+	// 2026-12-21 是周一
+	if got := spec.Next(time.Date(2026, 12, 21, 9, 0, 0, 0, time.Local)); got.Day() != 15 && got.Weekday() != time.Monday {
+		t.Fatalf("dom/dow OR next = %v", got)
+	}
+	// 年份跨年
+	spec, _ = ParseCron("0 0 1 jan *")
+	if got := spec.Next(time.Date(2026, 12, 22, 0, 0, 0, 0, time.Local)); got.Year() != 2027 || got.Month() != time.January || got.Day() != 1 {
+		t.Fatalf("year next = %v", got)
+	}
+	for _, bad := range []string{"", "* * * *", "61 * * * *", "* 25 * * *", "* * 32 * *", "* * * 13 *", "* * * * 8", "*/0 * * * *", "1-5/2/3 * * * *", "a * * * *"} {
+		if _, err := ParseCron(bad); err == nil {
+			t.Errorf("ParseCron(%q) should fail", bad)
+		}
+	}
+}
+
+// ---------- storage ----------
+
+func TestStorageKVAndDocumentsOptimisticConcurrency(t *testing.T) {
+	h := setupSubsystemHarness(t)
+
+	// 权限裁剪：无 storage 权限、宿主 token 都被拒绝
+	if code, _ := h.do(t, "PUT", "/api/storage/kv?key=a", h.plainToken, map[string]any{"value": 1}); code != 403 {
+		t.Fatalf("plain token storage code = %d, want 403", code)
+	}
+	if code, _ := h.do(t, "PUT", "/api/storage/kv?key=a", h.hostToken, map[string]any{"value": 1}); code != 403 {
+		t.Fatalf("host token storage code = %d, want 403", code)
+	}
+	// KV：demo 写入读取，other 看不到
+	if code, out := h.do(t, "PUT", "/api/storage/kv?key=theme", h.demoToken, map[string]any{"value": map[string]any{"dark": true}}); code != 200 || out["ok"] != true {
+		t.Fatalf("kv put: %d %v", code, out)
+	}
+	if code, out := h.do(t, "GET", "/api/storage/kv?key=theme", h.demoToken, nil); code != 200 || out["exists"] != true {
+		t.Fatalf("kv get: %d %v", code, out)
+	} else if v, _ := out["value"].(map[string]any); v["dark"] != true {
+		t.Fatalf("kv value = %v", out["value"])
+	}
+	if code, out := h.do(t, "GET", "/api/storage/kv?key=theme", h.otherToken, nil); code != 200 || out["exists"] != false {
+		t.Fatalf("other plugin should not see demo kv: %d %v", code, out)
+	}
+	if code, _ := h.do(t, "DELETE", "/api/storage/kv?key=theme", h.demoToken, nil); code != 200 {
+		t.Fatalf("kv delete failed")
+	}
+	if code, out := h.do(t, "GET", "/api/storage/kv?key=theme", h.demoToken, nil); code != 200 || out["exists"] != false {
+		t.Fatalf("kv after delete: %d %v", code, out)
+	}
+	// 插件数据库文件确实落在 plugin-data/demo/data/data.db
+	if st, err := os.Stat(filepath.Join(configDir(), "plugin-data", "demo", "data", "data.db")); err != nil || st.IsDir() {
+		t.Fatalf("plugin sqlite file missing: %v", err)
+	}
+
+	// 文档乐观并发
+	code, out := h.do(t, "POST", "/api/storage/doc/put", h.demoToken, map[string]any{"_id": "note-1", "title": "hello"})
+	if code != 200 || out["ok"] != true || out["rev"] == "" {
+		t.Fatalf("doc create: %d %v", code, out)
+	}
+	rev1, _ := out["rev"].(string)
+	// 未带 _rev 更新已存在文档 → 409
+	if code, out := h.do(t, "POST", "/api/storage/doc/put", h.demoToken, map[string]any{"_id": "note-1", "title": "x"}); code != 409 || out["conflict"] != true {
+		t.Fatalf("doc put without rev: %d %v", code, out)
+	}
+	// _rev 不匹配 → 409
+	if code, _ := h.do(t, "POST", "/api/storage/doc/put", h.demoToken, map[string]any{"_id": "note-1", "_rev": "wrong", "title": "x"}); code != 409 {
+		t.Fatalf("doc put wrong rev should 409")
+	}
+	// 正确 _rev 更新 → rev2
+	code, out = h.do(t, "POST", "/api/storage/doc/put", h.demoToken, map[string]any{"_id": "note-1", "_rev": rev1, "title": "world", "n": 2})
+	if code != 200 || out["ok"] != true {
+		t.Fatalf("doc update: %d %v", code, out)
+	}
+	rev2, _ := out["rev"].(string)
+	if rev2 == "" || rev2 == rev1 {
+		t.Fatalf("rev should change: %q -> %q", rev1, rev2)
+	}
+	code, got := h.do(t, "GET", "/api/storage/doc?id=note-1", h.demoToken, nil)
+	if code != 200 || got["_id"] != "note-1" || got["_rev"] != rev2 || got["title"] != "world" || got["n"] != float64(2) {
+		t.Fatalf("doc get: %d %v", code, got)
+	}
+	if code, _ := h.do(t, "GET", "/api/storage/doc?id=missing", h.demoToken, nil); code != 404 {
+		t.Fatalf("missing doc code = %d", code)
+	}
+	// 删除：旧 rev 冲突、正确 rev 成功
+	if code, _ := h.do(t, "POST", "/api/storage/doc/remove", h.demoToken, map[string]any{"_id": "note-1", "_rev": rev1}); code != 409 {
+		t.Fatalf("doc remove stale rev should 409")
+	}
+	if code, _ := h.do(t, "POST", "/api/storage/doc/remove", h.demoToken, map[string]any{"_id": "note-1"}); code != 400 {
+		t.Fatalf("doc remove without rev should 400")
+	}
+	if code, out := h.do(t, "POST", "/api/storage/doc/remove", h.demoToken, map[string]any{"_id": "note-1", "_rev": rev2}); code != 200 || out["ok"] != true {
+		t.Fatalf("doc remove: %d %v", code, out)
+	}
+	if code, _ := h.do(t, "GET", "/api/storage/doc?id=note-1", h.demoToken, nil); code != 404 {
+		t.Fatalf("doc should be gone, code = %d", code)
+	}
+	// 新建带 _rev 拒绝
+	if code, _ := h.do(t, "POST", "/api/storage/doc/put", h.demoToken, map[string]any{"_id": "new-1", "_rev": "abc"}); code != 409 {
+		t.Fatalf("new doc with rev should 409")
+	}
+}
+
+func TestStorageFilesPathsAndCleanup(t *testing.T) {
+	h := setupSubsystemHarness(t)
+	// dataFs 读写 + 嵌套目录
+	if code, out := h.do(t, "POST", "/api/storage/fs/write", h.demoToken, map[string]any{"path": "notes/a.txt", "content": "你好"}); code != 200 || out["ok"] != true {
+		t.Fatalf("fs write: %d %v", code, out)
+	}
+	if code, out := h.do(t, "GET", "/api/storage/fs/read?path=notes/a.txt", h.demoToken, nil); code != 200 || out["content"] != "你好" {
+		t.Fatalf("fs read: %d %v", code, out)
+	}
+	if code, out := h.do(t, "GET", "/api/storage/fs/list?path=notes", h.demoToken, nil); code != 200 {
+		t.Fatalf("fs list: %d %v", code, out)
+	}
+	// 路径穿越 / 绝对路径 / 保留文件名
+	for _, bad := range []string{"../evil.txt", "/etc/passwd", "a/../../b", "C:/x.txt", "data.db", "data.db-wal"} {
+		if code, _ := h.do(t, "POST", "/api/storage/fs/write", h.demoToken, map[string]any{"path": bad, "content": "x"}); code != 400 {
+			t.Errorf("fs write %q code = %d, want 400", bad, code)
+		}
+	}
+	if code, _ := h.do(t, "GET", "/api/storage/fs/read?path=../x", h.demoToken, nil); code != 400 {
+		t.Errorf("fs read traversal code = %d", code)
+	}
+	// path 接口（tmp / cache）与路径穿越
+	code, out := h.do(t, "GET", "/api/storage/path?kind=tmp&name=preview.png", h.demoToken, nil)
+	if code != 200 || !strings.Contains(fmt.Sprint(out["path"]), filepath.Join("plugin-data", "demo", "tmp")) {
+		t.Fatalf("tmp path: %d %v", code, out)
+	}
+	if code, _ := h.do(t, "GET", "/api/storage/path?kind=tmp&name=../../evil", h.demoToken, nil); code != 400 {
+		t.Errorf("path traversal should 400, got %d", code)
+	}
+	if code, _ := h.do(t, "GET", "/api/storage/path?kind=other&name=x", h.demoToken, nil); code != 400 {
+		t.Errorf("unknown kind should 400, got %d", code)
+	}
+	// 启动清理 tmp，保留 cache 与 data
+	base := filepath.Join(configDir(), "plugin-data", "demo")
+	_ = os.WriteFile(filepath.Join(base, "tmp", "junk.bin"), []byte("x"), 0o600)
+	_ = os.WriteFile(filepath.Join(base, "cache", "keep.bin"), []byte("x"), 0o600)
+	cleanupPluginTmpDirs()
+	if _, err := os.Stat(filepath.Join(base, "tmp", "junk.bin")); !os.IsNotExist(err) {
+		t.Fatalf("tmp junk not cleaned: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(base, "cache", "keep.bin")); err != nil {
+		t.Fatalf("cache should be kept: %v", err)
+	}
+
+	// 卸载：默认保留数据；removeData=true 清除数据（同时删代码）
+	// 先造一个 other 插件的私有文档
+	if code, _ := h.do(t, "POST", "/api/storage/doc/put", h.otherToken, map[string]any{"_id": "d1", "v": 1}); code != 200 {
+		t.Fatalf("seed other doc failed")
+	}
+	if code, out := h.do(t, "POST", "/api/plugins/uninstall", h.hostToken, map[string]any{"id": "other"}); code != 200 || out["dataRemoved"] != false {
+		t.Fatalf("uninstall keep data: %d %v", code, out)
+	}
+	otherData := filepath.Join(configDir(), "plugin-data", "other")
+	if _, err := os.Stat(filepath.Join(otherData, "data", "data.db")); err != nil {
+		t.Fatalf("uninstall default should keep data: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(pluginsDir, "other", "plugin.json")); !os.IsNotExist(err) {
+		t.Fatalf("plugin code should be removed")
+	}
+	// 重新写回 other 代码并卸载时清除数据
+	writePluginFile(t, "other", "plugin.json", []byte(`{"id":"other","name":"Other","version":"1.0.0","permissions":["storage","commands"]}`))
+	loadPlugins()
+	if code, out := h.do(t, "POST", "/api/plugins/uninstall", h.hostToken, map[string]any{"id": "other", "removeData": true}); code != 200 || out["dataRemoved"] != true {
+		t.Fatalf("uninstall clear data: %d %v", code, out)
+	}
+	if _, err := os.Stat(otherData); !os.IsNotExist(err) {
+		t.Fatalf("removeData should delete plugin data dir: %v", err)
+	}
+}
+
+func TestSafeJoin(t *testing.T) {
+	base := t.TempDir()
+	good, err := safeJoin(base, "a/b.txt")
+	if err != nil || good != filepath.Join(base, "a", "b.txt") {
+		t.Fatalf("safeJoin good = %q %v", good, err)
+	}
+	for _, bad := range []string{"", ".", "..", "../a", "a/../../b", "/etc/passwd", `C:\x`, "a\x00b"} {
+		if bad == "." {
+			continue
+		}
+		if _, err := safeJoin(base, bad); err == nil {
+			t.Errorf("safeJoin(%q) should fail", bad)
+		}
+	}
+}
+
+// ---------- schedules ----------
+
+func TestScheduleHTTPValidationAndPermissions(t *testing.T) {
+	h := setupSubsystemHarness(t)
+	if code, _ := h.do(t, "POST", "/api/schedule/register", h.plainToken, map[string]any{"code": "a", "interval": 1000}); code != 403 {
+		t.Fatalf("plain token schedule code = %d, want 403", code)
+	}
+	cases := []map[string]any{
+		{"code": "bad code", "interval": 1000},
+		{"code": "a"}, // 三个时间字段都没填
+		{"code": "a", "cron": "0 * * * *", "interval": 1000},
+		{"code": "a", "cron": "bad"},
+		{"code": "a", "interval": 10},
+		{"code": "a", "oneShot": -1},
+		{"code": "a", "interval": 1000, "mode": "weird"},
+	}
+	for _, body := range cases {
+		if code, _ := h.do(t, "POST", "/api/schedule/register", h.demoToken, body); code != 400 {
+			t.Errorf("register %v code = %d, want 400", body, code)
+		}
+	}
+	code, out := h.do(t, "POST", "/api/schedule/register", h.demoToken, map[string]any{
+		"code": "sync", "interval": 60000, "payload": map[string]any{"since": "2026-12-01"}, "mode": "both",
+	})
+	if code != 200 || out["ok"] != true || out["code"] != "sync" || out["nextRunAt"].(float64) <= float64(time.Now().UnixMilli()) {
+		t.Fatalf("register valid: %d %v", code, out)
+	}
+	if code, _ := h.do(t, "POST", "/api/schedule/register", h.otherToken, map[string]any{"code": "sync", "interval": 60000}); code != 403 {
+		// other 没有 schedule 权限；同 code 不同插件本身允许（复合主键）
+		t.Fatalf("other schedule should 403, got %d", code)
+	}
+	list, err := scheduleList()
+	if err != nil || len(list) != 1 || list[0].PluginID != "demo" || list[0].Code != "sync" || list[0].Mode != "both" {
+		t.Fatalf("schedule list = %+v err=%v", list, err)
+	}
+	if string(list[0].Payload) != `{"since":"2026-12-01"}` {
+		t.Errorf("payload = %s", list[0].Payload)
+	}
+	if code, out := h.do(t, "POST", "/api/schedule/remove", h.demoToken, map[string]any{"code": "sync"}); code != 200 || out["ok"] != true {
+		t.Fatalf("remove schedule: %d %v", code, out)
+	}
+	if list, _ := scheduleList(); len(list) != 0 {
+		t.Fatalf("schedule not removed: %+v", list)
+	}
+}
+
+func TestScheduleDispatchModesAndRecords(t *testing.T) {
+	h := setupSubsystemHarness(t)
+	_ = h
+
+	// host 模式无活跃页 → skipped
+	oldActive, oldEval, oldHidden := scheduleActivePage, scheduleEvalOnPage, scheduleRunHidden
+	defer func() { scheduleActivePage, scheduleEvalOnPage, scheduleRunHidden = oldActive, oldEval, oldHidden }()
+
+	scheduleActivePage = func(string) *mygo.Page { return nil }
+	scheduleEvalOnPage = func(ctx context.Context, pg *mygo.Page, s *PluginSchedule) (string, string) { return "success", "" }
+	hiddenCalled := 0
+	scheduleRunHidden = func(ctx context.Context, pluginID string, s *PluginSchedule) (string, string) {
+		hiddenCalled++
+		return "success", ""
+	}
+	st, msg := dispatchScheduleToPlugin(context.Background(), &PluginSchedule{PluginID: "demo", Code: "c1", Mode: "host"})
+	if st != "skipped" || msg == "" {
+		t.Fatalf("host no page = %s %q", st, msg)
+	}
+	st, msg = dispatchScheduleToPlugin(context.Background(), &PluginSchedule{PluginID: "demo", Code: "c1", Mode: "both"})
+	if st != "success" || hiddenCalled != 1 {
+		t.Fatalf("both no page should launch hidden: %s %q calls=%d", st, msg, hiddenCalled)
+	}
+	st, _ = dispatchScheduleToPlugin(context.Background(), &PluginSchedule{PluginID: "demo", Code: "c1", Mode: "launch"})
+	if st != "success" || hiddenCalled != 2 {
+		t.Fatalf("launch mode failed: %s calls=%d", st, hiddenCalled)
+	}
+	// 活跃页存在时直接走 Eval，不拉隐藏页
+	pageCalled := 0
+	scheduleActivePage = func(string) *mygo.Page { return &mygo.Page{} }
+	scheduleEvalOnPage = func(ctx context.Context, pg *mygo.Page, s *PluginSchedule) (string, string) {
+		pageCalled++
+		return "success", ""
+	}
+	st, _ = dispatchScheduleToPlugin(context.Background(), &PluginSchedule{PluginID: "demo", Code: "c1", Mode: "host"})
+	if st != "success" || pageCalled != 1 || hiddenCalled != 2 {
+		t.Fatalf("active page routing failed: st=%s page=%d hidden=%d", st, pageCalled, hiddenCalled)
+	}
+	scheduleActivePage = func(string) *mygo.Page { return nil }
+
+	// 直接 dispatchSchedule 记录 success / failure / panic / timeout
+	scheduleDispatchFunc = func(ctx context.Context, s *PluginSchedule) (string, string) { return "success", "" }
+	dispatchSchedule(&PluginSchedule{PluginID: "demo", Code: "ok-run"})
+	waitUntil(t, time.Second, func() bool {
+		runs, _ := scheduleRuns("demo", 10)
+		for _, r := range runs {
+			if r.Code == "ok-run" && r.Status == "success" && r.FinishedAt > 0 && r.DurationMS >= 0 {
+				return true
+			}
+		}
+		return false
+	}, "success run record")
+
+	scheduleDispatchFunc = func(ctx context.Context, s *PluginSchedule) (string, string) { panic("boom") }
+	dispatchSchedule(&PluginSchedule{PluginID: "demo", Code: "panic-run"})
+	waitUntil(t, time.Second, func() bool {
+		runs, _ := scheduleRuns("demo", 20)
+		for _, r := range runs {
+			if r.Code == "panic-run" && r.Status == "failure" && strings.Contains(r.Error, "panic") {
+				return true
+			}
+		}
+		return false
+	}, "panic run record")
+
+	oldTimeout := scheduleTimeout
+	scheduleTimeout = 120 * time.Millisecond
+	scheduleDispatchFunc = func(ctx context.Context, s *PluginSchedule) (string, string) {
+		<-ctx.Done()
+		return "", ""
+	}
+	dispatchSchedule(&PluginSchedule{PluginID: "demo", Code: "timeout-run"})
+	scheduleTimeout = oldTimeout
+	waitUntil(t, time.Second, func() bool {
+		runs, _ := scheduleRuns("demo", 30)
+		for _, r := range runs {
+			if r.Code == "timeout-run" && r.Status == "timeout" {
+				return true
+			}
+		}
+		return false
+	}, "timeout run record")
+
+	// 并发上限：默认每插件 1 个
+	release := make(chan struct{})
+	started := make(chan struct{}, 4)
+	scheduleDispatchFunc = func(ctx context.Context, s *PluginSchedule) (string, string) {
+		if s.Code == "block" {
+			started <- struct{}{}
+			<-release
+			return "success", ""
+		}
+		return "success", ""
+	}
+	go dispatchSchedule(&PluginSchedule{PluginID: "demo", Code: "block"})
+	<-started
+	dispatchSchedule(&PluginSchedule{PluginID: "demo", Code: "block"}) // 应立刻 skipped
+	runs, _ := scheduleRuns("demo", 10)
+	foundSkip := false
+	for _, r := range runs {
+		if r.Code == "block" && r.Status == "skipped" && strings.Contains(r.Error, "并发上限") {
+			foundSkip = true
+		}
+	}
+	if !foundSkip {
+		t.Fatalf("concurrency skip not recorded: %+v", runs)
+	}
+	close(release)
+	waitUntil(t, time.Second, func() bool {
+		runs, _ := scheduleRuns("demo", 10)
+		for _, r := range runs {
+			if r.Code == "block" && r.Status == "success" {
+				return true
+			}
+		}
+		return false
+	}, "block release success")
+}
+
+func TestSchedulerRuntimeIntervalOneShotAndRecovery(t *testing.T) {
+	h := setupSubsystemHarness(t)
+	_ = h
+	var mu sync.Mutex
+	counts := map[string]int{}
+	scheduleDispatchFunc = func(ctx context.Context, s *PluginSchedule) (string, string) {
+		mu.Lock()
+		counts[s.Code]++
+		mu.Unlock()
+		return "success", ""
+	}
+	startScheduler()
+	defer stopScheduler()
+
+	// 间隔任务：70ms 至少触发 2 次
+	if code, out := h.do(t, "POST", "/api/schedule/register", h.demoToken, map[string]any{"code": "tick", "interval": 70}); code != 200 {
+		t.Fatalf("register tick: %d %v", code, out)
+	}
+	waitUntil(t, 2*time.Second, func() bool {
+		runs, _ := scheduleRuns("demo", 50)
+		n := 0
+		for _, r := range runs {
+			if r.Code == "tick" && r.Status == "success" {
+				n++
+			}
+		}
+		return n >= 2
+	}, "interval task fired twice")
+
+	// 一次性任务：触发一次后禁用且不再触发
+	if code, out := h.do(t, "POST", "/api/schedule/register", h.demoToken, map[string]any{"code": "once", "oneShot": time.Now().Add(80 * time.Millisecond).UnixMilli()}); code != 200 {
+		t.Fatalf("register once: %d %v", code, out)
+	}
+	waitUntil(t, 2*time.Second, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return counts["once"] == 1
+	}, "oneShot fired once")
+	time.Sleep(250 * time.Millisecond)
+	mu.Lock()
+	if counts["once"] != 1 {
+		t.Fatalf("oneShot fired %d times, want 1", counts["once"])
+	}
+	mu.Unlock()
+	s, _ := scheduleGet("demo", "once")
+	if s == nil || s.Enabled {
+		t.Fatalf("oneShot schedule should be disabled after trigger: %+v", s)
+	}
+
+	// 移除任务后不再触发
+	if code, _ := h.do(t, "POST", "/api/schedule/remove", h.demoToken, map[string]any{"code": "tick"}); code != 200 {
+		t.Fatalf("remove tick failed")
+	}
+	time.Sleep(120 * time.Millisecond)
+	mu.Lock()
+	c1 := counts["tick"]
+	mu.Unlock()
+	time.Sleep(220 * time.Millisecond)
+	mu.Lock()
+	c2 := counts["tick"]
+	mu.Unlock()
+	if c2 != c1 {
+		t.Fatalf("removed task still firing: %d -> %d", c1, c2)
+	}
+
+	// 重启恢复：错过的触发只记录 skipped，不补跑
+	now := time.Now().UnixMilli()
+	old := &PluginSchedule{PluginID: "demo", Code: "missed", IntervalMS: 1000, Mode: "both", Enabled: true, CreatedAt: now, LastRunAt: now - 5000, UpdatedAt: now}
+	if err := scheduleUpsert(old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ensureHostDB(); err == nil {
+		if db, _ := ensureHostDB(); db != nil {
+			_, _ = db.Exec("UPDATE plugin_schedules SET last_run_at = ? WHERE plugin_id = ? AND code = ?", now-5000, "demo", "missed")
+		}
+	}
+	recoverMissedSchedules(now)
+	runs, _ := scheduleRuns("demo", 50)
+	foundMissed := false
+	for _, r := range runs {
+		if r.Code == "missed" && r.Status == "skipped" && strings.Contains(r.Error, "错过") {
+			foundMissed = true
+		}
+	}
+	if !foundMissed {
+		t.Fatalf("missed run not recorded: %+v", runs)
+	}
+
+	// 卸载清理：删除该插件任务定义与记录
+	removeSchedulesForPlugin("demo")
+	if list, _ := scheduleList(); len(list) != 0 {
+		t.Fatalf("schedules not cleaned: %+v", list)
+	}
+	if runs, _ := scheduleRuns("demo", 10); len(runs) != 0 {
+		t.Fatalf("runs not cleaned: %+v", runs)
+	}
+}
+
+// ---------- auth / OAuth / glb ----------
+
+func TestOAuthGitLabAndGlbCommand(t *testing.T) {
+	h := setupSubsystemHarness(t)
+	var refreshCount int
+	var accessSeq int
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/oauth/authorize":
+			q := r.URL.Query()
+			if q.Get("code_challenge") == "" || q.Get("code_challenge_method") != "S256" || q.Get("client_id") != "test-client" {
+				http.Error(w, "bad authorize", 400)
+				return
+			}
+			dest := q.Get("redirect_uri") + "?code=test-code&state=" + url.QueryEscape(q.Get("state"))
+			http.Redirect(w, r, dest, http.StatusFound)
+		case "/oauth/token":
+			_ = r.ParseForm()
+			if r.Form.Get("client_id") != "test-client" {
+				http.Error(w, "bad client", 401)
+				return
+			}
+			accessSeq++
+			switch r.Form.Get("grant_type") {
+			case "authorization_code":
+				if r.Form.Get("code") != "test-code" || r.Form.Get("code_verifier") == "" {
+					http.Error(w, "bad code", 400)
+					return
+				}
+				_, _ = io.WriteString(w, `{"access_token":"tok-1","refresh_token":"ref-1","expires_in":3600,"token_type":"Bearer"}`)
+			case "refresh_token":
+				refreshCount++
+				if r.Form.Get("refresh_token") != "ref-1" {
+					http.Error(w, "bad refresh", 400)
+					return
+				}
+				_, _ = io.WriteString(w, `{"access_token":"tok-2","refresh_token":"ref-2","expires_in":3600}`)
+			default:
+				http.Error(w, "bad grant", 400)
+			}
+		case "/api/v4/user":
+			if r.Header.Get("Authorization") != "Bearer tok-1" && r.Header.Get("Authorization") != "Bearer tok-2" {
+				http.Error(w, "unauthorized", 401)
+				return
+			}
+			_, _ = io.WriteString(w, `{"username":"alice"}`)
+		case "/api/v4/projects":
+			tok := r.Header.Get("Authorization")
+			if tok != "Bearer tok-1" && tok != "Bearer tok-2" {
+				http.Error(w, "unauthorized", 401)
+				return
+			}
+			if r.URL.Query().Get("search") == "expired" {
+				http.Error(w, "unauthorized", 401)
+				return
+			}
+			_, _ = io.WriteString(w, `[{"path_with_namespace":"team/app","description":"demo project","web_url":"https://gitlab.example/team/app","star_count":7}]`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ts.Close()
+	t.Setenv("KITE_GITLAB_BASE_URL", ts.URL)
+	t.Setenv("KITE_GITLAB_CLIENT_ID", "test-client")
+	t.Setenv("KITE_GITLAB_CLIENT_SECRET", "test-secret")
+	oauthOpenBrowser = func(u string) error {
+		resp, err := (&http.Client{Timeout: 5 * time.Second}).Get(u)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode >= 400 {
+			return fmt.Errorf("browser auth status %d", resp.StatusCode)
+		}
+		return nil
+	}
+	oauthClearTokens("gitlab")
+
+	// 未授权：Resolver 应给出授权候选而非无匹配
+	res := resolveCommandInput(">glb:proj")
+	if res.Mode != "args" || res.AuthRequired != "gitlab" || len(res.Candidates) != 1 || res.Candidates[0].Kind != "auth" || !strings.Contains(res.Candidates[0].Label, "授权 GitLab") {
+		t.Fatalf("unauthorized glb resolve = %+v", res)
+	}
+	resComplete := resolveCommandInput(">glb")
+	foundAuthCand := false
+	for _, c := range resComplete.Candidates {
+		if c.Namespace == "glb" && c.Kind == "auth" && strings.Contains(c.Label, "授权 GitLab") {
+			foundAuthCand = true
+		}
+	}
+	if resComplete.AuthRequired != "gitlab" || !foundAuthCand {
+		t.Fatalf("complete unauthorized glb = %+v", resComplete)
+	}
+	// 未授权执行 → 失败并返回 authRequired
+	execOut := map[string]any{}
+	_ = json.Unmarshal([]byte(launcherExecuteCommandJSON("glb", "proj")), &execOut)
+	if execOut["ok"] != false || execOut["authRequired"] != "gitlab" {
+		t.Fatalf("unauthorized glb exec = %v", execOut)
+	}
+	// HTTP 权限：plain 未声明 auth → 403；demo 可以查询状态
+	if code, _ := h.do(t, "GET", "/api/auth/status?service=gitlab", h.plainToken, nil); code != 403 {
+		t.Fatalf("plain auth status = %d, want 403", code)
+	}
+	if code, out := h.do(t, "GET", "/api/auth/status?service=gitlab", h.demoToken, nil); code != 200 || out["authorized"] != false {
+		t.Fatalf("demo auth status before = %d %v", code, out)
+	}
+
+	// 走 OAuth：PKCE + loopback 回调 + token 交换 + userinfo
+	authRes := map[string]any{}
+	_ = json.Unmarshal([]byte(launcherStartAuthJSON("gitlab")), &authRes)
+	if authRes["ok"] != true || authRes["authorized"] != true || authRes["account"] != "alice" {
+		t.Fatalf("start auth = %v", authRes)
+	}
+	if rawStore, _ := os.ReadFile(filepath.Join(configDir(), "secrets.json")); strings.Contains(string(rawStore), "tok-1") {
+		t.Fatalf("access token stored in plaintext: %s", rawStore)
+	}
+	if code, out := h.do(t, "GET", "/api/auth/status?service=gitlab", h.demoToken, nil); code != 200 || out["authorized"] != true || out["expired"] != false || out["account"] != "alice" {
+		t.Fatalf("auth status after = %d %v", code, out)
+	}
+	// 已授权：Resolve 不再提示授权；执行搜索得到项目列表
+	res = resolveCommandInput(">glb:proj")
+	if res.AuthRequired != "" || len(res.Candidates) != 0 {
+		t.Fatalf("authorized glb resolve = %+v", res)
+	}
+	execOut = map[string]any{}
+	_ = json.Unmarshal([]byte(launcherExecuteCommandJSON("glb", "proj")), &execOut)
+	if execOut["ok"] != true {
+		t.Fatalf("authorized glb exec = %v", execOut)
+	}
+	result, _ := execOut["result"].(map[string]any)
+	if !strings.Contains(fmt.Sprint(result["text"]), "team/app") || !strings.Contains(fmt.Sprint(result["text"]), "★7") {
+		t.Fatalf("glb result = %v", result)
+	}
+	// 执行成功累加 usage_count
+	if u := loadCommandUsage()["glb"]; u.count != 1 || u.last == 0 {
+		t.Fatalf("glb usage = %+v", u)
+	}
+
+	// 令牌临过期自动刷新
+	if err := hostSecretSet(oauthSecretKey("gitlab", "expires_at"), []byte("1")); err != nil {
+		t.Fatal(err)
+	}
+	tok, err := oauthAccessToken("gitlab")
+	if err != nil || tok != "tok-2" || refreshCount != 1 {
+		t.Fatalf("refresh token = %q err=%v refreshCount=%d", tok, err, refreshCount)
+	}
+
+	// 接口返回 401：清理 token 并提示已过期
+	execOut = map[string]any{}
+	_ = json.Unmarshal([]byte(launcherExecuteCommandJSON("glb", "expired")), &execOut)
+	if execOut["ok"] != false || execOut["authRequired"] != "gitlab" || execOut["authExpired"] != true {
+		t.Fatalf("401 glb exec = %v", execOut)
+	}
+	if authorized, _, _ := oauthStatusFor("gitlab"); authorized {
+		t.Fatalf("401 should clear tokens")
+	}
+
+	// 登出
+	if err := hostSecretSet(oauthSecretKey("gitlab", "access_token"), []byte("tok-1")); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := h.do(t, "POST", "/api/auth/logout", h.demoToken, map[string]any{"service": "gitlab"}); code != 200 {
+		t.Fatalf("logout failed")
+	}
+	if authorized, _, _ := oauthStatusFor("gitlab"); authorized {
+		t.Fatalf("logout should clear tokens")
+	}
+}
+
+func TestOAuthStartRequiresConfig(t *testing.T) {
+	setupSubsystemHarness(t)
+	t.Setenv("KITE_GITLAB_BASE_URL", "http://127.0.0.1:1")
+	t.Setenv("KITE_GITLAB_CLIENT_ID", "")
+	out := map[string]any{}
+	_ = json.Unmarshal([]byte(launcherStartAuthJSON("gitlab")), &out)
+	if out["ok"] != false || !strings.Contains(fmt.Sprint(out["error"]), "KITE_GITLAB_CLIENT_ID") {
+		t.Fatalf("auth without client id = %v", out)
+	}
+}
+
+// ---------- commands / completion ----------
+
+func TestParseInputPure(t *testing.T) {
+	cmds := commandSnapshot()
+	ensureCommandRegistry()
+	cmds = commandSnapshot()
+	cases := []struct {
+		raw  string
+		mode InputMode
+		ns   string
+		q    string
+	}{
+		{"", InputNormal, "", ""},
+		{"hello", InputNormal, "", ""},
+		{">", InputCommandComplete, "", ""},
+		{">fi", InputCommandComplete, "", "fi"},
+		{">file", InputCommandComplete, "", "file"},
+		{">file:", InputCommandArgs, "file", ""},
+		{">file:简历", InputCommandArgs, "file", "简历"},
+		{">file 简历", InputCommandArgs, "file", "简历"},
+		{"file 简历", InputCommandArgs, "file", "简历"},
+		{"glb team/app", InputCommandArgs, "glb", "team/app"},
+		{"foo bar", InputNormal, "", ""},
+		{">foo bar", InputCommandComplete, "", "foo bar"},
+	}
+	for _, c := range cases {
+		got := ParseInput(c.raw, cmds)
+		if got.Mode != c.mode || got.Namespace != c.ns || got.Query != c.q {
+			t.Errorf("ParseInput(%q) = %+v, want mode=%v ns=%q q=%q", c.raw, got, c.mode, c.ns, c.q)
+		}
+	}
+	// 纯函数：重复调用结果一致
+	if a, b := ParseInput(">file:abc", cmds), ParseInput(">file:abc", cmds); a != b {
+		t.Fatalf("ParseInput not pure: %+v vs %+v", a, b)
+	}
+}
+
+func TestCommandRegistryCompletionOrderingAndFiltering(t *testing.T) {
+	h := setupSubsystemHarness(t)
+
+	// 无 commands 权限被拒
+	if code, _ := h.do(t, "POST", "/api/commands/register", h.plainToken, map[string]any{"namespace": "x", "label": "X"}); code != 403 {
+		t.Fatalf("plain register command code = %d, want 403", code)
+	}
+	// 合法注册
+	if code, out := h.do(t, "POST", "/api/commands/register", h.demoToken, map[string]any{"namespace": "notes", "label": "笔记搜索", "hint": "输入笔记关键词"}); code != 200 || out["namespace"] != "notes" {
+		t.Fatalf("register notes: %d %v", code, out)
+	}
+	if code, out := h.do(t, "POST", "/api/commands/register", h.demoToken, map[string]any{"namespace": "translate", "label": "翻译", "hint": "输入要翻译的文本"}); code != 200 {
+		t.Fatalf("register translate: %d %v", code, out)
+	}
+	// 冲突：namespace 占用 / 标识符共享（keyword 与 namespace 同名）
+	if code, out := h.do(t, "POST", "/api/commands/register", h.demoToken, map[string]any{"namespace": "file", "label": "伪造文件"}); code != 400 || !strings.Contains(fmt.Sprint(out["error"]), "占用") {
+		t.Fatalf("conflict namespace: %d %v", code, out)
+	}
+	if code, _ := h.do(t, "POST", "/api/commands/register", h.demoToken, map[string]any{"namespace": "Bad Name"}); code != 400 {
+		t.Fatalf("invalid namespace should 400, got %d", code)
+	}
+	// 跨插件 namespace 冲突
+	if code, out := h.do(t, "POST", "/api/commands/register", h.otherToken, map[string]any{"namespace": "notes", "label": "Other Notes"}); code != 400 || !strings.Contains(fmt.Sprint(out["error"]), "plugin:demo") {
+		t.Fatalf("cross plugin conflict: %d %v", code, out)
+	}
+	// 同来源重复注册是更新
+	if code, _ := h.do(t, "POST", "/api/commands/register", h.demoToken, map[string]any{"namespace": "notes", "label": "笔记搜索 Pro"}); code != 200 {
+		t.Fatalf("re-register same plugin failed: %d", code)
+	}
+	// 中文 AlphaKey 取拼音首字母：搜索文件 → sswj；翻译 → fy
+	if ak := commandAlphaKey("搜索文件"); ak != "sswj" {
+		t.Fatalf("alphaKey 搜索文件 = %q", ak)
+	}
+	if ak := commandAlphaKey("翻译"); ak != "fy" {
+		t.Fatalf("alphaKey 翻译 = %q", ak)
+	}
+
+	// 补全：> 显示所有命令
+	res := resolveCommandInput(">")
+	names := map[string]bool{}
+	for _, c := range res.Candidates {
+		names[c.Namespace] = true
+		if c.Group != "all" {
+			t.Errorf("fresh command %s group = %s, want all", c.Namespace, c.Group)
+		}
+	}
+	for _, want := range []string{"file", "dir", "glb", "notes", "translate"} {
+		if !names[want] {
+			t.Errorf("command %s missing in complete list: %+v", want, res.Candidates)
+		}
+	}
+
+	// 分档排序：常用档（usage>=3 或 7 天内使用）在前，其余按 AlphaKey 升序
+	for i := 0; i < 3; i++ {
+		recordCommandUsage("dir")
+	}
+	recordCommandUsage("file") // 最近使用 → 也进入常用档
+	res = resolveCommandInput(">")
+	if len(res.Candidates) < 2 || res.Candidates[0].Namespace != "dir" || res.Candidates[0].Group != "common" || res.Candidates[0].UsageCount != 3 {
+		t.Fatalf("common ordering failed: %+v", res.Candidates)
+	}
+	if res.Candidates[1].Namespace != "file" || res.Candidates[1].Group != "common" {
+		t.Fatalf("recent usage should be common: %+v", res.Candidates[:3])
+	}
+	// 其余全为 all 且按 alphaKey 升序
+	seenAll := false
+	prevAlpha := ""
+	for _, c := range res.Candidates {
+		if c.Group == "common" {
+			if seenAll {
+				t.Errorf("common candidate after all: %+v", res.Candidates)
+			}
+			continue
+		}
+		seenAll = true
+		if prevAlpha != "" && c.AlphaKey < prevAlpha {
+			t.Errorf("all group not sorted by alphaKey: %q after %q", c.AlphaKey, prevAlpha)
+		}
+		prevAlpha = c.AlphaKey
+	}
+	// 筛选：前缀 fi → file
+	res = resolveCommandInput(">fi")
+	if len(res.Candidates) != 1 || res.Candidates[0].Namespace != "file" {
+		t.Fatalf(">fi = %+v", res.Candidates)
+	}
+	// 子序列 fl → file（folder 的 f…l 也满足子序列，所以只要求包含 file）
+	res = resolveCommandInput(">fl")
+	foundFlFile := false
+	for _, c := range res.Candidates {
+		if c.Namespace == "file" {
+			foundFlFile = true
+		}
+	}
+	if !foundFlFile {
+		t.Fatalf(">fl missing file: %+v", res.Candidates)
+	}
+	// 拼音首字母 / 全拼：fy → 翻译；fanyi → 翻译
+	for _, q := range []string{"fy", "fanyi"} {
+		res = resolveCommandInput(">" + q)
+		found := false
+		for _, c := range res.Candidates {
+			if c.Namespace == "translate" {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("pinyin query %q missing translate: %+v", q, res.Candidates)
+		}
+	}
+	// Label 匹配：sou → 搜索文件/搜索文件夹（拼音全拼）；label 子串
+	res = resolveCommandInput(">sou")
+	foundFile := false
+	for _, c := range res.Candidates {
+		if c.Namespace == "file" {
+			foundFile = true
+		}
+	}
+	if !foundFile {
+		t.Errorf("label/pinyin query sou missing file: %+v", res.Candidates)
+	}
+	// 未知 namespace：>zzz → complete + 全部命令 + 轻提示
+	res = resolveCommandInput(">zzz")
+	if res.Mode != "complete" || len(res.Candidates) == 0 || !strings.Contains(res.Message, "没有名为") {
+		t.Fatalf("unknown namespace = %+v", res)
+	}
+	// 参数模式返回 Hint
+	res = resolveCommandInput(">notes:")
+	if res.Mode != "args" || res.Hint != "输入笔记关键词" {
+		t.Fatalf("args hint = %+v", res)
+	}
+	// 参数模式保留已输入 query
+	res = resolveCommandInput("notes hello world")
+	if res.Mode != "args" || res.Namespace != "notes" || res.Query != "hello world" {
+		t.Fatalf("keyword args = %+v snapshot=%+v", res, commandSnapshot())
+	}
+	// 频率跨重启保留（重新初始化注册表后从 SQLite 读回）
+	resetCommandSubsystemForTest()
+	initCommandSubsystem()
+	usage := loadCommandUsage()
+	if usage["dir"].count != 3 || usage["file"].count != 1 {
+		t.Fatalf("usage not persisted: %+v", usage)
+	}
+	// 注册表恢复持久化插件命令
+	cmds := commandSnapshot()
+	foundNotes := false
+	for _, c := range cmds {
+		if c.Namespace == "notes" && c.Source == "plugin:demo" && c.Label == "笔记搜索 Pro" {
+			foundNotes = true
+		}
+	}
+	if !foundNotes {
+		t.Fatalf("plugin command not restored from DB: %+v", cmds)
+	}
+}
+
+func TestPluginCommandExecutionRouting(t *testing.T) {
+	h := setupSubsystemHarness(t)
+	if code, _ := h.do(t, "POST", "/api/commands/register", h.demoToken, map[string]any{"namespace": "notes", "label": "笔记搜索", "hint": "输入关键词"}); code != 200 {
+		t.Fatalf("register notes failed")
+	}
+	oldActive, oldHidden := scheduleActivePage, commandEvalInHidden
+	defer func() { scheduleActivePage, commandEvalInHidden = oldActive, oldHidden }()
+	usedHidden := 0
+	commandEvalInHidden = func(ctx context.Context, pluginID, readyExpr, script string, timeout time.Duration) (any, error) {
+		usedHidden++
+		if pluginID != "demo" || !strings.Contains(script, `__utools_dispatchCommand("notes", "hello")`) || !strings.Contains(readyExpr, `__commandHandlerReady("notes")`) {
+			t.Fatalf("unexpected hidden eval: plugin=%s ready=%s script=%s", pluginID, readyExpr, script)
+		}
+		return "找到 2 条笔记", nil
+	}
+	// 无活跃页 → 隐藏页面路由
+	scheduleActivePage = func(string) *mygo.Page { return nil }
+	out := map[string]any{}
+	_ = json.Unmarshal([]byte(launcherExecuteCommandJSON("notes", "hello")), &out)
+	if out["ok"] != true || usedHidden != 1 {
+		t.Fatalf("plugin command via hidden = %v hidden=%d", out, usedHidden)
+	}
+	result, _ := out["result"].(map[string]any)
+	if result["text"] != "找到 2 条笔记" {
+		t.Fatalf("plugin command result = %v", result)
+	}
+	if u := loadCommandUsage()["notes"]; u.count != 1 {
+		t.Fatalf("plugin command usage = %+v", u)
+	}
+	// 隐藏页出错 → 失败，不累加 usage
+	commandEvalInHidden = func(ctx context.Context, pluginID, readyExpr, script string, timeout time.Duration) (any, error) {
+		return nil, fmt.Errorf("no handler for command: notes")
+	}
+	out = map[string]any{}
+	_ = json.Unmarshal([]byte(launcherExecuteCommandJSON("notes", "again")), &out)
+	if out["ok"] != false || !strings.Contains(fmt.Sprint(out["error"]), "no handler") {
+		t.Fatalf("plugin command error = %v", out)
+	}
+	if u := loadCommandUsage()["notes"]; u.count != 1 {
+		t.Fatalf("failed exec should not increment usage: %+v", u)
+	}
+	// 未知命令
+	out = map[string]any{}
+	_ = json.Unmarshal([]byte(launcherExecuteCommandJSON("nope", "x")), &out)
+	if out["ok"] != false || !strings.Contains(fmt.Sprint(out["error"]), "未知命令") {
+		t.Fatalf("unknown command = %v", out)
+	}
+	// 插件卸载后命令被清理
+	if code, _ := h.do(t, "POST", "/api/plugins/uninstall", h.hostToken, map[string]any{"id": "demo"}); code != 200 {
+		t.Fatalf("uninstall demo failed")
+	}
+	if _, exists := cmdSys.byNS["notes"]; exists {
+		t.Fatalf("plugin command should be removed after uninstall")
+	}
+	if u := loadCommandUsage(); u["notes"].count != 0 {
+		t.Fatalf("plugin command usage should be cleaned: %+v", u)
+	}
+}
+
+// ---------- FileIndex ----------
+
+func TestFileSearchMinimalAndContentMatch(t *testing.T) {
+	setupSubsystemHarness(t)
+	root := t.TempDir()
+	sub := filepath.Join(root, "docs")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	report := filepath.Join(root, "report.txt")
+	if err := os.WriteFile(report, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "resume.md"), []byte("cv"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// 关闭 Everything（不可达端口）与 es，并配置最小索引根目录
+	if _, err := updateConfig(func(c *AppConfig) {
+		c.EverythingHost = "127.0.0.1"
+		c.EverythingPort = 1
+		c.EsPath = filepath.Join(root, "no-such-es.exe")
+		c.FileSearchRoots = []string{root}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	results, err := searchFiles(context.Background(), "report", FileKindFile, 10)
+	if err != nil || len(results) != 1 || results[0].Path != report || results[0].IsDir {
+		t.Fatalf("minimal file search = %+v err=%v", results, err)
+	}
+	results, err = searchFiles(context.Background(), "docs", FileKindDir, 10)
+	if err != nil || len(results) != 1 || results[0].Path != sub || !results[0].IsDir {
+		t.Fatalf("minimal dir search = %+v err=%v", results, err)
+	}
+	// 内置命令执行
+	out := map[string]any{}
+	_ = json.Unmarshal([]byte(launcherExecuteCommandJSON("file", "resume")), &out)
+	if out["ok"] != true {
+		t.Fatalf("file command exec = %v", out)
+	}
+	if r, _ := out["result"].(map[string]any); !strings.Contains(fmt.Sprint(r["text"]), "resume.md") {
+		t.Fatalf("file command result = %v", out["result"])
+	}
+	out = map[string]any{}
+	_ = json.Unmarshal([]byte(launcherExecuteCommandJSON("dir", "docs")), &out)
+	if out["ok"] != true {
+		t.Fatalf("dir command exec = %v", out)
+	}
+	if r, _ := out["result"].(map[string]any); !strings.Contains(fmt.Sprint(r["text"]), "[文件夹]") {
+		t.Fatalf("dir command result = %v", out["result"])
+	}
+	// 内容感知匹配：文件路径 → file 命令；目录路径 → dir 命令；普通文本 → normal
+	res := resolveCommandInput(report)
+	if res.Mode != "content" || len(res.Candidates) != 1 || res.Candidates[0].Namespace != "file" {
+		t.Fatalf("content match file = %+v", res)
+	}
+	res = resolveCommandInput(sub)
+	if res.Mode != "content" || len(res.Candidates) != 1 || res.Candidates[0].Namespace != "dir" {
+		t.Fatalf("content match dir = %+v", res)
+	}
+	if res := resolveCommandInput("just some text"); res.Mode != "normal" {
+		t.Fatalf("plain text should be normal: %+v", res)
+	}
+	// /api/files/test（宿主 token 可用）
+	h := setupSubsystemHarness(t)
+	if code, out := h.do(t, "GET", "/api/files/test", h.hostToken, nil); code != 200 {
+		t.Fatalf("files test = %d %v", code, out)
+	} else if ev, _ := out["everything"].(map[string]any); ev["available"] != false {
+		t.Fatalf("files test everything = %v", out)
+	}
+}
+
+func TestFileSearchEverythingHTTP(t *testing.T) {
+	setupSubsystemHarness(t)
+	var seenQuery url.Values
+	ev := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenQuery = r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"results":[
+          {"name":"resume.pdf","path":"C:\\Users\\me\\resume.pdf","type":"file","size":1234},
+          {"name":"resume-dir","path":"C:\\Users\\me\\resume-dir","type":"folder","size":0},
+          {"name":"other.txt","path":"C:\\Users\\me\\other.txt","type":"file","size":1}
+        ]}`)
+	}))
+	defer ev.Close()
+	u, _ := url.Parse(ev.URL)
+	port := 0
+	_, _ = fmt.Sscanf(u.Port(), "%d", &port)
+	if _, err := updateConfig(func(c *AppConfig) {
+		c.EverythingHost = u.Hostname()
+		c.EverythingPort = port
+	}); err != nil {
+		t.Fatal(err)
+	}
+	results, err := searchFiles(context.Background(), "resume", FileKindFile, 10)
+	if err != nil || len(results) != 2 || results[0].Name != "resume.pdf" || results[1].IsDir {
+		t.Fatalf("everything search = %+v err=%v", results, err)
+	}
+	if seenQuery.Get("search") != "resume" || seenQuery.Get("json") != "1" || seenQuery.Get("path_column") != "1" || seenQuery.Get("count") == "" {
+		t.Errorf("everything query = %v", seenQuery)
+	}
+	results, err = searchFiles(context.Background(), "resume", FileKindDir, 10)
+	if err != nil || len(results) != 1 || results[0].Name != "resume-dir" || !results[0].IsDir {
+		t.Fatalf("everything dir = %+v err=%v", results, err)
+	}
+	s := &fileSearchService{}
+	if ok, err := s.probeEverything(context.Background()); !ok || err != nil {
+		t.Fatalf("probe everything = %v %v", ok, err)
+	}
+}
+
+// ---------- bridge script & eval result normalization ----------
+
+func TestBridgeScriptContainsContract(t *testing.T) {
+	setupSubsystemHarness(t)
+	js := hostBridgeScript("demo")
+	for _, want := range []string{
+		"window.utools", "requestSchedule", "removeSchedule", "onScheduleTrigger",
+		"registerCommand", "onCommand", "getItem", "setItem", "removeItem",
+		"/api/storage/doc/put", "/api/storage/fs/read", "getTmpPath", "getCachePath",
+		"getStatus", "startOAuth", "logout", "showNotification", "getClipboard",
+		"__utools_dispatchSchedule", "__utools_dispatchCommand", "__scheduleHandlerReady",
+		`"pluginId":"demo"`, "tmpBase",
+	} {
+		if !strings.Contains(js, want) {
+			t.Errorf("bridge script missing %q", want)
+		}
+	}
+	// 未声明权限的插件拿到的是拒绝桩
+	writePluginFile(t, "limited", "plugin.json", []byte(`{"id":"limited","name":"Limited","version":"1.0.0"}`))
+	loadPlugins()
+	jsLimited := hostBridgeScript("limited")
+	if !strings.Contains(jsLimited, "未声明 storage 权限") || !strings.Contains(jsLimited, "未声明 schedule 权限") || !strings.Contains(jsLimited, "未声明 auth 权限") {
+		t.Errorf("limited plugin should get permission stubs")
+	}
+}
+
+func TestCommandResultNormalization(t *testing.T) {
+	if r, err := commandResultFromEval("hello", nil); err != nil || r.Text != "hello" {
+		t.Fatalf("string result = %+v %v", r, err)
+	}
+	if r, err := commandResultFromEval(map[string]any{"title": "T", "text": "body"}, nil); err != nil || r.Title != "T" || r.Text != "body" {
+		t.Fatalf("map result = %+v %v", r, err)
+	}
+	if r, err := commandResultFromEval(map[string]any{"count": 2}, nil); err != nil || !strings.Contains(r.Text, `"count":2`) {
+		t.Fatalf("generic map result = %+v %v", r, err)
+	}
+	if _, err := commandResultFromEval(nil, context.DeadlineExceeded); err == nil || !strings.Contains(err.Error(), "超时") {
+		t.Fatalf("timeout result = %v", err)
+	}
+}

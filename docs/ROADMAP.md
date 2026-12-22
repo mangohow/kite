@@ -1,6 +1,6 @@
 # Kite 路线图
 
-> 状态基线：**0.10.0** — 启动器（首页图标网格 + 不透明度 / 壁纸玻璃主题）+ 精简三栏设置页（不透明度滑块填充对齐修复）+ 热加载插件系统 + 插件市场 + 宿主多模型管理 + MySQL 插件全面升级 + Docker 插件（实时日志/事件、容器文件、镜像构建/推送/导入导出、扩展运行参数、批量清理、连接安全）+ Redis 插件；CI 含前端 e2e 冒烟（`--serve` + 无头 Chrome/CDP）。
+> 状态基线：**0.11.0** — 启动器（首页图标网格 + `>` 命令补全 + 不透明度/壁纸）+ 精简三栏设置页 + 热加载插件系统 + 插件市场 + 宿主多模型管理 + **插件宿主核心子系统**（每插件独立 SQLite 存储、Preload `window.utools` 桥接、后台定时任务与隐藏页执行、`>` 命令 / FileIndex / GitLab OAuth）+ MySQL 全面升级 + Docker（实时日志/事件、容器文件、镜像工作流、扩展运行参数、批量清理、连接安全）+ Redis；CI 含前端 e2e 冒烟（`--serve` + 无头 Chrome/CDP）。
 > 下表按「不补就会挡路」到「锦上添花」排序。
 
 ## P0 — 正确性 / 安全 / 可交付
@@ -70,6 +70,16 @@
 - [x] **批量与清理（部分）**：多选批量启停 / 重启 / 删除；统一清理弹窗覆盖容器 / 镜像（悬空或全部未使用）/ 数据卷（匿名或含具名）/ 网络 / 构建缓存，逐项返回数量与释放空间；监控 40 次采样趋势曲线（CPU / 内存，自适应刻度）。待做：Compose 项目（up / down / ps / logs）、多主机视图。
 - [x] **连接与安全（部分）**：SSH 带口令私钥、主机指纹 TOFU（首次连接自动记录、后续严格校验）、TLS CA 证书校验（可显式跳过）、客户端证书 + 私钥 mTLS（私钥与口令加密存储不回显）；危险操作统一二次确认弹窗。待做：Windows npipe / Docker Desktop / Docker Context、Swarm 服务视图、终端会话审计。
 
+## P1 — 插件宿主核心子系统（design.md，0.11.0）
+
+- [x] **Preload 桥接与 Untrusted 插件窗口**：插件窗口 / 隐藏执行窗口统一 `Untrusted: true`；`PreloadScript` 注入 `window.utools`（storage/db/dataFs/paths/schedule/commands/auth/notification/clipboard）与统一调度入口；权限在 Go 侧按 manifest scope 强制校验（`storage` / `schedule` / `commands` / `auth` / `files`），未声明为 rejecting 桩 + 403。WebView2 首个页面（启动器）同样启用 `ThrottlingOff`，保证隐藏页不被节流。
+- [x] **数据存储分层**：宿主 SQLite `kite.db`（调度 / 运行记录 / 命令频率 / 插件命令）与每插件独立 SQLite `plugin-data/<id>/data/data.db`（`kv_store` / `documents` 乐观并发 `_rev` CAS）；目录 `data/`、`tmp/`（启动清空）、`cache/`；`safeJoin` 防穿越与保留文件名；WAL + NORMAL 同步；卸载默认保留数据、管理页可选择清除私有数据。
+- [x] **后台任务调度**：`plugin_schedules` / `plugin_schedule_runs` 持久化；5/6 字段 cron（含名称 / 范围 / 步长 / 列表）、毫秒间隔（≥50ms）、一次性时间戳；`host` / `launch` / `both` 执行模式；隐藏窗口（`Untrusted` + `ThrottlingOff` + PreloadScript）等待回调注册后 `Eval` 投递并销毁；60s 超时、panic/reject → failure、每插件并发上限（默认 1，`scheduleMaxConcurrent`）、重启恢复且错过仅记 skipped 不补跑；禁用/卸载清理任务与记录。
+- [x] **`>` 命令与补全系统**：`RegistryCommand` 模型与 `command_usage` / `plugin_commands` 持久化；`ParseInput` 纯函数；显式命名空间、关键词 + 空格、内容感知（`MatchRule` regex/over/img/files/window）三形态；分档排序（常用 `usage>=3` 或 7 天内，其余 AlphaKey，阈值可配）；前缀 → 子序列 → 拼音（首字母 / 全拼前缀）→ Label 分层筛选；`AlphaKey` 拼音首字母；执行成功才累加频率；插件 `registerCommand` / `onCommand` 与活跃页 / 隐藏页执行；启动器前端 40ms 防抖、分组下拉、Hint、授权候选、过期重授权、结果面板。
+- [x] **FileIndex 与远程命令**：内置 `file` / `dir` 走 Everything HTTP（可配端口/进程内探测）→ `es.exe` → 配置根目录最小索引（fsnotify 失效 + 10s TTL + 5 万条上限）；`/api/files/test` 通道自检；内置 `glb`（GitLab 项目搜索）由 OAuth 门控：PKCE + loopback 回调、PKCE verifier / state 校验、token 刷新、401 清 token 并提示重新授权；授权 token 存宿主 secrets（`mygo.Secrets` 优先，回退加密 `secrets.json`）。
+- [x] **测试**：`plugin_subsystems_test.go` 覆盖 cron / 存储 CAS / 路径安全 / 调度各模式与异常 / OAuth+glb / 命令解析排序筛选 / Everything 与最小索引 / 桥接契约；启动器命令前端无头 Chrome + `mygo` stub 10 项走查；真实 MyGo WebView 两阶段验证（可见插件注册任务 → 无窗口启动后隐藏页自动执行并写入 SQLite）；e2e 冒烟加入新 scope 权限拒绝断言；全量 `go test ./...` / `go vet` / `go build` / `bun run build:web`。
+- [ ] 后续可选：Compose / 多主机视图、Windows npipe / Docker Context / Swarm；OAuth 服务配置管理 UI（当前用环境变量）；插件后台任务管理 UI（列表 / 手动触发 / 记录查看）；Everything 设置界面（当前通过 `config.json` / 环境变量）。
+
 ## P2 — 工程化
 
 - [x] CI（GitHub Actions）：`go vet`、`go test`、`go build`、`tsc --noEmit`、`vite build`。
@@ -81,7 +91,7 @@
 
 ## 建议的下一步（顺序）
 
-1. Docker 未完结项：Compose 项目（up / down / ps / logs）、Windows npipe / Docker Desktop / Docker Context、Swarm 服务视图、终端会话审计与多主机视图；Redis 深度能力：全类型结构化编辑（hash / list / set / zset / stream）、INFO 面板、批量删除与导出；MySQL 后续：外键页签、ER 图、手动事务按钮、大表后台导出。
+1. 宿主核心子系统后续：后台任务管理 UI 与 OAuth 配置 UI、Everything 设置界面、Compose / 多主机视图 / Windows npipe / Docker Context / Swarm / 终端审计；Redis 深度能力：全类型结构化编辑（hash / list / set / zset / stream）、INFO 面板、批量删除与导出；MySQL 后续：外键页签、ER 图、手动事务按钮、大表后台导出。
 2. 启动器：剪贴板历史、文件搜索、窗口切换、主题细化（浅 / 深 / 壁纸模糊度）与多语言。
 3. 插件生态：市场分类、SDK 模板、启动器本体窗口 e2e 冒烟。
 4. 工程化：应用图标 / 代码签名、自动更新（mygo updater）与发布流程。

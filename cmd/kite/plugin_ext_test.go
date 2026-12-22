@@ -33,6 +33,10 @@ func setupPluginTestEnv(t *testing.T) string {
 	pluginIconCache = map[string]pluginIconCacheEntry{}
 	pluginIconMu.Unlock()
 	t.Cleanup(func() {
+		stopScheduler()
+		closeAllPluginDBs()
+		closeHostDB()
+		resetCommandSubsystemForTest()
 		configDirOverride, cfgPath, pluginsDir = oldDir, oldCfg, oldPlugins
 		apiToken, pluginTokens, pluginList, disabledPlugins = oldToken, oldTokens, oldList, oldDisabled
 		headlessMode = oldHeadless

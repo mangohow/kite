@@ -18,8 +18,10 @@ func runDevServer() {
 	initUsage()
 	initPluginDir()
 	bootstrapBundledPlugins()
+	initStorageSubsystem()
 	loadPlugins()
 	startPluginServer()
+	initCommandSubsystem()
 	watchPlugins()
 
 	fmt.Printf("KITE_DEV manager %s/manager/index.html#token=%s\n", apiBase, apiToken)

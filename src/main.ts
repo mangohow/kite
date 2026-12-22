@@ -9,6 +9,34 @@ const empty = document.querySelector<HTMLDivElement>("#empty")!;
 const result = document.querySelector<HTMLPreElement>("#result")!;
 const hotkey = document.querySelector<HTMLDivElement>("#hotkey")!;
 const bgLayer = document.querySelector<HTMLDivElement>("#kite-bg")!;
+const cmdPanel = document.querySelector<HTMLDivElement>("#cmdPanel")!;
+
+type CmdCandidate = {
+  namespace: string;
+  label: string;
+  hint: string;
+  group: string;
+  usageCount: number;
+  alphaKey: string;
+  source: string;
+  kind?: string;
+  authService?: string;
+};
+type ResolvedInput = {
+  mode: string;
+  namespace?: string;
+  query?: string;
+  hint?: string;
+  message?: string;
+  authRequired?: string;
+  authExpired?: boolean;
+  candidates: CmdCandidate[];
+};
+type CmdState = { mode: string; res: ResolvedInput; items: CmdCandidate[]; index: number; raw: string };
+let cmdState: CmdState | null = null;
+let refreshSeq = 0;
+let refreshTimer: number | undefined;
+let pendingAuth = "";
 
 type LauncherAppearance = { opacity?: number; wallpaper?: string; customUrl?: string };
 
@@ -182,15 +210,201 @@ function move(delta: number) {
 }
 
 async function refresh(q: string) {
-  commands = await Launcher.search(q);
-  selected = 0;
+  const seq = ++refreshSeq;
   result.hidden = true;
+  pendingAuth = "";
+  if (q.trim() === "") {
+    cmdState = null;
+    paintCmd();
+    const list = await Launcher.search("");
+    if (seq !== refreshSeq) return;
+    commands = list;
+    selected = 0;
+    paint();
+    return;
+  }
+  let resolved: ResolvedInput | null = null;
+  try {
+    resolved = JSON.parse(await Launcher.resolve(q)) as ResolvedInput;
+  } catch {
+    resolved = null;
+  }
+  if (seq !== refreshSeq) return;
+  if (resolved && resolved.mode !== "normal") {
+    if (resolved.mode === "content") {
+      // 内容感知候选与普通搜索结果并集展示
+      const list = await Launcher.search(q);
+      if (seq !== refreshSeq) return;
+      commands = list;
+      selected = 0;
+      cmdState = { mode: "content", res: resolved, items: resolved.candidates || [], index: 0, raw: q };
+      paintList(q);
+      paintCmd();
+      return;
+    }
+    cmdState = { mode: resolved.mode, res: resolved, items: resolved.candidates || [], index: 0, raw: q };
+    commands = [];
+    selected = 0;
+    home.hidden = true;
+    resultsWrap.hidden = true;
+    paintCmd();
+    return;
+  }
+  cmdState = null;
+  paintCmd();
+  const list = await Launcher.search(q);
+  if (seq !== refreshSeq) return;
+  commands = list;
+  selected = 0;
   paint();
 }
 
 async function run(id: string) {
   result.hidden = false;
   result.textContent = await Launcher.run(id);
+}
+
+/* ---------- 命令模式补全下拉（design.md §3） ---------- */
+
+function candidateListHTML(items: CmdCandidate[], index: number): string {
+  let lastGroup = "";
+  let html = "";
+  items.forEach((c, i) => {
+    if (c.group && c.group !== lastGroup) {
+      lastGroup = c.group;
+      html += `<div class="cmd-group">${c.group === "common" ? "常用" : "全部"}</div>`;
+    }
+    const isAuth = c.kind === "auth";
+    const nsLabel = isAuth ? "授权" : ">" + esc(c.namespace);
+    html += `<button type="button" class="cmd-item${i === index ? " active" : ""}${isAuth ? " is-auth" : ""}" data-i="${i}">
+      <span class="cmd-item-label">${esc(c.label)}</span>
+      <span class="cmd-item-hint">${esc(c.hint)}</span>
+      <span class="cmd-item-ns">${nsLabel}</span>
+    </button>`;
+  });
+  return html;
+}
+
+function paintCmd() {
+  if (!cmdState) {
+    cmdPanel.hidden = true;
+    cmdPanel.innerHTML = "";
+    cmdPanel.classList.remove("compact");
+    return;
+  }
+  const st = cmdState;
+  const res = st.res;
+  cmdPanel.hidden = false;
+  cmdPanel.classList.toggle("compact", st.mode === "content");
+  let html = "";
+  if (st.mode === "args") {
+    html += `<div class="cmd-args-head"><span class="cmd-ns">&gt;${esc(res.namespace || "")}:</span><span class="cmd-hint">${esc(res.hint || "")}</span></div>`;
+    if (res.message) html += `<div class="cmd-msg warn">${esc(res.message)}</div>`;
+    html += candidateListHTML(st.items, st.index);
+  } else if (st.mode === "complete") {
+    if (res.message) html += `<div class="cmd-msg">${esc(res.message)}</div>`;
+    html += candidateListHTML(st.items, st.index);
+  } else {
+    html += `<div class="cmd-msg">检测到内容，按 ↵ 用命令处理 · ${esc(st.raw.trim().slice(0, 60))}</div>`;
+    html += candidateListHTML(st.items, st.index);
+  }
+  cmdPanel.innerHTML = html;
+  const active = cmdPanel.querySelector<HTMLElement>(".cmd-item.active");
+  if (active) active.scrollIntoView({ block: "nearest" });
+}
+
+function moveCmd(delta: number) {
+  if (!cmdState || !cmdState.items.length) return;
+  const n = cmdState.items.length;
+  cmdState.index = (cmdState.index + delta + n) % n;
+  paintCmd();
+}
+
+function completeNamespace(ns: string) {
+  input.value = ">" + ns + ":";
+  const end = input.value.length;
+  input.focus();
+  input.setSelectionRange(end, end);
+  void refresh(input.value);
+}
+
+async function executeCommand(namespace: string, query: string) {
+  result.hidden = false;
+  pendingAuth = "";
+  result.textContent = `正在执行 >${namespace}:${query}…`;
+  try {
+    const raw = await Launcher.executeCommand(namespace, query);
+    const out = JSON.parse(raw) as {
+      ok?: boolean;
+      error?: string;
+      authRequired?: string;
+      authExpired?: boolean;
+      result?: { title?: string; text?: string };
+    };
+    if (out.ok) {
+      const r = out.result || {};
+      result.textContent = (r.title ? r.title + "\n\n" : "") + (r.text || "（无输出）");
+    } else {
+      result.textContent = "执行失败：" + (out.error || "未知错误");
+      if (out.authRequired) {
+        pendingAuth = out.authRequired;
+        result.textContent += `\n\n点击此处或按 Enter 打开浏览器重新授权 ${out.authRequired}`;
+      }
+    }
+  } catch (e) {
+    result.textContent = "执行失败：" + String(e);
+  }
+}
+
+async function authorize(service: string) {
+  result.hidden = false;
+  pendingAuth = "";
+  result.textContent = `正在打开浏览器授权 ${service}…`;
+  try {
+    const raw = await Launcher.startAuth(service);
+    const out = JSON.parse(raw) as { ok?: boolean; error?: string };
+    if (!out.ok) {
+      result.textContent = "授权失败：" + (out.error || "未知错误");
+      return;
+    }
+    result.hidden = true;
+    await refresh(input.value);
+  } catch (e) {
+    result.textContent = "授权失败：" + String(e);
+  }
+}
+
+async function activateCommandItem() {
+  if (!cmdState) return;
+  const st = cmdState;
+  if (st.mode === "complete") {
+    const c = st.items[st.index];
+    if (!c) return;
+    if (c.kind === "auth") {
+      await authorize(c.authService || st.res.authRequired || "gitlab");
+      return;
+    }
+    completeNamespace(c.namespace);
+    return;
+  }
+  if (st.mode === "content") {
+    const c = st.items[st.index];
+    if (!c) return;
+    await executeCommand(c.namespace, st.raw.trim());
+    return;
+  }
+  if (st.mode === "args") {
+    const c = st.items[st.index];
+    if (c && c.kind === "auth") {
+      await authorize(c.authService || st.res.authRequired || "gitlab");
+      return;
+    }
+    if (st.res.authRequired) {
+      await authorize(st.res.authRequired);
+      return;
+    }
+    await executeCommand(st.res.namespace || "", st.res.query || "");
+  }
 }
 
 // ---------- 首页交互 ----------
@@ -231,16 +445,66 @@ list.addEventListener("click", (e) => {
   if (c) void run(c.id);
 });
 
-input.addEventListener("input", () => void refresh(input.value));
+// 输入防抖 40ms（design.md §3.7）：Go 侧解析是纯内存操作，防抖主要用于减少桥接调用
+input.addEventListener("input", () => {
+  if (refreshTimer !== undefined) clearTimeout(refreshTimer);
+  refreshTimer = window.setTimeout(() => {
+    refreshTimer = undefined;
+    void refresh(input.value);
+  }, 40);
+});
+
+cmdPanel.addEventListener("mousemove", (e) => {
+  const item = (e.target as HTMLElement).closest<HTMLElement>(".cmd-item");
+  if (!item || !cmdState) return;
+  const i = Number(item.dataset.i);
+  if (!Number.isNaN(i) && i !== cmdState.index) {
+    cmdState.index = i;
+    paintCmd();
+  }
+});
+
+cmdPanel.addEventListener("click", (e) => {
+  const item = (e.target as HTMLElement).closest<HTMLElement>(".cmd-item");
+  if (!item || !cmdState) return;
+  cmdState.index = Number(item.dataset.i);
+  void activateCommandItem();
+});
+
+result.addEventListener("click", () => {
+  if (!pendingAuth) return;
+  const svc = pendingAuth;
+  pendingAuth = "";
+  void authorize(svc);
+});
 
 input.addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown") {
-    move(1);
+    if (cmdState && cmdState.items.length) {
+      moveCmd(1);
+    } else {
+      move(1);
+    }
     e.preventDefault();
   } else if (e.key === "ArrowUp") {
-    move(-1);
+    if (cmdState && cmdState.items.length) {
+      moveCmd(-1);
+    } else {
+      move(-1);
+    }
     e.preventDefault();
   } else if (e.key === "Enter") {
+    e.preventDefault();
+    if (pendingAuth && !result.hidden) {
+      const svc = pendingAuth;
+      pendingAuth = "";
+      void authorize(svc);
+      return;
+    }
+    if (cmdState) {
+      void activateCommandItem();
+      return;
+    }
     const c = commands[selected];
     if (c) void run(c.id);
   } else if (e.key === "Escape") {
@@ -249,8 +513,15 @@ input.addEventListener("keydown", (e) => {
 });
 
 events.shown.on(() => {
+  if (refreshTimer !== undefined) {
+    clearTimeout(refreshTimer);
+    refreshTimer = undefined;
+  }
   input.value = "";
   result.hidden = true;
+  pendingAuth = "";
+  cmdState = null;
+  paintCmd();
   void refresh("");
   input.focus();
   input.select();

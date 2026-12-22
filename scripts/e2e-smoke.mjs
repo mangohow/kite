@@ -16,7 +16,7 @@
 //   6. 两个插件的 localStorage 相互隔离（独立 origin）
 //   7. 设置页正常渲染快捷键；外观页不透明度滑块填充与滑块对齐
 //   8. 设置页「大模型」：添加模型（本地 mock 上游）→ 测试连接 → 保存进列表 → Key 不回显
-//   9. 插件 token 不能访问大模型管理接口、未声明 llm 权限的插件不能调用 chat
+//   9. 插件 token 不能访问大模型管理接口、未声明权限的插件不能调用 chat / storage / schedule / commands
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -459,6 +459,17 @@ async function main() {
     // 越权兜底：插件 token 不能访问宿主管理接口
     const forbidden = await httpJSON(`${hostBase}/api/plugins/settings?id=demo-a`, { token: pluginTokenA });
     check(forbidden.status === 403, "插件 token 访问管理接口被拒绝", `HTTP ${forbidden.status}`);
+    // 新子系统权限裁剪：脚手架插件未声明 storage / schedule / commands → 403
+    const newScopeDenied = [];
+    for (const path of ["/api/storage/kv?key=x", "/api/schedule/register", "/api/commands/register"]) {
+      const r = await httpJSON(`${hostBase}${path}`, { token: pluginTokenA });
+      newScopeDenied.push({ path, status: r.status });
+    }
+    check(
+      newScopeDenied.every((x) => x.status === 403),
+      "未声明 storage / schedule / commands 权限的插件被拒绝",
+      JSON.stringify(newScopeDenied),
+    );
 
     // ---- 8. 两个插件 localStorage 隔离 ----
     const pageB = await attachPage(browser, pageErrors);

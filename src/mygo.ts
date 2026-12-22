@@ -26,8 +26,12 @@ export interface Command {
 export const Launcher = {
   /** Appearance 返回启动器外观设置（不透明度、壁纸与自定义壁纸 data URL），供前端初始化时读取。 */
   appearance: bind<[], string>("Launcher.Appearance", () => []),
+  /** ExecuteCommand 执行一条命令并返回 JSON 结果（成功时更新使用频率）。 */
+  executeCommand: bind<[string, string], string>("Launcher.ExecuteCommand", (namespace: string, query: string) => [namespace, query]),
   /** Hide 让前端可以在按 Esc 时收起窗口。 */
   hide: bind<[], boolean>("Launcher.Hide", () => []),
+  /** Resolve 解析命令输入并返回补全候选 / 模式（JSON 字符串）。 */
+  resolve: bind<[string], string>("Launcher.Resolve", (raw: string) => [raw]),
   /** Run 执行一条命令。任何意外 panic 都转成错误结果返回给界面，避免拖垮主进程。 */
   run: bind<[string], string>("Launcher.Run", (id: string) => [id]),
   /** Search 按关键字过滤命令、插件、本机应用，并给出计算 / 网页搜索候选。 */
@@ -36,6 +40,8 @@ export const Launcher = {
   settings: bind<[], boolean>("Launcher.Settings", () => []),
   /** Shortcut 返回实际注册成功的全局快捷键，前端用它显示提示。 */
   shortcut: bind<[], string>("Launcher.Shortcut", () => []),
+  /** StartAuth 启动远程服务的 OAuth 授权流程（阻塞到回调完成或超时），返回 JSON 状态。 */
+  startAuth: bind<[string], string>("Launcher.StartAuth", (service: string) => [service]),
   /** TogglePin 固定 / 取消固定启动器首页的一条命令，返回操作后是否处于固定状态。 */
   togglePin: bind<[string], boolean>("Launcher.TogglePin", (id: string) => [id]),
 } as const;

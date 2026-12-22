@@ -16,10 +16,12 @@
             <path d="M4.4 9.6h15.2M12 2.8v18.6" />
           </svg>
         </span>
-        <input id="q" placeholder="搜索命令、插件和应用…" autocomplete="off" autocorrect="off" spellcheck="false" autofocus />
+        <input id="q" placeholder="搜索命令、插件和应用…（输入 > 进入命令补全）" autocomplete="off" autocorrect="off" spellcheck="false" autofocus />
         <div class="hotkey" id="hotkey"></div>
       </header>
       <div class="search-line"></div>
+
+      <div id="cmdPanel" class="cmd-panel" hidden></div>
 
       <main class="home" id="home">
         <section class="home-sec" id="secRecent" hidden>
@@ -57,7 +59,7 @@
           <span><kbd>右键</kbd> 固定</span>
           <span><kbd>esc</kbd> 收起</span>
         </div>
-        <span class="brandline">KITE <em>0.10.0</em></span>
+        <span class="brandline">KITE <em>0.11.0</em></span>
       </footer>
     </div>
     <script type="module" src="./src/main.ts"></script>

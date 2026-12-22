@@ -637,8 +637,11 @@ func main() {
 	initUsage()
 	initPluginDir()
 	bootstrapBundledPlugins()
+	initStorageSubsystem()
 	loadPlugins()
 	startPluginServer()
+	initCommandSubsystem()
+	startScheduler()
 	watchPlugins()
 	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
 	mygo.App.OnWindowAllClosed(func() {})
@@ -662,6 +665,9 @@ func main() {
 			Opacity:         opacity,
 			BackgroundColor: bgColor,
 			URL:             "/",
+			// WebView2 的浏览器进程只能启动一次：把关闭后台节流的开关放在首个页面窗口上，
+			// 后续插件窗口 / 隐藏调度窗口（ThrottlingOff）才能共享同一个不节流的浏览器环境。
+			Page: mygo.PageOptions{BackgroundThrottling: mygo.ThrottlingOff},
 		})
 		applyWindowIcon(launcherWindow)
 		if p := launcherWindow.Page(); p != nil {

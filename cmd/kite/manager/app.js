@@ -591,9 +591,20 @@ $(".content").addEventListener("click", async (e) => {
     const p = installed.find((x) => x.id === id);
     const isDev = p && p.dev;
     if (!confirm(isDev ? `解除插件「${id}」的本地开发绑定？不会删除源码目录。` : `卸载插件「${id}」？会删除插件目录 ${id}/`)) return;
+    // design.md §2.6：卸载提供两档处置——默认保留数据；用户明确选择时同时清除插件私有数据。
+    let removeData = false;
+    if (!isDev) {
+      removeData = confirm(
+        `是否同时清除插件「${id}」的私有数据？\n\n确定：同时删除 plugin-data/${id}/（SQLite 数据、键值/文档、文件与缓存，不可恢复）\n取消：保留数据（默认）`,
+      );
+    }
     try {
-      const r = await api("/api/plugins/uninstall", { id });
-      toast(r.unlinked ? "已解除本地开发绑定 " + id : "已卸载 " + id);
+      const r = await api("/api/plugins/uninstall", { id, removeData });
+      toast(
+        r.unlinked
+          ? "已解除本地开发绑定 " + id
+          : "已卸载 " + id + (r.dataRemoved ? "，已清除私有数据" : "，已保留私有数据"),
+      );
       if (view === "detail" && detailId === id) showMarket();
       await loadInstalled();
       await loadDevLinks();

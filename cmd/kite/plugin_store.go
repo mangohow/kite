@@ -123,6 +123,18 @@ type AppConfig struct {
 	LauncherOpacity float64 `json:"launcherOpacity,omitempty"`
 	// LauncherWallpaper 是启动器壁纸：空串为默认，或预设 id / "custom"。
 	LauncherWallpaper string `json:"launcherWallpaper,omitempty"`
+	// ScheduleMaxConcurrent 是每个插件同时执行的后台任务上限（缺省 1，范围 1–32）。
+	ScheduleMaxConcurrent int `json:"scheduleMaxConcurrent,omitempty"`
+	// CommandCommonThreshold / CommandCommonDays 是补全列表「常用档」的阈值与最近使用窗口。
+	CommandCommonThreshold int `json:"commandCommonThreshold,omitempty"`
+	CommandCommonDays      int `json:"commandCommonDays,omitempty"`
+	// EverythingHost / EverythingPort 是 Everything HTTP 服务器地址（端口 0 表示自动探测常见端口）。
+	EverythingHost string `json:"everythingHost,omitempty"`
+	EverythingPort int    `json:"everythingPort,omitempty"`
+	// EsPath 是 Everything CLI（es.exe）路径；留空时从 PATH 查找。
+	EsPath string `json:"esPath,omitempty"`
+	// FileSearchRoots 是宿主自建最小文件索引的搜索根目录（Everything/es 不可用时的降级）。
+	FileSearchRoots []string `json:"fileSearchRoots,omitempty"`
 }
 
 var (

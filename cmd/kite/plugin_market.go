@@ -87,6 +87,8 @@ func handlePluginsUninstall(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		ID string `json:"id"`
+		// RemoveData 为 true 时同时清除该插件的私有数据目录（默认保留数据，仅移除插件代码）。
+		RemoveData bool `json:"removeData"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		writeErr(w, http.StatusBadRequest, err)
@@ -95,6 +97,15 @@ func handlePluginsUninstall(w http.ResponseWriter, r *http.Request) {
 	if !pluginIDValid(in.ID) {
 		writeErr(w, http.StatusBadRequest, errors.New("无效的插件 id"))
 		return
+	}
+	cleanupData := func() {
+		cleanupPluginRuntime(in.ID)
+		destroyHiddenPluginWindows(in.ID)
+		if in.RemoveData {
+			_ = removePluginStorageDir(in.ID)
+		} else {
+			closePluginDB(in.ID)
+		}
 	}
 	// 本地开发模式：卸载 = 解除绑定，不删除源码目录
 	if devLinkDir(in.ID) != "" {
@@ -108,7 +119,8 @@ func handlePluginsUninstall(w http.ResponseWriter, r *http.Request) {
 		}
 		syncPluginWindows(changed)
 		closePluginOrigin(in.ID)
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "unlinked": true})
+		cleanupData()
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "unlinked": true, "dataRemoved": in.RemoveData})
 		return
 	}
 	if err := os.RemoveAll(filepath.Join(pluginsDir, in.ID)); err != nil {
@@ -121,7 +133,8 @@ func handlePluginsUninstall(w http.ResponseWriter, r *http.Request) {
 	}
 	syncPluginWindows(changed)
 	closePluginOrigin(in.ID)
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	cleanupData()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "dataRemoved": in.RemoveData})
 }
 
 // handlePluginsDisable 启用或禁用一个插件（禁用后从启动器隐藏，已打开窗口会被关闭）。
@@ -149,6 +162,9 @@ func handlePluginsDisable(w http.ResponseWriter, r *http.Request) {
 	syncPluginWindows(map[string]bool{in.ID: true})
 	if in.Disabled {
 		closePluginOrigin(in.ID)
+		cleanupPluginRuntime(in.ID)
+		destroyHiddenPluginWindows(in.ID)
+		closePluginDB(in.ID)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "disabled": in.Disabled})
 }

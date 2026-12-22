@@ -672,6 +672,9 @@ func syncPluginWindows(changed map[string]bool) {
 			w.Close()
 			delete(pluginWins, id)
 			closePluginOrigin(id)
+			cleanupPluginRuntime(id)
+			destroyHiddenPluginWindows(id)
+			closePluginDB(id)
 			continue
 		}
 		// 热更新不强制刷新（避免打断用户输入），而是在插件页顶部显示「已更新，点击刷新」提示条。
@@ -993,6 +996,10 @@ func startPluginServer() {
 	registerPluginSettingsRoutes(mux)
 	registerGenericRoutes(mux)
 	registerDevLinkRoutes(mux)
+	registerStorageRoutes(mux)
+	registerScheduleRoutes(mux)
+	registerAuthRoutes(mux)
+	registerCommandRoutes(mux)
 
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// 出错兜底：任何 handler panic 都转成 500，记录堆栈但不带出敏感数据、不拖垮主进程。
@@ -1213,9 +1220,16 @@ func openPluginWindow(id string) *PluginManifest {
 		MinHeight:       580,
 		URL:             u,
 		BackgroundColor: "light-dark(#f5f6f8, #14171c)",
+		Page: mygo.PageOptions{
+			Untrusted:            true,
+			BackgroundThrottling: mygo.ThrottlingOff,
+			PreloadScript:        hostBridgeScript(id),
+		},
 	})
 	applyWindowIcon(w)
 	if pg := w.Page(); pg != nil {
+		// Untrusted 页面默认取消下载；注册监听后保留既有下载体验（仍保存到系统下载目录）
+		pg.OnWillDownload(func(e *mygo.DownloadEvent) {})
 		// 渲染进程崩溃 / 页面加载失败时显示兜底页，可一键重新加载；不影响宿主与其他插件窗口。
 		pg.OnRenderProcessGone(func(reason string) {
 			log.Printf("kite: plugin %s renderer gone: %s", id, reason)
