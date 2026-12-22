@@ -1,10 +1,12 @@
 {
   "id": "docker",
   "name": "Docker",
-  "version": "0.5.0",
-  "description": "连接远程服务器上的 Docker（SSH 隧道或 TCP/TLS），管理容器、镜像、数据卷与网络，查看日志、监控、执行命令与打开交互式终端",
+  "version": "0.6.0",
+  "description": "连接远程服务器上的 Docker（SSH 隧道或 TCP/TLS，支持私钥口令、主机指纹与 mTLS），管理容器、镜像、数据卷与网络，实时日志与事件、容器文件、镜像构建推送、批量清理与交互式终端",
   "author": "Kite",
-  "permissions": ["docker"],
+  "permissions": [
+    "docker"
+  ],
   "commands": [
     {
       "id": "open",

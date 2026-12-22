@@ -71,18 +71,27 @@ type RedisConn struct {
 //   - mode = "ssh"：SSH 登录远程主机，再通过 /var/run/docker.sock 访问 Docker（推荐，无需暴露 TCP 端口）；
 //   - mode = "tcp"：直接访问远程 Docker Engine HTTP API（2375 / TLS 2376）。
 type DockerConn struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Mode     string `json:"mode"` // ssh | tcp
-	Host     string `json:"host"`
-	Port     int    `json:"port"`
-	TLS      bool   `json:"tls,omitempty"` // tcp 模式下使用 https
-	User     string `json:"user,omitempty"`
-	Password string `json:"password,omitempty"` // ssh 密码（加密存储，不返回前端）
-	KeyPath  string `json:"keyPath,omitempty"`  // ssh 私钥文件路径（本机路径，可选）
-	Socket   string `json:"socket,omitempty"`   // ssh 模式下 Docker socket，默认 /var/run/docker.sock
-	// HasPassword 仅用于接口响应，告知前端已保存密码（密码本身永不回显）。
-	HasPassword bool `json:"hasPassword,omitempty"`
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	Mode            string `json:"mode"` // ssh | tcp
+	Host            string `json:"host"`
+	Port            int    `json:"port"`
+	TLS             bool   `json:"tls,omitempty"` // tcp 模式下使用 https
+	User            string `json:"user,omitempty"`
+	Password        string `json:"password,omitempty"`        // ssh 密码（加密存储，不返回前端）
+	KeyPath         string `json:"keyPath,omitempty"`         // ssh 私钥文件路径（本机路径，可选）
+	KeyPassphrase   string `json:"keyPassphrase,omitempty"`   // ssh 私钥口令（可选，加密存储，不返回前端）
+	Socket          string `json:"socket,omitempty"`          // ssh 模式下 Docker socket，默认 /var/run/docker.sock
+	HostFingerprint string `json:"hostFingerprint,omitempty"` // ssh 主机公钥指纹（SHA256:…）；留空首次连接自动记录（TOFU）
+	// tcp + TLS 扩展：自签 / 私有 CA 与客户端证书（mTLS）
+	TLSCACert     string `json:"tlsCaCert,omitempty"`     // 服务端 CA 证书 PEM（可选；提供后默认校验服务端证书）
+	TLSClientCert string `json:"tlsClientCert,omitempty"` // 客户端证书 PEM（mTLS，可选）
+	TLSClientKey  string `json:"tlsClientKey,omitempty"`  // 客户端私钥 PEM（加密存储，不返回前端）
+	TLSSkipVerify bool   `json:"tlsSkipVerify,omitempty"` // 仍跳过服务端证书校验（仅测试 / 自签场景）
+	// HasPassword / HasKeyPassphrase / HasTLSClientKey 仅用于接口响应，告知前端已保存密钥（密钥本身永不回显）。
+	HasPassword      bool `json:"hasPassword,omitempty"`
+	HasKeyPassphrase bool `json:"hasKeyPassphrase,omitempty"`
+	HasTLSClientKey  bool `json:"hasTlsClientKey,omitempty"`
 }
 
 // AppConfig 是落在用户配置目录下的全部设置。
@@ -155,6 +164,10 @@ func sanitizeRedisConns(list []RedisConn) []RedisConn {
 func sanitizeDockerConn(c DockerConn) DockerConn {
 	c.HasPassword = c.Password != ""
 	c.Password = ""
+	c.HasKeyPassphrase = c.KeyPassphrase != ""
+	c.KeyPassphrase = ""
+	c.HasTLSClientKey = c.TLSClientKey != ""
+	c.TLSClientKey = ""
 	return c
 }
 

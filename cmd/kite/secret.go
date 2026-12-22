@@ -94,6 +94,12 @@ func encryptConfigForDisk(c AppConfig) (AppConfig, error) {
 		if disk.DockerConns[i].Password, err = encryptSecret(dc.Password); err != nil {
 			return c, err
 		}
+		if disk.DockerConns[i].KeyPassphrase, err = encryptSecret(dc.KeyPassphrase); err != nil {
+			return c, err
+		}
+		if disk.DockerConns[i].TLSClientKey, err = encryptSecret(dc.TLSClientKey); err != nil {
+			return c, err
+		}
 	}
 	return disk, nil
 }
@@ -131,6 +137,14 @@ func decryptConfigFromDisk(c AppConfig) AppConfig {
 		if c.DockerConns[i].Password, err = decryptSecret(c.DockerConns[i].Password); err != nil {
 			log.Printf("kite: 无法解密 Docker 连接 %s 的密码（已忽略）: %v", c.DockerConns[i].ID, err)
 			c.DockerConns[i].Password = ""
+		}
+		if c.DockerConns[i].KeyPassphrase, err = decryptSecret(c.DockerConns[i].KeyPassphrase); err != nil {
+			log.Printf("kite: 无法解密 Docker 连接 %s 的 SSH 私钥口令（已忽略）: %v", c.DockerConns[i].ID, err)
+			c.DockerConns[i].KeyPassphrase = ""
+		}
+		if c.DockerConns[i].TLSClientKey, err = decryptSecret(c.DockerConns[i].TLSClientKey); err != nil {
+			log.Printf("kite: 无法解密 Docker 连接 %s 的 TLS 客户端私钥（已忽略）: %v", c.DockerConns[i].ID, err)
+			c.DockerConns[i].TLSClientKey = ""
 		}
 	}
 	return c

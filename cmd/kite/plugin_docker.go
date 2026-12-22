@@ -39,6 +39,67 @@ type dockerReq struct {
 	Password string `json:"password"`
 	KeyPath  string `json:"keyPath"`
 	Socket   string `json:"socket"`
+
+	// 连接增强（仅 /api/docker/conns 与 /api/docker/test 表单使用）
+	KeyPassphrase   string `json:"keyPassphrase,omitempty"`
+	HostFingerprint string `json:"hostFingerprint,omitempty"`
+	TLSCACert       string `json:"tlsCaCert,omitempty"`
+	TLSClientCert   string `json:"tlsClientCert,omitempty"`
+	TLSClientKey    string `json:"tlsClientKey,omitempty"`
+	TLSSkipVerify   bool   `json:"tlsSkipVerify,omitempty"`
+
+	// 日志过滤 / 流式
+	Since      string `json:"since,omitempty"`
+	Until      string `json:"until,omitempty"`
+	Timestamps bool   `json:"timestamps,omitempty"`
+	Follow     bool   `json:"follow,omitempty"`
+	Filter     string `json:"filter,omitempty"`
+
+	// 镜像工作流
+	Repo          string             `json:"repo,omitempty"`
+	Tag           string             `json:"tag,omitempty"`
+	Dockerfile    string             `json:"dockerfile,omitempty"`
+	BuildArgs     []string           `json:"buildArgs,omitempty"`
+	NoCache       bool               `json:"noCache,omitempty"`
+	Pull          bool               `json:"pull,omitempty"`
+	Platform      string             `json:"platform,omitempty"`
+	Username      string             `json:"username,omitempty"`
+	ServerAddress string             `json:"serverAddress,omitempty"`
+	Files         []dockerUploadFile `json:"files,omitempty"`
+
+	// 容器文件管理
+	Path       string `json:"path,omitempty"`
+	Dir        string `json:"dir,omitempty"`
+	Filename   string `json:"filename,omitempty"`
+	DataBase64 string `json:"dataBase64,omitempty"`
+
+	// 清理
+	Targets    []string `json:"targets,omitempty"`
+	All        bool     `json:"all,omitempty"`
+	ImagesAll  bool     `json:"imagesAll,omitempty"`
+	VolumesAll bool     `json:"volumesAll,omitempty"`
+
+	// 运行容器扩展参数
+	Binds          []string `json:"binds,omitempty"`
+	NetworkMode    string   `json:"networkMode,omitempty"`
+	RestartPolicy  string   `json:"restartPolicy,omitempty"`
+	RunUser        string   `json:"runUser,omitempty"`
+	WorkingDir     string   `json:"workingDir,omitempty"`
+	Hostname       string   `json:"hostname,omitempty"`
+	Labels         []string `json:"labels,omitempty"`
+	MemoryMB       int64    `json:"memoryMB,omitempty"`
+	CPUs           float64  `json:"cpus,omitempty"`
+	Privileged     bool     `json:"privileged,omitempty"`
+	ReadOnlyRootfs bool     `json:"readOnlyRootfs,omitempty"`
+	AutoRemove     bool     `json:"autoRemove,omitempty"`
+	Tty            bool     `json:"tty,omitempty"`
+	Init           bool     `json:"init,omitempty"`
+}
+
+// dockerUploadFile 是上传到容器内的一个文件（Base64 编码，单文件上限见 handler）。
+type dockerUploadFile struct {
+	Name       string `json:"name"`
+	DataBase64 string `json:"dataBase64"`
 }
 
 func registerDockerRoutes(mux *http.ServeMux) {
@@ -64,6 +125,26 @@ func registerDockerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/docker/networks", handleDockerNetworks)
 	mux.HandleFunc("/api/docker/network/create", handleDockerNetworkCreate)
 	mux.HandleFunc("/api/docker/network/remove", handleDockerNetworkRemove)
+
+	// 流式日志 / 事件 / 镜像工作流
+	mux.HandleFunc("/api/docker/container/logs/stream", handleDockerLogsStream)
+	mux.HandleFunc("/api/docker/container/logs/download", handleDockerLogsDownload)
+	mux.HandleFunc("/api/docker/events/stream", handleDockerEventsStream)
+	mux.HandleFunc("/api/docker/image/pull/stream", handleDockerImagePullStream)
+	mux.HandleFunc("/api/docker/image/push/stream", handleDockerImagePushStream)
+	mux.HandleFunc("/api/docker/image/build/stream", handleDockerImageBuildStream)
+	mux.HandleFunc("/api/docker/image/tag", handleDockerImageTag)
+	mux.HandleFunc("/api/docker/image/history", handleDockerImageHistory)
+	mux.HandleFunc("/api/docker/image/export", handleDockerImageExport)
+	mux.HandleFunc("/api/docker/image/import", handleDockerImageImport)
+	mux.HandleFunc("/api/docker/prune", handleDockerPrune)
+
+	// 容器文件管理
+	mux.HandleFunc("/api/docker/container/files", handleDockerFilesList)
+	mux.HandleFunc("/api/docker/container/file/download", handleDockerFileDownload)
+	mux.HandleFunc("/api/docker/container/file/upload", handleDockerFileUpload)
+	mux.HandleFunc("/api/docker/container/file/mkdir", handleDockerFileMkdir)
+	mux.HandleFunc("/api/docker/container/file/delete", handleDockerFileDelete)
 }
 
 // ---------- 连接管理 ----------
@@ -84,15 +165,21 @@ func handleDockerConns(w http.ResponseWriter, r *http.Request) {
 		}
 		in.Name = strings.TrimSpace(in.Name)
 		in = normalizeDockerConn(in)
-		in.HasPassword = false
+		in.HasPassword, in.HasKeyPassphrase, in.HasTLSClientKey = false, false, false
 		var saved DockerConn
 		_, err := updateConfig(func(c *AppConfig) {
 			if in.ID != "" {
 				for i := range c.DockerConns {
 					if c.DockerConns[i].ID == in.ID {
-						// 密码留空表示保持已保存的密码不变
+						// 密钥留空表示保持已保存的密钥不变
 						if in.Password == "" {
 							in.Password = c.DockerConns[i].Password
+						}
+						if in.KeyPassphrase == "" {
+							in.KeyPassphrase = c.DockerConns[i].KeyPassphrase
+						}
+						if in.TLSClientKey == "" {
+							in.TLSClientKey = c.DockerConns[i].TLSClientKey
 						}
 						c.DockerConns[i] = in
 						saved = in
@@ -149,6 +236,8 @@ func (req dockerReq) resolveTestConn() DockerConn {
 	c := DockerConn{
 		Mode: req.Mode, Host: req.Host, Port: req.Port, TLS: req.TLS,
 		User: req.User, Password: req.Password, KeyPath: req.KeyPath, Socket: req.Socket,
+		KeyPassphrase: req.KeyPassphrase, HostFingerprint: req.HostFingerprint,
+		TLSCACert: req.TLSCACert, TLSClientCert: req.TLSClientCert, TLSClientKey: req.TLSClientKey, TLSSkipVerify: req.TLSSkipVerify,
 	}
 	if req.ConnID != "" {
 		for _, saved := range loadConfig().DockerConns {
@@ -157,6 +246,16 @@ func (req dockerReq) resolveTestConn() DockerConn {
 			}
 			if c.Password == "" {
 				c.Password = saved.Password
+			}
+			if c.KeyPassphrase == "" {
+				c.KeyPassphrase = saved.KeyPassphrase
+			}
+			if c.TLSClientKey == "" {
+				c.TLSClientKey = saved.TLSClientKey
+			}
+			// 表单没带主机指纹时（老前端 / 自动化调用），沿用已保存的指纹
+			if strings.TrimSpace(c.HostFingerprint) == "" && saved.Host == strings.TrimSpace(c.Host) && saved.Port == c.Port {
+				c.HostFingerprint = saved.HostFingerprint
 			}
 			break
 		}
@@ -505,9 +604,12 @@ type dockerInspectRaw struct {
 		Cmd        []string          `json:"Cmd"`
 		Entrypoint []string          `json:"Entrypoint"`
 		Env        []string          `json:"Env"`
+		Hostname   string            `json:"Hostname"`
+		User       string            `json:"User"`
 		WorkingDir string            `json:"WorkingDir"`
 		Tty        bool              `json:"Tty"`
 		OpenStdin  bool              `json:"OpenStdin"`
+		Init       bool              `json:"Init"`
 		Labels     map[string]string `json:"Labels"`
 	} `json:"Config"`
 	HostConfig struct {
@@ -515,11 +617,15 @@ type dockerInspectRaw struct {
 			Name              string `json:"Name"`
 			MaximumRetryCount int    `json:"MaximumRetryCount"`
 		} `json:"RestartPolicy"`
-		Binds        []string                       `json:"Binds"`
-		NetworkMode  string                         `json:"NetworkMode"`
-		AutoRemove   bool                           `json:"AutoRemove"`
-		Privileged   bool                           `json:"Privileged"`
-		PortBindings map[string][]dockerPortBinding `json:"PortBindings"`
+		Binds          []string                       `json:"Binds"`
+		NetworkMode    string                         `json:"NetworkMode"`
+		AutoRemove     bool                           `json:"AutoRemove"`
+		Privileged     bool                           `json:"Privileged"`
+		ReadonlyRootfs bool                           `json:"ReadonlyRootfs"`
+		Init           bool                           `json:"Init"`
+		Memory         int64                          `json:"Memory"`
+		NanoCpus       int64                          `json:"NanoCpus"`
+		PortBindings   map[string][]dockerPortBinding `json:"PortBindings"`
 	} `json:"HostConfig"`
 	Mounts []struct {
 		Type        string `json:"Type"`
@@ -552,11 +658,18 @@ func inspectDockerContainer(conn DockerConn, id string) (map[string]any, error) 
 		"image": raw.Config.Image, "cmd": raw.Config.Cmd, "entrypoint": raw.Config.Entrypoint,
 		"env": raw.Config.Env, "workingDir": raw.Config.WorkingDir, "tty": raw.Config.Tty,
 		"openStdin": raw.Config.OpenStdin, "labels": raw.Config.Labels,
+		"hostname": raw.Config.Hostname, "user": raw.Config.User, "init": raw.Config.Init,
 	}
 	hc := map[string]any{
-		"restartPolicy": raw.HostConfig.RestartPolicy, "binds": raw.HostConfig.Binds,
+		"restartPolicy": map[string]any{
+			"name":              raw.HostConfig.RestartPolicy.Name,
+			"maximumRetryCount": raw.HostConfig.RestartPolicy.MaximumRetryCount,
+		},
+		"binds":       raw.HostConfig.Binds,
 		"networkMode": raw.HostConfig.NetworkMode, "autoRemove": raw.HostConfig.AutoRemove,
 		"privileged": raw.HostConfig.Privileged, "portBindings": raw.HostConfig.PortBindings,
+		"readonlyRootfs": raw.HostConfig.ReadonlyRootfs, "init": raw.HostConfig.Init,
+		"memory": raw.HostConfig.Memory, "nanoCpus": raw.HostConfig.NanoCpus,
 	}
 	mounts := make([]map[string]any, 0, len(raw.Mounts))
 	for _, m := range raw.Mounts {
@@ -695,6 +808,15 @@ func handleDockerContainerLogs(w http.ResponseWriter, r *http.Request) {
 	q := url.Values{
 		"stdout": {"1"}, "stderr": {"1"}, "timestamps": {"0"},
 		"tail": {strconv.Itoa(tail)},
+	}
+	if req.Timestamps {
+		q.Set("timestamps", "1")
+	}
+	if s := strings.TrimSpace(req.Since); s != "" {
+		q.Set("since", s)
+	}
+	if s := strings.TrimSpace(req.Until); s != "" {
+		q.Set("until", s)
 	}
 	data, err := dockerRawCall(conn, 25*time.Second, http.MethodGet, "/containers/"+dockerPathID(req.ID)+"/logs", q, nil)
 	if err != nil {
@@ -868,6 +990,34 @@ func handleDockerContainerExec(w http.ResponseWriter, r *http.Request) {
 }
 
 var dockerNameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
+var dockerHostnameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9-]{0,252}$`)
+
+// parseDockerRestartPolicy 解析 no / always / unless-stopped / on-failure[:N]。
+func parseDockerRestartPolicy(s string) (name string, maxRetry int, err error) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "" || s == "no" || s == "false" {
+		return "no", 0, nil
+	}
+	retries := 0
+	name = s
+	if i := strings.Index(s, ":"); i >= 0 {
+		name = s[:i]
+		r := strings.TrimSpace(s[i+1:])
+		n, aerr := strconv.Atoi(r)
+		if aerr != nil || n < 0 || n > 1000 {
+			return "", 0, fmt.Errorf("重启次数无效：%q", r)
+		}
+		retries = n
+	}
+	switch name {
+	case "always", "unless-stopped":
+		return name, 0, nil
+	case "on-failure":
+		return name, retries, nil
+	default:
+		return "", 0, fmt.Errorf("不支持的重启策略：%s（可选 no / always / unless-stopped / on-failure[:次数]）", s)
+	}
+}
 
 // parsePortSpec 解析 "8080:80" / "127.0.0.1:8080:80/udp" 形式的端口映射。
 func parsePortSpec(spec string) (containerPort string, binding dockerPortBinding, err error) {
@@ -959,6 +1109,7 @@ func handleDockerContainerRun(w http.ResponseWriter, r *http.Request) {
 		exposed[cp] = struct{}{}
 		bindings[cp] = append(bindings[cp], b)
 	}
+	hostCfg := map[string]any{}
 	payload := map[string]any{"Image": image}
 	if cmd := strings.TrimSpace(req.Command); cmd != "" {
 		payload["Cmd"] = splitCommand(cmd)
@@ -968,7 +1119,125 @@ func handleDockerContainerRun(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(exposed) > 0 {
 		payload["ExposedPorts"] = exposed
-		payload["HostConfig"] = map[string]any{"PortBindings": bindings}
+		hostCfg["PortBindings"] = bindings
+	}
+	// 数据卷挂载：宿主路径或卷名:容器路径[:ro|rw]
+	binds := make([]string, 0, len(req.Binds))
+	for _, b := range req.Binds {
+		b = strings.TrimSpace(b)
+		if b == "" {
+			continue
+		}
+		if len(b) > 4096 || strings.ContainsAny(b, "\r\n\x00") || strings.Count(b, ":") < 1 || strings.HasPrefix(b, ":") {
+			writeErr(w, http.StatusBadRequest, fmt.Errorf("挂载格式应为 源:容器路径[:ro|rw]，例如 mysql-data:/var/lib/mysql：%q", b))
+			return
+		}
+		binds = append(binds, b)
+	}
+	if len(binds) > 0 {
+		hostCfg["Binds"] = binds
+	}
+	// 网络：内置名或自定义网络名
+	networkMode := strings.TrimSpace(req.NetworkMode)
+	if networkMode != "" {
+		if len(networkMode) > 128 || strings.ContainsAny(networkMode, " \t\r\n\x00") {
+			writeErr(w, http.StatusBadRequest, errors.New("网络名称无效"))
+			return
+		}
+		hostCfg["NetworkMode"] = networkMode
+		builtinNet := networkMode == "bridge" || networkMode == "default" || networkMode == "host" || networkMode == "none" || strings.HasPrefix(networkMode, "container:")
+		if !builtinNet {
+			payload["NetworkingConfig"] = map[string]any{
+				"EndpointsConfig": map[string]any{networkMode: map[string]any{}},
+			}
+		}
+	}
+	// 重启策略
+	if rp := strings.TrimSpace(req.RestartPolicy); rp != "" {
+		name, maxRetry, err := parseDockerRestartPolicy(rp)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		policy := map[string]any{"Name": name}
+		if maxRetry > 0 {
+			policy["MaximumRetryCount"] = maxRetry
+		}
+		hostCfg["RestartPolicy"] = policy
+	}
+	if req.Privileged {
+		hostCfg["Privileged"] = true
+	}
+	if req.ReadOnlyRootfs {
+		hostCfg["ReadonlyRootfs"] = true
+	}
+	if req.AutoRemove {
+		hostCfg["AutoRemove"] = true
+	}
+	if req.Init {
+		hostCfg["Init"] = true
+	}
+	if req.MemoryMB < 0 {
+		writeErr(w, http.StatusBadRequest, errors.New("内存限制不能为负数"))
+		return
+	}
+	if req.MemoryMB > 0 {
+		if req.MemoryMB < 6 {
+			writeErr(w, http.StatusBadRequest, errors.New("内存限制至少 6 MB"))
+			return
+		}
+		hostCfg["Memory"] = req.MemoryMB * 1024 * 1024
+	}
+	if req.CPUs < 0 || req.CPUs > 1024 {
+		writeErr(w, http.StatusBadRequest, errors.New("CPU 核数应在 0–1024 之间（0 表示不限制）"))
+		return
+	}
+	if req.CPUs > 0 {
+		hostCfg["NanoCpus"] = int64(req.CPUs * 1e9)
+	}
+	if u := strings.TrimSpace(req.RunUser); u != "" {
+		if len(u) > 64 || strings.ContainsAny(u, " \t\r\n\x00") {
+			writeErr(w, http.StatusBadRequest, errors.New("运行用户格式无效（例如 root、1000 或 1000:1000）"))
+			return
+		}
+		payload["User"] = u
+	}
+	if wd := strings.TrimSpace(req.WorkingDir); wd != "" {
+		if !strings.HasPrefix(wd, "/") || len(wd) > 1024 || strings.ContainsAny(wd, "\r\n\x00") {
+			writeErr(w, http.StatusBadRequest, errors.New("工作目录必须是容器内的绝对路径，例如 /app"))
+			return
+		}
+		payload["WorkingDir"] = wd
+	}
+	if hn := strings.TrimSpace(req.Hostname); hn != "" {
+		if !dockerHostnameRe.MatchString(hn) {
+			writeErr(w, http.StatusBadRequest, errors.New("主机名只能包含字母、数字和连字符，且以字母或数字开头（最长 253）"))
+			return
+		}
+		payload["Hostname"] = hn
+	}
+	labelMap := map[string]string{}
+	for _, l := range req.Labels {
+		l = strings.TrimSpace(l)
+		if l == "" {
+			continue
+		}
+		i := strings.Index(l, "=")
+		if i <= 0 {
+			writeErr(w, http.StatusBadRequest, fmt.Errorf("标签格式应为 KEY=VALUE：%q", l))
+			return
+		}
+		labelMap[l[:i]] = l[i+1:]
+	}
+	if len(labelMap) > 0 {
+		payload["Labels"] = labelMap
+	}
+	if req.Tty {
+		payload["Tty"] = true
+		payload["OpenStdin"] = true
+	}
+	if len(hostCfg) > 0 {
+		payload["HostConfig"] = hostCfg
 	}
 	q := url.Values{}
 	if name != "" {

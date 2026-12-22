@@ -481,8 +481,13 @@ function applyAppearanceState(data) {
 function renderAppearance() {
   const pct = Math.round(appearance.opacity * 100);
   const range = $("#opacityRange");
+  // 滑块 thumb 位置按 min..max 的比例计算，轨道填充也必须用同一比例，
+  // 否则直接把 56% 当填充宽度会跑在滑块右边（min 是 30 时错位明显）。
+  const min = Number(range.min) || 0;
+  const max = Number(range.max) || 100;
+  const frac = max > min ? ((pct - min) / (max - min)) * 100 : 100;
   range.value = String(pct);
-  range.style.setProperty("--pct", pct + "%");
+  range.style.setProperty("--pct", Math.min(100, Math.max(0, frac)) + "%");
   $("#opacityValue").textContent = pct + "%";
 
   const preview = $("#wpPreview");

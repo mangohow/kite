@@ -1,6 +1,6 @@
 # Kite
 
-类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.9.0**（设置页精简为快捷键 / 外观 / 大模型三栏；启动器支持**不透明度**与**预设 / 自定义壁纸**，壁纸下自动切换玻璃拟态主题）。
+类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.10.0**（Docker 插件补齐实时日志/事件流、容器文件管理、镜像构建/推送/导入导出、扩展运行参数、批量清理与连接安全；设置页不透明度滑块填充对齐修复）。
 
 ## 运行
 
@@ -136,7 +136,7 @@ go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.4.0 -sha256 
 
 ## 安全与隐私
 
-- **敏感信息落盘加密**：`config.json` 里的 MySQL / Redis 密码、Docker 连接（SSH 密码）与模型 API Key 不再明文保存。Windows 用 **DPAPI**（`CryptProtectData`，绑定当前 Windows 用户，带 `kite.config.v1` 熵）；DPAPI 不可用时以及 macOS / Linux 用 **AES-256-GCM**，密钥在 `%APPDATA%\kite\secret.key`（0600）。存储格式 `enc:v1:<base64>`。
+- **敏感信息落盘加密**：`config.json` 里的 MySQL / Redis 密码、Docker 连接（SSH 密码、SSH 私钥口令、TLS 客户端私钥）与模型 API Key 不再明文保存。Windows 用 **DPAPI**（`CryptProtectData`，绑定当前 Windows 用户，带 `kite.config.v1` 熵）；DPAPI 不可用时以及 macOS / Linux 用 **AES-256-GCM**，密钥在 `%APPDATA%\kite\secret.key`（0600）。存储格式 `enc:v1:<base64>`。
 - **旧配置自动迁移**：启动时若发现历史明文密码 / API Key，会就地重写为密文（日志 `plaintext secrets in config.json encrypted at rest`），无需重填。
 - **接口不回显**：`GET /api/mysql/conns`、`/api/redis/conns`、`/api/docker/conns` 只返回 `hasPassword: true/false`，不返回密码；大模型配置只返回 `hasKey`，不返回 API Key。编辑连接 / 模型时留空表示保持不变（编辑连接测试也复用已保存密码 / Key）。
 - **清除 API Key**：`/api/llm/profiles` 传 `clearKey: true`（或在设置页勾选「清除已保存的 API Key」）可清除该模型的 Key。
@@ -183,22 +183,25 @@ go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.4.0 -sha256 
 
 连接远程服务器上的 Docker 守护进程并做日常运维，支持两种连接方式：
 
-- **SSH 隧道（推荐）**：SSH 登录（密码，或本机私钥文件路径 / `~/` 展开）后访问远端 Docker Socket（默认 `/var/run/docker.sock`）。优先用 OpenSSH `direct-streamlocal` 转发；服务器禁止转发（`AllowStreamLocalForwarding no`）时自动回退到 SSH exec `docker system dial-stdio` 通道，无需在服务器暴露 2375。主机密钥不做校验（便捷运维定位）。
-- **Docker API（TCP / TLS）**：直连 `http://host:2375` 或 `https://host:2376`（TLS 跳过自签证书校验）。
-- 密码加密保存、接口不回显、编辑留空不变；连接池按 connId 缓存，SSH/TCP 断线自动重连一次。
+- **SSH 隧道（推荐）**：SSH 登录（密码，或本机私钥文件路径 / `~/` 展开，支持**带口令的私钥**）后访问远端 Docker Socket（默认 `/var/run/docker.sock`）。优先用 OpenSSH `direct-streamlocal` 转发；服务器禁止转发（`AllowStreamLocalForwarding no`）时自动回退到 SSH exec `docker system dial-stdio` 通道，无需在服务器暴露 2375。**主机指纹 TOFU**：指纹留空时首次连接信任并记录 `SHA256:…` 指纹，之后服务器公钥变化会拒绝连接；也可在连接表单中手动固定 / 清空指纹。
+- **Docker API（TCP / TLS）**：直连 `http://host:2375` 或 `https://host:2376`。TLS 可选填写 CA 证书 PEM（填写后按该 CA 校验服务端证书与主机名，仍可勾选跳过校验）、**客户端证书 + 私钥（mTLS）**；未填 CA 时保持跳过自签证书校验的兼容行为。
+- 密码、私钥口令、TLS 客户端私钥均加密保存（DPAPI / AES-256-GCM）、接口不回显、编辑留空不变；连接池按 connId 缓存，SSH/TCP 断线自动重连一次。
 
 功能：
 
 - **概览**：运行中 / 已停止容器、镜像数、数据卷数、磁盘占用（`/system/df`）、Docker 版本；「主机信息」页展示引擎、主机、资源统计与磁盘占用明细。
-- **容器**：列表（运行中优先，搜索 + 全部 / 运行中 / 已停止筛选，端口映射去重合并）、启动 / 停止 / 重启 / 继续 / 强制删除；详情弹窗含状态与配置、网络与端口、挂载、环境变量、标签。
-- **日志 / 监控 / 命令**：容器日志（尾部 100–2000 行，自动解复用 Docker 多路复用流，TTY 容器按原文显示，可复制）；每 2.5 秒自动刷新的 CPU / 内存 / 网络 / 进程 / 磁盘 I/O 监控；在容器内一次性执行命令（`redis-cli PING`、`ls -la /`，含管道 / 重定向 / 变量时经 `/bin/sh -c` 执行，否则直接 argv，兼容无 shell 镜像）。
+- **容器**：列表（运行中优先，搜索 + 全部 / 运行中 / 已停止筛选，端口映射去重合并）、多选批量启动 / 停止 / 重启 / 删除（二次确认）、单行启停 / 重启 / 续运行 / 强制删除；详情弹窗含状态与配置（含主机名 / 运行用户 / 工作目录 / 内存·CPU 限制 / 只读根 / init 进程）、网络与端口、挂载、环境变量、标签。
+- **运行容器**：镜像、名称、启动命令、端口映射（`8080:80`、`127.0.0.1:5353:53/udp`）、环境变量、数据卷挂载（`源:容器路径[:ro]`）、标签、网络（bridge / host / none / 自定义网络名）、重启策略（`no` / `always` / `unless-stopped` / `on-failure[:次数]`）、运行用户、工作目录、主机名、内存（MB）/ CPU（核）限制、特权模式、只读根文件系统、自动移除（`--rm`）、TTY、init 进程、创建后立即启动；所有参数后端校验，失败给出 Docker 原始错误。
+- **日志**：尾部 100–2000 行快照（自动解复用多路复用流，TTY 容器按原文显示）、**实时跟随流**（NDJSON 流式传输，停止后保留已收日志）、关键字过滤、从 / 到时间范围、时间戳显示、复制、按关键字过滤下载为 `.txt`。
+- **事件**：新增「事件」页签订阅 Docker events 实时流（容器 / 镜像 / 网络 / 数据卷类型筛选、暂停 / 继续、清空、去重），可观察启停、拉取、挂载等变更。
+- **监控 / 命令**：每 2.5 秒自动刷新 CPU / 内存 / 网络 / 进程 / 磁盘 I/O，并绘制最近 40 次采样的 CPU / 内存趋势曲线（纵轴自适应刻度）；一次性命令（`redis-cli PING`、`ls -la /`，含管道 / 重定向 / 变量时经 `/bin/sh -c` 执行，否则直接 argv，兼容无 shell 镜像）。
 - **交互式终端（exec TTY）**：容器列表运行中容器一键打开（详情「命令」页签亦可）；基于 xterm.js + WebSocket + Docker exec PTY，经 `/api/docker/exec/ws` 双向流（SSH 隧道 / TCP·TLS 原始连接劫持）。自动选择 shell（优先 bash，依次回退 sh / ash），也可手动选择 `/bin/sh`、`/bin/bash`、`/bin/ash`、`/bin/zsh` 并指定运行用户；支持窗口自适应 resize（`/exec/{id}/resize`）、重连、清屏、选中复制（`Ctrl+Shift+C`）与粘贴（`Ctrl+Shift+V` / `Ctrl+V` / 右键）、进程退出码提示。WebSocket 必须同源并携带有效 Kite token（通过 `Sec-WebSocket-Protocol` 子协议传递，不暴露在 URL），终端关闭即断开 exec 会话。
-- **运行容器**：镜像、名称、启动命令、端口映射（`8080:80`、`127.0.0.1:5353:53/udp`）、环境变量（`KEY=VALUE`）、创建后立即启动；参数在后端校验，失败给出 Docker 原始错误。
-- **镜像**：列表（标签 / 短 ID / 大小 / 创建时间 / 使用容器数）、搜索、拉取（`nginx:latest`、带仓库端口或 digest）、删除、清理悬空镜像（`/images/prune`）；镜像行可直接「运行」。
-- **数据卷**：列表（驱动 / 占用 / 引用 / 挂载点）、新建、删除（被引用时后端拒绝并提示）。
-- **网络**：列表（内置标记、已连接容器）、新建（bridge / overlay / macvlan / ipvlan）、删除（内置或仍有容器连接时禁用按钮）。
+- **容器文件**：详情「文件」页签浏览 / 进入目录 / 直接跳转路径 / 上级目录，新建目录、上传文件（单次 ≤ 64 MB）、文本预览（≤ 512 KB，自动识别二进制 / 特殊文件 / 符号链接）、下载、递归删除（二次确认，禁止删除 `/`）；大目录归档读取限制 32 MB / 20000 条并提示截断。
+- **镜像**：列表、搜索、拉取（逐条进度流，可取消）、**构建**（Dockerfile + 附加文件打包为构建上下文，支持构建参数 / `--no-cache` / `--pull`，实时输出与最终镜像 ID）、**打标签**、**推送**（用户名 / 密码或令牌仅用于本次 `X-Registry-Auth`，不落盘）、**历史**（层列表与创建指令）、**导出 tar** / **导入 tar**、删除、清理悬空镜像；镜像行可直接「运行」。
+- **统一清理**：清理弹窗可组合清理已停止容器、悬空镜像 / 全部未使用镜像、未使用匿名卷 / 含具名卷、未使用网络、构建缓存，逐项返回删除数量与释放空间；危险操作统一使用二次确认弹窗。
+- **数据卷 / 网络**：数据卷列表（驱动 / 占用 / 引用 / 挂载点）、新建、删除（被引用时后端拒绝并提示）；网络列表（内置标记、已连接容器）、新建（bridge / overlay / macvlan / ipvlan）、删除（内置或仍有容器连接时禁用按钮）。
 
-对应后端：`plugin_docker.go`（19 个 `/api/docker/*` HTTP 接口）、`plugin_docker_terminal.go`（`/api/docker/exec/ws` 交互终端 WebSocket 与 exec TTY 协议）与 `docker_client.go`（HTTP over TCP/TLS/SSH 传输、原始连接劫持、流解复用、命令 argv 规则）。终端前端使用 vendored xterm.js 5.5.0 与 addon-fit 0.10.0（MIT，许可证在 `cmd/kite/plugins/docker/vendor/`）。
+对应后端：`plugin_docker.go`（连接 / 概览 / 容器 / 基础镜像 / 卷 / 网络接口）、`plugin_docker_stream.go`（日志跟随流与下载、events 流、镜像拉取/推送/构建进度流、标签/历史/导出/导入、统一清理）、`plugin_docker_files.go`（容器文件列表 / 下载 / 上传 / 新建目录 / 删除）、`plugin_docker_terminal.go`（`/api/docker/exec/ws` 交互终端 WebSocket 与 exec TTY 协议）与 `docker_client.go`（HTTP over TCP/TLS/SSH 传输、mTLS、主机指纹校验、原始连接劫持、流解复用、命令 argv 规则）。终端前端使用 vendored xterm.js 5.5.0 与 addon-fit 0.10.0（MIT，许可证在 `cmd/kite/plugins/docker/vendor/`）。
 
 > 本机没有 MySQL / Redis 服务时，连接测试和查询会报错，这属正常；装上服务后即可使用。Docker 插件推荐用 SSH 连接；也可用 `--serve` 模式在浏览器中直接调试。
 
@@ -259,8 +262,10 @@ bun run build:web                  # 前端类型检查 + 构建到 dist/
 | `plugin_redis.go` | Redis 插件后端 API |
 | `plugin_mysql_ext_test.go` / `mysql_ext_live_test.go` | MySQL 扩展单测（语句拆分 / 只读判定 / 行 SQL / 列定义 / 加密 / AI 流式）与真实库实时测试（含 SSH 隧道 / 事务 / 导入导出） |
 | `plugin_llm_test.go` / `launcher_home_test.go` | 多模型 CRUD / 加密 / 迁移 / 插件调用权限、启动器首页分组与固定单测 |
-| `plugin_docker.go` / `docker_client.go` / `plugin_docker_terminal.go` | Docker 插件后端 API、TCP/TLS/SSH（streamlocal + dial-stdio 回退）传输层与交互式终端 WebSocket（xterm.js 资源在插件 `vendor/`） |
-| `plugin_docker_terminal_test.go` | 终端参数 / 原始 Upgrade 解析 / WebSocket token 子协议单测 + 真实容器交互终端实时测试 |
+| `plugin_docker.go` / `docker_client.go` | Docker 连接（含私钥口令 / 主机指纹 TOFU / TLS CA + mTLS）、概览、容器列表与扩展运行参数、镜像 / 数据卷 / 网络接口、TCP/TLS/SSH 传输与流解复用 |
+| `plugin_docker_stream.go` / `plugin_docker_files.go` | Docker 流式能力（日志跟随与下载、events、pull/push/build 进度）、镜像标签 / 历史 / 导出 / 导入、统一清理；容器文件列表 / 下载 / 上传 / 新建目录 / 删除 |
+| `plugin_docker_terminal.go` | 交互式终端 WebSocket（exec TTY / resize / exit code，token 子协议鉴权） |
+| `plugin_docker_terminal_test.go` / `plugin_docker_ext_test.go` / `plugin_docker_ext_mock_test.go` / `plugin_docker_ext_live_test.go` | 终端参数与 Upgrade 单测；重启策略 / TLS Config / 密钥加密 / 构建上下文 / 认证头 / 多路复用流单测；mock Engine API 的 pull / push / build / tag / history / export / import / prune 协议测试；真实 Docker 的扩展能力完整 live 测试（TOFU 指纹、扩展运行参数、跟随日志、事件流、文件管理、镜像构建/导出/导入） |
 | `plugin_llm.go` | 宿主多模型管理（`/api/llm/profiles`、`default`、`test`）与插件调用接口（`/api/llm/models`、`/api/llm/chat`），OpenAI 兼容调用 |
 | `plugin_store.go` | `%APPDATA%\kite\config.json` 读写（连接、LLM、市场、授权、快捷键） |
 | `secret*.go` | 敏感字段加密：Windows DPAPI / AES-256-GCM 回退，历史明文迁移 |
@@ -300,7 +305,7 @@ KITE_DOCKER_SSH_HOST=<host> KITE_DOCKER_SSH_PASS=*** \
 go test -run TestLive -v .
 ```
 
-`TestLiveDocker` 通过 SSH 连接真实服务器上的 Docker：测试连接、概览、容器列表/详情/日志/监控、镜像列表、数据卷与网络创建删除，并用本地镜像完整跑一遍「创建 → 运行 → exec → 停止 → 启动 → 强制删除」；`TestDockerMockServerTCP`（不需真实 Docker）用 mock Engine API 覆盖 TCP 模式的同组接口。
+`TestLiveDocker` 通过 SSH 连接真实服务器上的 Docker：测试连接、概览、容器列表/详情/日志/监控、镜像列表、数据卷与网络创建删除，并用本地镜像完整跑一遍「创建 → 运行 → exec → 停止 → 启动 → 强制删除」；`TestLiveDockerExt` 在同一主机验证 0.10 扩展能力：TOFU 指纹记录与篡改拒绝、扩展运行参数生效、日志快照/实时跟随流/关键字下载、events 事件流、容器目录浏览/上传/下载/新建目录/删除（含路径穿越与根目录保护）、镜像构建/历史/标签/导出/导入；`TestDockerExtMockServerTCP`（不需真实 Docker）用 mock Engine API 验证 pull / push（`X-Registry-Auth`）/ build（tar 上下文与 `aux.ID`）/ tag / history / export / import / prune（`filters` 与汇总）的流式协议细节。
 
 不设 `KITE_LIVE=1` 时真实服务测试自动跳过，CI 不依赖外部服务。
 

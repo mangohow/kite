@@ -14,7 +14,7 @@
 //   4. 宿主写入插件设置 → 插件页读到新值
 //   5. 插件页保存 KV → 通过插件 token 回读一致
 //   6. 两个插件的 localStorage 相互隔离（独立 origin）
-//   7. 设置页正常渲染快捷键
+//   7. 设置页正常渲染快捷键；外观页不透明度滑块填充与滑块对齐
 //   8. 设置页「大模型」：添加模型（本地 mock 上游）→ 测试连接 → 保存进列表 → Key 不回显
 //   9. 插件 token 不能访问大模型管理接口、未声明 llm 权限的插件不能调用 chat
 import { spawn, spawnSync } from "node:child_process";
@@ -489,6 +489,31 @@ async function main() {
     );
     const settingsTitle = await settingsPage.eval("document.title");
     check(settingsTitle.includes("设置"), "设置页正常渲染", settingsTitle);
+
+    // 外观页：不透明度滑块的轨道填充必须与滑块（按 min..max 归一化）对齐
+    await settingsPage.eval('document.querySelector(\'.tab[data-tab="appearance"]\').click(), true');
+    await settingsPage.waitFor(
+      '!document.querySelector("#panel-appearance").hidden && document.querySelector("#opacityRange").value === "100"',
+      6000,
+      "设置页外观页签展开",
+    );
+    const opacityCheck = await settingsPage.eval(`(() => {
+      const r = document.querySelector("#opacityRange");
+      r.value = "56";
+      r.dispatchEvent(new Event("input", { bubbles: true }));
+      const pct = getComputedStyle(r).getPropertyValue("--pct").trim();
+      const text = document.querySelector("#opacityValue").textContent.trim();
+      r.value = "100";
+      r.dispatchEvent(new Event("input", { bubbles: true }));
+      r.dispatchEvent(new Event("change", { bubbles: true }));
+      return { pct, text };
+    })()`);
+    const wantPct = ((56 - 30) / (100 - 30)) * 100;
+    check(
+      opacityCheck.text === "56%" && Math.abs(parseFloat(opacityCheck.pct) - wantPct) < 0.01,
+      "外观不透明度滑块填充按 min..max 归一化（56% → 37.14% 轨道宽度）",
+      JSON.stringify(opacityCheck),
+    );
 
     // ---- 10. 设置页「大模型」：添加模型 → 测试连接 → 保存进列表 ----
     let mockLLMAuth = "";

@@ -5,11 +5,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -43,7 +45,9 @@ func normalizeDockerConn(c DockerConn) DockerConn {
 				c.Port = 2375
 			}
 		}
-		c.User, c.KeyPath, c.Socket = "", "", ""
+		c.User, c.KeyPath, c.KeyPassphrase, c.Socket, c.HostFingerprint = "", "", "", "", ""
+		c.TLSCACert = strings.TrimSpace(c.TLSCACert)
+		c.TLSClientCert = strings.TrimSpace(c.TLSClientCert)
 	} else {
 		if c.Port <= 0 {
 			c.Port = 22
@@ -51,10 +55,68 @@ func normalizeDockerConn(c DockerConn) DockerConn {
 		if strings.TrimSpace(c.User) == "" {
 			c.User = "root"
 		}
-		c.Socket = defaultStr(c.Socket, "/var/run/docker.sock")
+		c.Socket = defaultStr(strings.TrimSpace(c.Socket), "/var/run/docker.sock")
+		c.KeyPath = strings.TrimSpace(c.KeyPath)
+		c.HostFingerprint = strings.TrimSpace(c.HostFingerprint)
 		c.TLS = false
+		c.TLSCACert, c.TLSClientCert, c.TLSClientKey, c.TLSSkipVerify = "", "", "", false
 	}
 	return c
+}
+
+// normalizeSSHFingerprint 去掉可选的 "SHA256:" 前缀，便于用户粘贴不同格式的指纹。
+func normalizeSSHFingerprint(s string) string {
+	s = strings.TrimSpace(s)
+	s = strings.TrimPrefix(s, "SHA256:")
+	return strings.TrimSpace(s)
+}
+
+// dockerTLSConfig 构造 TCP 直连模式的 TLS 配置：
+//   - 未提供 CA 证书：保持历史行为跳过服务端证书校验（自签 / 测试环境开箱可用）；
+//   - 提供 CA 证书：默认按该 CA 校验证书与主机名；勾选 TLSSkipVerify 可仍跳过校验；
+//   - 提供客户端证书 + 私钥：启用双向 TLS（mTLS）。
+func dockerTLSConfig(c DockerConn) (*tls.Config, error) {
+	cfg := &tls.Config{InsecureSkipVerify: true, ServerName: c.Host, MinVersion: tls.VersionTLS12}
+	if ca := strings.TrimSpace(c.TLSCACert); ca != "" {
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM([]byte(ca)) {
+			return nil, errors.New("TLS CA 证书无效（需要 PEM 格式）")
+		}
+		cfg.RootCAs = pool
+		cfg.InsecureSkipVerify = c.TLSSkipVerify
+	}
+	certPEM := strings.TrimSpace(c.TLSClientCert)
+	keyPEM := strings.TrimSpace(c.TLSClientKey)
+	if certPEM != "" || keyPEM != "" {
+		if certPEM == "" || keyPEM == "" {
+			return nil, errors.New("TLS 客户端证书与私钥需要同时填写（mTLS）")
+		}
+		pair, err := tls.X509KeyPair([]byte(certPEM), []byte(keyPEM))
+		if err != nil {
+			return nil, fmt.Errorf("TLS 客户端证书 / 私钥无效：%w", err)
+		}
+		cfg.Certificates = []tls.Certificate{pair}
+	}
+	return cfg, nil
+}
+
+// saveDockerHostFingerprint 把首次连接（TOFU）看到的 SSH 主机指纹写回连接配置。
+func saveDockerHostFingerprint(connID, fp string) {
+	if connID == "" || fp == "" {
+		return
+	}
+	if _, err := updateConfig(func(c *AppConfig) {
+		for i := range c.DockerConns {
+			if c.DockerConns[i].ID == connID {
+				if strings.TrimSpace(c.DockerConns[i].HostFingerprint) == "" {
+					c.DockerConns[i].HostFingerprint = fp
+				}
+				return
+			}
+		}
+	}); err != nil {
+		log.Printf("kite: 保存 Docker 连接主机指纹失败: %v", err)
+	}
 }
 
 // dockerEndpointLabel 返回连接方式的可读描述。
@@ -114,18 +176,21 @@ func buildDockerClient(conn DockerConn) (*dockerClient, error) {
 			MaxIdleConnsPerHost: 4,
 			IdleConnTimeout:     90 * time.Second,
 		}
+		var tlsCfg *tls.Config
 		if c.TLS {
 			scheme = "https"
-			tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+			var terr error
+			tlsCfg, terr = dockerTLSConfig(c)
+			if terr != nil {
+				return nil, terr
+			}
+			tr.TLSClientConfig = tlsCfg
 		}
 		addr := net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
 		dialer := &net.Dialer{Timeout: 8 * time.Second, KeepAlive: 30 * time.Second}
 		rawDial := func(ctx context.Context) (net.Conn, error) {
 			if c.TLS {
-				td := &tls.Dialer{
-					NetDialer: dialer,
-					Config:    &tls.Config{InsecureSkipVerify: true, ServerName: c.Host},
-				}
+				td := &tls.Dialer{NetDialer: dialer, Config: tlsCfg}
 				return td.DialContext(ctx, "tcp", addr)
 			}
 			return dialer.DialContext(ctx, "tcp", addr)
@@ -138,7 +203,7 @@ func buildDockerClient(conn DockerConn) (*dockerClient, error) {
 		}, nil
 	}
 
-	// SSH 模式：密码 / 私钥至少一个
+	// SSH 模式：密码 / 私钥（可带口令）至少一个
 	var auths []ssh.AuthMethod
 	keyPath := expandHome(c.KeyPath)
 	if keyPath != "" {
@@ -146,9 +211,17 @@ func buildDockerClient(conn DockerConn) (*dockerClient, error) {
 		if err != nil {
 			return nil, fmt.Errorf("读取 SSH 私钥失败（%s）: %w", keyPath, err)
 		}
-		signer, err := ssh.ParsePrivateKey(raw)
-		if err != nil {
-			return nil, fmt.Errorf("解析 SSH 私钥失败（暂不支持带口令的私钥）: %w", err)
+		var signer ssh.Signer
+		if c.KeyPassphrase != "" {
+			signer, err = ssh.ParsePrivateKeyWithPassphrase(raw, []byte(c.KeyPassphrase))
+			if err != nil {
+				return nil, fmt.Errorf("解析 SSH 私钥失败（私钥口令错误或格式不支持）: %w", err)
+			}
+		} else {
+			signer, err = ssh.ParsePrivateKey(raw)
+			if err != nil {
+				return nil, fmt.Errorf("解析 SSH 私钥失败（如私钥带口令，请填写私钥口令）: %w", err)
+			}
 		}
 		auths = append(auths, ssh.PublicKeys(signer))
 	}
@@ -158,10 +231,27 @@ func buildDockerClient(conn DockerConn) (*dockerClient, error) {
 	if len(auths) == 0 {
 		return nil, errors.New("SSH 模式需要填写密码或私钥文件路径")
 	}
+	// 主机指纹：填写后严格校验；留空则首次连接信任并记录（TOFU）。
+	seenFP := ""
+	var hostKeyCB ssh.HostKeyCallback
+	if expected := normalizeSSHFingerprint(c.HostFingerprint); expected != "" {
+		hostKeyCB = func(hostname string, remote net.Addr, key ssh.PublicKey) error {
+			got := ssh.FingerprintSHA256(key)
+			if normalizeSSHFingerprint(got) != expected {
+				return fmt.Errorf("SSH 主机指纹不匹配（%s）：连接中固定为 SHA256:%s，服务器实际为 %s。如确认服务器重装或更换了密钥，请清空连接中的主机指纹后重试", hostname, expected, got)
+			}
+			return nil
+		}
+	} else {
+		hostKeyCB = func(hostname string, remote net.Addr, key ssh.PublicKey) error {
+			seenFP = ssh.FingerprintSHA256(key)
+			return nil
+		}
+	}
 	sshCfg := &ssh.ClientConfig{
 		User:            c.User,
 		Auth:            auths,
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		HostKeyCallback: hostKeyCB,
 		Timeout:         8 * time.Second,
 	}
 	addr := net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
@@ -173,6 +263,9 @@ func buildDockerClient(conn DockerConn) (*dockerClient, error) {
 	if err != nil {
 		_ = tcpConn.Close()
 		return nil, fmt.Errorf("SSH 认证失败（%s）: %w", addr, err)
+	}
+	if c.HostFingerprint == "" && seenFP != "" && conn.ID != "" {
+		saveDockerHostFingerprint(conn.ID, seenFP)
 	}
 	sshClient := ssh.NewClient(sshConn, chans, reqs)
 	socket := defaultStr(c.Socket, "/var/run/docker.sock")

@@ -84,6 +84,7 @@
                 <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z" /></svg>
                 运行容器
               </button>
+              <button class="btn ghost" id="btnPrunePanel" title="批量清理未使用的容器 / 镜像 / 数据卷 / 网络 / 构建缓存">清理</button>
               <button class="btn ghost icon-only" id="btnRefreshAll" title="刷新全部">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4" /></svg>
               </button>
@@ -118,6 +119,7 @@
             <button class="tab" data-tab="images">镜像 <span class="tab-badge" id="tabCountImages">0</span></button>
             <button class="tab" data-tab="volumes">数据卷 <span class="tab-badge" id="tabCountVolumes">0</span></button>
             <button class="tab" data-tab="networks">网络 <span class="tab-badge" id="tabCountNetworks">0</span></button>
+            <button class="tab" data-tab="events">事件 <span class="tab-badge" id="tabCountEvents">0</span></button>
             <button class="tab" data-tab="info">主机信息</button>
           </nav>
 
@@ -135,10 +137,19 @@
               <span class="spacer"></span>
               <button class="btn ghost small" id="btnRefreshContainers">刷新</button>
             </div>
+            <div class="batch-bar" id="containerBatchBar" hidden>
+              <span class="batch-info">已选 <b id="batchCount">0</b> 个容器</span>
+              <span class="spacer"></span>
+              <button class="btn ghost small" data-batch="start">启动</button>
+              <button class="btn ghost small" data-batch="stop">停止</button>
+              <button class="btn ghost small" data-batch="restart">重启</button>
+              <button class="btn danger small" data-batch="remove">删除</button>
+              <button class="btn ghost small" data-batch="clear">取消选择</button>
+            </div>
             <div class="table-wrap">
               <table class="data-table">
                 <thead>
-                  <tr><th>状态</th><th>名称</th><th>镜像</th><th>端口</th><th>状态描述</th><th class="right">操作</th></tr>
+                  <tr><th class="chk-col"><input type="checkbox" id="checkAllContainers" title="全选当前列表" /></th><th>状态</th><th>名称</th><th>镜像</th><th>端口</th><th>状态描述</th><th class="right">操作</th></tr>
                 </thead>
                 <tbody id="containersBody"></tbody>
               </table>
@@ -153,8 +164,11 @@
               </div>
               <span class="spacer"></span>
               <button class="btn ghost small" id="btnPrune">清理悬空镜像</button>
+              <button class="btn ghost small" id="btnImportImage">导入镜像</button>
               <button class="btn small" id="btnPull">拉取镜像</button>
+              <button class="btn small" id="btnBuildImage">构建镜像</button>
               <button class="btn ghost small" id="btnRefreshImages">刷新</button>
+              <input type="file" id="imageImportFile" accept=".tar,application/x-tar" hidden />
             </div>
             <div class="table-wrap">
               <table class="data-table">
@@ -200,6 +214,29 @@
             </div>
           </section>
 
+          <section class="panel" id="tab-events" hidden>
+            <div class="toolbar">
+              <div class="segmented" id="eventFilter">
+                <button class="active" data-etype="all">全部</button>
+                <button data-etype="container">容器</button>
+                <button data-etype="image">镜像</button>
+                <button data-etype="network">网络</button>
+                <button data-etype="volume">数据卷</button>
+              </div>
+              <span class="spacer"></span>
+              <span class="ev-status" id="eventStatus">未连接</span>
+              <button class="btn ghost small" id="btnEventToggle">暂停</button>
+              <button class="btn ghost small" id="btnEventClear">清空</button>
+              <button class="btn small" id="btnEventRefresh">刷新</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table events-table">
+                <thead><tr><th style="width:142px">时间</th><th style="width:76px">类型</th><th style="width:170px">动作</th><th>对象</th><th>详情</th></tr></thead>
+                <tbody id="eventsBody"></tbody>
+              </table>
+            </div>
+          </section>
+
           <section class="panel info-panel" id="tab-info" hidden>
             <div class="toolbar">
               <span class="info-title">Docker 守护进程与主机信息</span>
@@ -214,7 +251,7 @@
 
     <!-- 连接弹窗 -->
     <div class="modal-mask" id="connModal" hidden>
-      <div class="modal">
+      <div class="modal md">
         <div class="modal-head">
           <h3 id="connModalTitle">新建连接</h3>
           <button class="icon-btn" id="btnCloseConn" title="关闭">
@@ -260,13 +297,40 @@
                 <input id="fKey" type="text" placeholder="例如 C:/Users/you/.ssh/id_ed25519" />
               </div>
               <div class="field grow">
+                <label>私钥口令 <span class="opt">可选（加密保存）</span></label>
+                <input id="fKeyPass" type="password" placeholder="私钥未加密可留空" />
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field grow">
                 <label>Docker Socket</label>
                 <input id="fSocket" type="text" value="/var/run/docker.sock" />
+              </div>
+              <div class="field grow">
+                <label>主机指纹 <span class="opt">可选，SHA256:…</span></label>
+                <input id="fFingerprint" type="text" placeholder="留空表示首次连接信任并记录（TOFU）" spellcheck="false" />
               </div>
             </div>
           </div>
           <div id="tcpFields" hidden>
-            <label class="check"><input type="checkbox" id="fTls" /> 使用 HTTPS / TLS（自签证书跳过校验，默认端口 2376）</label>
+            <label class="check"><input type="checkbox" id="fTls" /> 使用 HTTPS / TLS（默认端口 2376）</label>
+            <div id="tlsFields" hidden>
+              <label class="check"><input type="checkbox" id="fTlsSkipVerify" /> 跳过服务端证书校验（填写 CA 证书时默认校验；仅自签测试环境勾选）</label>
+              <div class="field">
+                <label>CA 证书（PEM） <span class="opt">可选；填写后按该 CA 校验服务端证书与主机名</span></label>
+                <textarea id="fTlsCA" rows="3" placeholder="-----BEGIN CERTIFICATE-----&#10;…&#10;-----END CERTIFICATE-----" spellcheck="false"></textarea>
+              </div>
+              <div class="field-row">
+                <div class="field grow">
+                  <label>客户端证书（PEM） <span class="opt">mTLS 可选</span></label>
+                  <textarea id="fTlsCert" rows="3" placeholder="-----BEGIN CERTIFICATE-----…" spellcheck="false"></textarea>
+                </div>
+                <div class="field grow">
+                  <label>客户端私钥（PEM） <span class="opt">加密保存、不回显</span></label>
+                  <textarea id="fTlsKey" rows="3" placeholder="已保存时留空表示不修改" spellcheck="false"></textarea>
+                </div>
+              </div>
+            </div>
           </div>
           <p class="form-hint" id="connHint">通过 SSH 登录服务器后访问远端 Docker Socket（默认 /var/run/docker.sock），无需在服务器上开放 2375 端口。</p>
         </div>
@@ -281,7 +345,7 @@
 
     <!-- 运行容器弹窗 -->
     <div class="modal-mask" id="runModal" hidden>
-      <div class="modal">
+      <div class="modal lg">
         <div class="modal-head">
           <h3>运行容器</h3>
           <button class="icon-btn" id="btnCloseRun" title="关闭">
@@ -311,8 +375,69 @@
               <textarea id="rEnv" rows="3" placeholder="TZ=Asia/Shanghai&#10;MYSQL_ROOT_PASSWORD=secret" spellcheck="false"></textarea>
             </div>
           </div>
-          <label class="check"><input type="checkbox" id="rAutoStart" checked /> 创建后立即启动</label>
-          <p class="form-hint">数据卷与自定义网络可在创建后用 Docker CLI 或命令台管理；常用运行参数已覆盖这里。</p>
+          <div class="field-row">
+            <div class="field grow">
+              <label>数据卷挂载 <span class="opt">每行一条 源:容器路径[:ro]</span></label>
+              <textarea id="rBinds" rows="2" placeholder="mysql-data:/var/lib/mysql&#10;/opt/app/conf:/etc/app/conf:ro" spellcheck="false"></textarea>
+            </div>
+            <div class="field grow">
+              <label>标签 <span class="opt">每行一条 KEY=VALUE</span></label>
+              <textarea id="rLabels" rows="2" placeholder="app=web&#10;env=prod" spellcheck="false"></textarea>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field grow">
+              <label>网络 <span class="opt">留空默认 bridge；可填 host / none / 自定义网络名</span></label>
+              <input id="rNetwork" type="text" list="runNetworkList" placeholder="bridge" spellcheck="false" autocomplete="off" />
+              <datalist id="runNetworkList"></datalist>
+            </div>
+            <div class="field">
+              <label>重启策略</label>
+              <select id="rRestart">
+                <option value="no">不自动重启（no）</option>
+                <option value="always">始终重启（always）</option>
+                <option value="unless-stopped">除非手动停止（unless-stopped）</option>
+                <option value="on-failure">失败时重启（on-failure）</option>
+              </select>
+            </div>
+            <div class="field retry-field" id="rRestartRetryWrap" hidden>
+              <label>最大重试次数</label>
+              <input id="rRestartRetry" type="number" min="0" max="1000" value="3" />
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field grow">
+              <label>运行用户 <span class="opt">可选，如 root / 1000:1000</span></label>
+              <input id="rUser" type="text" placeholder="留空使用镜像默认用户" spellcheck="false" autocomplete="off" />
+            </div>
+            <div class="field grow">
+              <label>工作目录 <span class="opt">可选，容器内绝对路径</span></label>
+              <input id="rWorkdir" type="text" placeholder="例如 /app" spellcheck="false" autocomplete="off" />
+            </div>
+            <div class="field grow">
+              <label>主机名 <span class="opt">可选</span></label>
+              <input id="rHostname" type="text" placeholder="例如 web-1" spellcheck="false" autocomplete="off" />
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field grow">
+              <label>内存限制（MB） <span class="opt">0 表示不限制</span></label>
+              <input id="rMemory" type="number" min="0" step="1" placeholder="0" />
+            </div>
+            <div class="field grow">
+              <label>CPU 限制（核） <span class="opt">0 表示不限制，可填 0.5</span></label>
+              <input id="rCpus" type="number" min="0" step="0.1" placeholder="0" />
+            </div>
+          </div>
+          <div class="check-grid">
+            <label class="check"><input type="checkbox" id="rPrivileged" /> 特权模式（--privileged）</label>
+            <label class="check"><input type="checkbox" id="rReadOnly" /> 只读根文件系统</label>
+            <label class="check"><input type="checkbox" id="rAutoRemove" /> 退出后自动删除（--rm）</label>
+            <label class="check"><input type="checkbox" id="rTty" /> 分配 TTY（-t）</label>
+            <label class="check"><input type="checkbox" id="rInit" /> 启用 init 进程（--init）</label>
+            <label class="check"><input type="checkbox" id="rAutoStart" checked /> 创建后立即启动</label>
+          </div>
+          <p class="form-hint">挂载的宿主路径 / 数据卷与自定义网络需已存在；内存与 CPU 限制依赖内核 cgroup 支持。</p>
         </div>
         <div class="modal-actions">
           <span class="spacer"></span>
@@ -397,13 +522,14 @@
           <button class="dt" data-dtab="logs">日志</button>
           <button class="dt" data-dtab="stats">监控</button>
           <button class="dt" data-dtab="exec">命令</button>
+          <button class="dt" data-dtab="files">文件</button>
         </div>
         <div class="modal-body detail-body">
           <section class="dtab" id="dtab-overview">
             <div id="detailOverview" class="detail-content"><div class="empty"><b>加载中…</b></div></div>
           </section>
           <section class="dtab" id="dtab-logs" hidden>
-            <div class="sub-toolbar">
+            <div class="sub-toolbar logs-toolbar">
               <label class="inline-label">显示最后
                 <select id="logTail">
                   <option value="100">100</option>
@@ -413,9 +539,21 @@
                 </select>
                 行
               </label>
+              <button class="btn small" id="btnLogFollow" title="实时跟随容器新日志">▶ 实时跟随</button>
+              <label class="inline-label log-filter">关键字
+                <input id="logFilter" type="text" placeholder="仅显示包含…的行" spellcheck="false" autocomplete="off" />
+              </label>
               <span class="spacer"></span>
               <button class="btn ghost small" id="btnCopyLogs">复制</button>
+              <button class="btn ghost small" id="btnDownloadLogs">下载</button>
               <button class="btn small" id="btnRefreshLogs">刷新</button>
+            </div>
+            <div class="sub-toolbar logs-range">
+              <label class="inline-label">从 <input id="logSince" type="datetime-local" step="1" /></label>
+              <label class="inline-label">到 <input id="logUntil" type="datetime-local" step="1" /></label>
+              <label class="inline-label check-inline"><input type="checkbox" id="logTimestamps" /> 显示时间戳</label>
+              <span class="spacer"></span>
+              <span class="log-status" id="logStatus"></span>
             </div>
             <pre id="logBox" class="log-box">选择「日志」后自动加载…</pre>
           </section>
@@ -448,6 +586,16 @@
                 <span class="metric-sub" id="mBlockSub">—</span>
               </div>
             </div>
+            <div class="spark-grid">
+              <div class="spark-card">
+                <span class="spark-label">CPU 使用率趋势（最近 40 次采样）</span>
+                <svg id="cpuSpark" class="spark-svg" viewBox="0 0 300 46" preserveAspectRatio="none"></svg>
+              </div>
+              <div class="spark-card">
+                <span class="spark-label">内存占用率趋势（最近 40 次采样）</span>
+                <svg id="memSpark" class="spark-svg" viewBox="0 0 300 46" preserveAspectRatio="none"></svg>
+              </div>
+            </div>
             <div class="stats-note" id="statsUpdated"></div>
           </section>
           <section class="dtab" id="dtab-exec" hidden>
@@ -465,6 +613,37 @@
             </div>
             <p class="form-hint">一次性执行命令（非交互式）。包含管道 / 重定向 / 变量等元字符时通过 /bin/sh -c 执行；简单命令直接运行可执行文件。</p>
             <pre id="execOut" class="terminal">尚未执行命令</pre>
+          </section>
+          <section class="dtab" id="dtab-files" hidden>
+            <div class="sub-toolbar files-bar">
+              <button class="btn ghost small" id="btnFileUp" title="上一级目录">↑ 上级</button>
+              <input id="filePath" class="file-path-input" type="text" placeholder="/" spellcheck="false" autocomplete="off" />
+              <button class="btn small" id="btnFileGo">前往</button>
+              <span class="spacer"></span>
+              <button class="btn small" id="btnFileUpload">上传文件</button>
+              <button class="btn ghost small" id="btnFileMkdir">新建目录</button>
+              <button class="btn ghost small" id="btnFileRefresh">刷新</button>
+              <input type="file" id="fileUploadInput" multiple hidden />
+            </div>
+            <div class="files-layout">
+              <div class="files-list-wrap">
+                <div class="form-hint files-hint" id="fileHint">正在读取目录…</div>
+                <div class="files-table-wrap">
+                  <table class="data-table files-table">
+                    <thead><tr><th>名称</th><th style="width:86px">大小</th><th style="width:146px">修改时间</th><th style="width:112px" class="right">操作</th></tr></thead>
+                    <tbody id="filesBody"></tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="file-preview">
+                <div class="file-preview-head">
+                  <b id="filePreviewName">文件预览</b>
+                  <span class="spacer"></span>
+                  <button class="btn ghost small" id="btnFilePreviewDownload" hidden>下载</button>
+                </div>
+                <pre id="filePreviewBox" class="file-preview-box">点击左侧文件查看文本内容（≤ 512 KB）</pre>
+              </div>
+            </div>
           </section>
         </div>
       </div>
@@ -505,6 +684,240 @@
           <span><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> 复制选中 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd> / 右键粘贴</span>
           <span class="spacer"></span>
           <span id="termExitInfo"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 构建镜像 -->
+    <div class="modal-mask" id="buildModal" hidden>
+      <div class="modal lg">
+        <div class="modal-head">
+          <div class="detail-head-text">
+            <h3>构建镜像</h3>
+            <span class="modal-sub">上传 Dockerfile（可附加文件）作为构建上下文，由远端 Docker 执行 docker build</span>
+          </div>
+          <button class="icon-btn" id="btnCloseBuild" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <div class="field">
+            <label>镜像标签 <span class="req">必填</span></label>
+            <input id="bTag" type="text" placeholder="例如 myapp:latest 或 registry:5000/team/app:v1" spellcheck="false" />
+          </div>
+          <div class="field">
+            <label>构建参数 <span class="opt">可选（ARG），每行一条 KEY=VALUE</span></label>
+            <textarea id="bArgs" rows="2" placeholder="HTTP_PROXY=http://proxy:8080&#10;APP_VERSION=1.0.0" spellcheck="false"></textarea>
+          </div>
+          <div class="field">
+            <label>Dockerfile <span class="req">必填</span></label>
+            <textarea id="bDockerfile" rows="10" spellcheck="false" placeholder="FROM alpine:3.20&#10;RUN apk add --no-cache curl&#10;CMD [&quot;sh&quot;]"></textarea>
+          </div>
+          <div class="field">
+            <label>附加文件 <span class="opt">可选；与 Dockerfile 一起打包为构建上下文（总大小 ≤ 64 MB，保留相对路径）</span></label>
+            <div class="row-inline">
+              <button class="btn small" id="btnBuildAddFiles" type="button">添加文件…</button>
+              <input type="file" id="buildFilesInput" multiple hidden />
+              <span class="form-hint" id="buildFilesInfo" style="margin:0">尚未添加附加文件</span>
+              <button class="btn ghost small" id="btnBuildClearFiles" type="button" hidden>清空</button>
+            </div>
+          </div>
+          <div class="check-grid">
+            <label class="check"><input type="checkbox" id="bNoCache" /> 不使用缓存（--no-cache）</label>
+            <label class="check"><input type="checkbox" id="bPull" /> 构建前拉取最新基础镜像（--pull）</label>
+          </div>
+          <div id="buildProgressWrap" class="progress-wrap" hidden>
+            <div class="progress-head">
+              <span class="spinner" id="buildSpinner"></span>
+              <span id="buildProgressTitle">正在构建…</span>
+              <span class="spacer"></span>
+              <button class="btn ghost small" id="btnBuildCancel" type="button">取消</button>
+            </div>
+            <pre id="buildProgressBox" class="progress-box"></pre>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button class="btn ghost" id="btnBuildClose2">关闭</button>
+          <button class="btn primary" id="btnBuildSubmit">开始构建</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 推送镜像 -->
+    <div class="modal-mask" id="pushModal" hidden>
+      <div class="modal">
+        <div class="modal-head">
+          <h3>推送镜像</h3>
+          <button class="icon-btn" id="btnClosePush" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <div class="field">
+            <label>镜像引用 <span class="opt">需带仓库地址与标签，例如 registry.example.com/team/app:v1</span></label>
+            <input id="pImage" type="text" spellcheck="false" placeholder="localhost:5000/myapp:latest" />
+          </div>
+          <div class="field-row">
+            <div class="field grow">
+              <label>仓库用户名 <span class="opt">私有仓库需要</span></label>
+              <input id="pUser" type="text" spellcheck="false" autocomplete="off" />
+            </div>
+            <div class="field grow">
+              <label>密码 / 访问令牌</label>
+              <input id="pPass" type="password" autocomplete="off" />
+            </div>
+          </div>
+          <div class="field">
+            <label>认证服务器 <span class="opt">可选；默认按镜像仓库地址推断</span></label>
+            <input id="pServer" type="text" spellcheck="false" placeholder="例如 registry.example.com 或 https://index.docker.io/v1/" />
+          </div>
+          <p class="form-hint">凭据仅用于本次推送请求（X-Registry-Auth 请求头），不会写入配置或磁盘。</p>
+          <div id="pushProgressWrap" class="progress-wrap" hidden>
+            <div class="progress-head">
+              <span class="spinner" id="pushSpinner"></span>
+              <span id="pushProgressTitle">正在推送…</span>
+              <span class="spacer"></span>
+              <button class="btn ghost small" id="btnPushCancel" type="button">取消</button>
+            </div>
+            <pre id="pushProgressBox" class="progress-box"></pre>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button class="btn ghost" id="btnCancelPush">取消</button>
+          <button class="btn primary" id="btnPushSubmit">开始推送</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 镜像打标签 -->
+    <div class="modal-mask" id="tagModal" hidden>
+      <div class="modal narrow">
+        <div class="modal-head">
+          <h3>给镜像打标签</h3>
+          <button class="icon-btn" id="btnCloseTag" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <div class="field">
+            <label>源镜像</label>
+            <input id="tSource" type="text" readonly />
+          </div>
+          <div class="field">
+            <label>目标仓库名 <span class="req">必填</span></label>
+            <input id="tRepo" type="text" placeholder="例如 registry:5000/team/app 或 myapp" spellcheck="false" />
+          </div>
+          <div class="field">
+            <label>标签</label>
+            <input id="tTag" type="text" placeholder="latest" spellcheck="false" />
+          </div>
+          <p class="form-hint">相当于 <code>docker tag 源镜像 仓库名:标签</code>，不会复制镜像层。</p>
+        </div>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button class="btn ghost" id="btnCancelTag">取消</button>
+          <button class="btn primary" id="btnSubmitTag">打标签</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 镜像历史 -->
+    <div class="modal-mask" id="historyModal" hidden>
+      <div class="modal xl history-modal">
+        <div class="modal-head">
+          <div class="detail-head-text">
+            <h3 id="historyTitle">镜像历史</h3>
+            <span class="modal-sub" id="historySub"></span>
+          </div>
+          <button class="icon-btn" id="btnCloseHistory" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <div id="historySummary" class="form-hint" style="margin:0 0 10px"></div>
+          <table class="data-table history-table">
+            <thead><tr><th style="width:110px">层 ID</th><th style="width:142px">创建时间</th><th style="width:88px">大小</th><th>创建指令</th></tr></thead>
+            <tbody id="historyBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- 批量清理 -->
+    <div class="modal-mask" id="pruneModal" hidden>
+      <div class="modal">
+        <div class="modal-head">
+          <h3>清理未使用的资源</h3>
+          <button class="icon-btn" id="btnClosePrune" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <p class="form-hint" style="margin-top:0">清理操作不可恢复，请先确认没有仍在使用的资源。</p>
+          <div class="check-grid prune-grid">
+            <label class="check"><input type="checkbox" id="pruneContainers" checked /> 所有已停止的容器</label>
+            <label class="check"><input type="checkbox" id="pruneImages" checked /> 悬空镜像（无标签且未被使用）</label>
+            <label class="check sub-check"><input type="checkbox" id="pruneImagesAll" /> 同时清理所有未被容器使用的镜像（含带标签的）</label>
+            <label class="check"><input type="checkbox" id="pruneVolumes" /> 未使用的数据卷</label>
+            <label class="check sub-check"><input type="checkbox" id="pruneVolumesAll" /> 包括具名数据卷（危险：卷内数据将被永久删除）</label>
+            <label class="check"><input type="checkbox" id="pruneNetworks" /> 未使用的自定义网络</label>
+            <label class="check"><input type="checkbox" id="pruneBuilder" /> 构建缓存</label>
+          </div>
+          <div id="pruneResultWrap" class="progress-wrap" hidden>
+            <div class="progress-head"><b>清理结果</b><span class="spacer"></span><span id="pruneSummary"></span></div>
+            <div id="pruneResultBox" class="prune-result"></div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button class="btn ghost" id="btnCancelPrune">关闭</button>
+          <button class="btn danger" id="btnSubmitPrune">开始清理</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 通用确认（危险操作统一二次确认） -->
+    <div class="modal-mask" id="confirmModal" hidden>
+      <div class="modal narrow">
+        <div class="modal-head">
+          <h3 id="confirmTitle">确认操作</h3>
+          <button class="icon-btn" id="btnCloseConfirm" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <p id="confirmMessage" class="confirm-message"></p>
+        </div>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button class="btn ghost" id="btnConfirmCancel">取消</button>
+          <button class="btn danger" id="btnConfirmOk">确认</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 通用输入（新建目录等） -->
+    <div class="modal-mask" id="inputModal" hidden>
+      <div class="modal narrow">
+        <div class="modal-head">
+          <h3 id="inputTitle">输入</h3>
+          <button class="icon-btn" id="btnCloseInput" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <div class="field">
+            <label id="inputLabel">名称</label>
+            <input id="inputValue" type="text" spellcheck="false" autocomplete="off" />
+          </div>
+          <p class="form-hint" id="inputHint"></p>
+        </div>
+        <div class="modal-actions">
+          <span class="spacer"></span>
+          <button class="btn ghost" id="btnCancelInput">取消</button>
+          <button class="btn primary" id="btnSubmitInput">确定</button>
         </div>
       </div>
     </div>

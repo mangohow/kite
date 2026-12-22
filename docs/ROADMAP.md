@@ -1,6 +1,6 @@
 # Kite 路线图
 
-> 状态基线：**0.9.0** — 启动器（首页图标网格 + 不透明度 / 壁纸玻璃主题）+ 精简三栏设置页 + 热加载插件系统 + 插件市场 + 宿主多模型管理 + MySQL 插件全面升级 + Docker 插件交互式终端 + Redis 插件；CI 含前端 e2e 冒烟（`--serve` + 无头 Chrome/CDP）。
+> 状态基线：**0.10.0** — 启动器（首页图标网格 + 不透明度 / 壁纸玻璃主题）+ 精简三栏设置页（不透明度滑块填充对齐修复）+ 热加载插件系统 + 插件市场 + 宿主多模型管理 + MySQL 插件全面升级 + Docker 插件（实时日志/事件、容器文件、镜像构建/推送/导入导出、扩展运行参数、批量清理、连接安全）+ Redis 插件；CI 含前端 e2e 冒烟（`--serve` + 无头 Chrome/CDP）。
 > 下表按「不补就会挡路」到「锦上添花」排序。
 
 ## P0 — 正确性 / 安全 / 可交付
@@ -63,12 +63,12 @@
 - [x] 运行容器：镜像、名称、命令、端口映射、环境变量、自动启动；镜像列表 / 搜索 / 拉取 / 删除 / 清理悬空镜像；数据卷与网络的列表 / 新建 / 删除。
 - [x] 内置插件演进：新增出厂插件自动下发（`.seeded` 记录已播种 id），旧时间戳标记自动迁移；用户卸载过的插件不装回。
 - [x] **交互式终端（exec TTY）**：容器列表 / 详情打开；xterm.js 5.5 + WebSocket + Docker exec TTY（SSH/TCP·TLS 原始连接 HTTP Upgrade 劫持）；自动 shell（bash → sh/ash）、可选 sh/bash/ash/zsh 与运行用户；窗口 resize、重连、清屏、复制/粘贴、退出码；WebSocket 同源校验 + token 子协议鉴权。
-- [x] 测试：`docker_test.go`（mock Engine API 覆盖 TCP 全流程）+ `plugin_docker_terminal_test.go`（终端参数 / 原始 Upgrade 解析 / token 子协议单测）+ `TestLiveDocker`（真实 SSH Docker 全生命周期）+ `TestLiveDockerTerminal`（真实容器输入输出 / resize / exit code / 错误容器）+ 无头浏览器界面走查（12 项）。
-- [ ] 日志与事件：实时跟随（logs follow 流式）、关键字 / 时间范围过滤、日志下载；Docker events 事件流。
-- [ ] 镜像工作流：Dockerfile 构建（上下文 / 标签 / 构建参数）、打标签、推送（私有仓库认证）、导出 / 导入 tar、镜像层历史、拉取进度流。
-- [ ] 容器文件与运行参数：容器内文件浏览 / 上传 / 下载（archive / cp）、运行表单补充数据卷挂载 / 网络 / 重启策略 / 用户 / 工作目录 / 资源限制 / 健康检查 / 只读根 / `--rm`。
-- [ ] 批量与聚合：多选批量启停 / 重启 / 删除、container / volume / network prune、Compose 项目（up / down / ps / logs）、多主机视图与监控历史曲线。
-- [ ] 连接与安全：SSH 带口令私钥 / 证书、主机指纹 TOFU、TLS 客户端证书（mTLS）、Windows npipe / Docker Desktop / Docker Context、Swarm 服务视图；危险操作统一二次确认、终端会话审计。
+- [x] 测试：`docker_test.go`（mock Engine API 覆盖 TCP 全流程）+ `plugin_docker_terminal_test.go`（终端参数 / 原始 Upgrade / token 子协议）+ `plugin_docker_ext_test.go`（重启策略 / TLS / 密钥加密 / 构建上下文 / 认证头 / 流式解复用）+ `plugin_docker_ext_mock_test.go`（pull / push / build / tag / history / export / import / prune 协议）+ `TestLiveDocker`（真实 SSH Docker 全生命周期）+ `TestLiveDockerExt`（真实容器 0.10 扩展全流程）+ `TestLiveDockerTerminal`（真实容器终端输入输出 / resize / exit code）+ 无头 Chrome 界面走查（原有 12 项 + 0.10 扩展 12 步：批量启停、事件流、详情扩展参数、日志跟随/过滤/下载、监控曲线、文件浏览/新建/上传/预览/删除、镜像构建/历史/标签/导出/导入、清理弹窗与新连接表单，页面无 JS 异常）。
+- [x] **日志与事件**：日志实时跟随（`/logs/stream` NDJSON 流式跟随，支持停止 / 保留已收日志）、关键字过滤、起止时间范围、时间戳显示、按关键字过滤下载 `.txt`；Docker events 实时流（`/events/stream`，事件页签支持容器 / 镜像 / 网络 / 数据卷筛选、暂停 / 继续、清空、去重）。
+- [x] **镜像工作流**：Dockerfile 构建（Dockerfile + 附加文件打包 tar 上下文、构建参数、`--no-cache`、`--pull`、实时输出与 `aux.ID` 回传）、打标签（`docker tag`）、推送（私有仓库 `X-Registry-Auth`，凭据仅用于本次请求不落盘）、导出 / 导入 tar、镜像层历史、拉取进度流（可取消）。
+- [x] **容器文件与运行参数**：容器详情「文件」页签浏览 / 进入 / 上级 / 跳转、新建目录、上传（≤64 MB）、文本预览（≤512 KB / 二进制识别）、下载、递归删除（二次确认、根目录保护；归档读取 32 MB / 20000 条截断提示）；运行表单补充数据卷挂载 / 标签 / 网络 / 重启策略 / 运行用户 / 工作目录 / 主机名 / 内存与 CPU 限制 / 特权模式 / 只读根 / `--rm` / TTY / `--init`，详情展示全部扩展配置。
+- [x] **批量与清理（部分）**：多选批量启停 / 重启 / 删除；统一清理弹窗覆盖容器 / 镜像（悬空或全部未使用）/ 数据卷（匿名或含具名）/ 网络 / 构建缓存，逐项返回数量与释放空间；监控 40 次采样趋势曲线（CPU / 内存，自适应刻度）。待做：Compose 项目（up / down / ps / logs）、多主机视图。
+- [x] **连接与安全（部分）**：SSH 带口令私钥、主机指纹 TOFU（首次连接自动记录、后续严格校验）、TLS CA 证书校验（可显式跳过）、客户端证书 + 私钥 mTLS（私钥与口令加密存储不回显）；危险操作统一二次确认弹窗。待做：Windows npipe / Docker Desktop / Docker Context、Swarm 服务视图、终端会话审计。
 
 ## P2 — 工程化
 
@@ -81,7 +81,7 @@
 
 ## 建议的下一步（顺序）
 
-1. Redis 深度能力：全类型结构化编辑（hash / list / set / zset / stream）、INFO 面板、批量删除与导出；Docker 后续：日志实时跟随与过滤 / 镜像构建与推送 / 容器文件浏览 / 运行参数扩展 / 批量操作 / 拉取进度；MySQL 后续：外键页签、ER 图、手动事务按钮、大表后台导出。
+1. Docker 未完结项：Compose 项目（up / down / ps / logs）、Windows npipe / Docker Desktop / Docker Context、Swarm 服务视图、终端会话审计与多主机视图；Redis 深度能力：全类型结构化编辑（hash / list / set / zset / stream）、INFO 面板、批量删除与导出；MySQL 后续：外键页签、ER 图、手动事务按钮、大表后台导出。
 2. 启动器：剪贴板历史、文件搜索、窗口切换、主题细化（浅 / 深 / 壁纸模糊度）与多语言。
 3. 插件生态：市场分类、SDK 模板、启动器本体窗口 e2e 冒烟。
 4. 工程化：应用图标 / 代码签名、自动更新（mygo updater）与发布流程。
