@@ -27,7 +27,7 @@ var (
 	settingsWindow     *mygo.Window
 )
 
-const appVersion = "0.15.1"
+const appVersion = "0.15.2"
 
 func shortcutState() (registered, notice string) {
 	shortcutMu.RLock()

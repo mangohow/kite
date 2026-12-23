@@ -211,11 +211,11 @@
 
             <div class="setting-block">
               <div class="sr-label">
-                <b>索引目录</b>
-                <span>内置 Everything 与最小索引会搜索这些目录（默认另外包含桌面 / 文档 / 下载）</span>
+                <b>额外索引目录</b>
+                <span>内置 Everything 默认索引所有本地磁盘（C:/、D:/ …）；这里可补充网络共享 / 移动硬盘等额外目录。最小索引（兜底）只扫描常用目录与这些目录</span>
               </div>
               <div class="inline-add">
-                <input type="text" id="fileRootInput" placeholder="输入目录路径，例如 D:/Projects" spellcheck="false" autocomplete="off" />
+                <input type="text" id="fileRootInput" placeholder="输入额外目录路径，例如 \\server\share 或 E:/Projects" spellcheck="false" autocomplete="off" />
                 <button class="btn small" id="btnFileRootAdd" type="button">添加</button>
                 <button class="btn small ghost" id="btnFileRootPick" type="button">浏览…</button>
               </div>

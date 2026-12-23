@@ -634,6 +634,7 @@ let filesState = {
   roots: [],
   folders: [],
   defaultFolders: [],
+  fixedDrives: [],
   bundled: {},
   channels: null,
   platform: "",
@@ -720,8 +721,10 @@ function filesChannelCards() {
 function renderFiles() {
   const list = $("#filesRootList");
   const roots = filesState.roots || [];
+  const drives = filesState.fixedDrives || [];
   if (!roots.length) {
-    list.innerHTML = `<li class="root-empty">暂无自定义索引目录；内置 Everything 仍会索引默认的桌面 / 文档 / 下载目录</li>`;
+    const driveTxt = drives.length ? `（${drives.join("、")}）` : "";
+    list.innerHTML = `<li class="root-empty">暂无额外索引目录；内置 Everything 默认索引所有本地磁盘${esc(driveTxt)}以及桌面 / 文档 / 下载目录</li>`;
   } else {
     list.innerHTML = roots
       .map(
@@ -731,8 +734,8 @@ function renderFiles() {
   }
   const folders = filesState.folders || [];
   $("#filesFoldersHint").textContent = folders.length
-    ? `内置 Everything 当前索引目录（修改保存后，下次启动 Kite 会自动重启并重建索引）：${folders.join(" · ")}`
-    : "当前没有可索引的目录：桌面 / 文档 / 下载目录不存在，且未配置自定义目录。";
+    ? `内置 Everything 当前索引位置（修改保存后，下次启动 Kite 会自动重启并重建索引；首次全盘索引可能需要几十秒）：${folders.join(" · ")}`
+    : "当前没有可索引的目录：未检测到本地固定磁盘，且未配置额外目录。";
   $("#filesChannels").innerHTML = filesChannelCards();
 }
 
@@ -742,6 +745,7 @@ function applyFilesPayload(r) {
     roots: Array.isArray(r.roots) ? r.roots.slice() : [],
     folders: r.folders || [],
     defaultFolders: r.defaultFolders || [],
+    fixedDrives: r.fixedDrives || [],
     bundled: r.bundled || {},
     platform: r.platform || filesState.platform,
     headless: !!r.headless,

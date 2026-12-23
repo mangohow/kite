@@ -421,7 +421,7 @@ utools.onCommandAction("notes", async ({ query, itemId, action }) => {
 - 内置 `file` / `dir`：`FileIndex` 依次尝试
   1. **外部 Everything HTTP**：`config.json` 的 `everythingHost` / `everythingPort`（端口为 0 时探测 80 / 8080，也可用 `KITE_EVERYTHING_PORT`），请求 `/?search=…&json=1&count=…&path_column=1&size_column=1&date_modified_column=1&sort=name`；结果 `path` 为父目录、`name` 为名称，还原为完整路径（兼容旧式完整路径响应）；
   2. **es.exe**：`esPath` → PATH 中的 `es.exe` → **内置 `es.exe`**（连接本机正在运行的 Everything；若用户已安装 Everything 服务，可直接复用其完整 NTFS 索引）；
-  3. **内置绿色版 Everything**：宿主将内嵌的便携版 Everything（`1.4.1.1028 x64`，MIT；见 `cmd/kite/assets/everything/`）释放到 `%APPDATA%\kite\everything\` 并以命名实例后台启动，仅监听 `127.0.0.1:37211–37230` 回环 HTTP（关闭文件下载），自动索引 `Desktop` / `Documents` / `Downloads` 与 `fileSearchRoots` 配置目录（文件夹索引无需管理员权限；修改 `fileSearchRoots` 后下次启动自动重启内置实例）；`--serve` 不启动，`KITE_EVERYTHING_BUNDLED=0` 可禁用；
+  3. **内置绿色版 Everything**：宿主将内嵌的便携版 Everything（`1.4.1.1028 x64`，MIT；见 `cmd/kite/assets/everything/`）释放到 `%APPDATA%\kite\everything\` 并以命名实例后台启动，仅监听 `127.0.0.1:37211–37230` 回环 HTTP（关闭文件下载），默认索引所有本地固定磁盘（`fixedDriveRoots` 枚举 `C:/`、`D:/` …，自动覆盖 `Desktop` / `Documents` / `Downloads`）并补充未被磁盘覆盖的 `fileSearchRoots` 配置目录（文件夹索引无需管理员权限；修改 `fileSearchRoots` 后下次启动自动重启内置实例）；`--serve` 不启动，`KITE_EVERYTHING_BUNDLED=0` 可禁用；
   4. **宿主最小索引**：遍历 `fileSearchRoots` 配置的目录（fsnotify 监听失效 + 10 秒 TTL，最多 50,000 条），未配置时返回引导错误。
   - `GET /api/files/test`（宿主 token 或带 `files` 权限的插件）返回 `everything` / `bundled` / `es` / `roots` 各通道状态，便于排查配置。
 - **GitLab 是内置插件（`cmd/kite/plugins/gitlab/`）而非宿主内置命令**：

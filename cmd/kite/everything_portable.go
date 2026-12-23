@@ -317,42 +317,78 @@ func defaultUserFolders() []string {
 }
 
 // bundledEverythingFolders 返回内置 Everything 的文件夹索引列表：
-// 用户常用目录（桌面 / 文档 / 下载）加上配置的 fileSearchRoots，去重后保持顺序。
+// 默认包含所有本地固定磁盘根目录（C://、D:// …，Everything 以非管理员文件夹索引方式扫描），
+// 再补充不被磁盘覆盖的额外目录（配置的 fileSearchRoots，如网络共享 / 移动硬盘）。
+// 桌面 / 文档 / 下载等常用目录位于系统盘内，已被磁盘根目录覆盖，不重复列出。
 func bundledEverythingFolders() []string {
-	candidates := defaultUserFolders()
-	candidates = append(candidates, normalizeSearchRoots(loadConfig().FileSearchRoots)...)
+	base := fixedDriveRoots()
+	extra := defaultUserFolders()
+	extra = append(extra, normalizeSearchRoots(loadConfig().FileSearchRoots)...)
+	out := mergeIndexFolders(base, extra)
+	if len(out) == 0 {
+		if home, err := os.UserHomeDir(); err == nil && strings.TrimSpace(home) != "" {
+			if info, err := os.Stat(home); err == nil && info.IsDir() {
+				return []string{filepath.Clean(home)}
+			}
+		}
+	}
+	return out
+}
+
+// mergeIndexFolders 合并索引目录列表：base 先入（保留顺序），extra 只有在未被 base
+// 或已保留目录覆盖时才追加（例如 C:// 已覆盖 C://Users//me//Desktop，后者不再重复索引）；
+// 路径会做 Abs / Clean、存在且为目录校验、大小写不敏感去重，最多保留 32 个。
+func mergeIndexFolders(base, extra []string) []string {
+	out := make([]string, 0, len(base)+len(extra))
 	seen := map[string]bool{}
-	out := make([]string, 0, len(candidates))
-	for _, p := range candidates {
-		p = strings.TrimSpace(p)
-		if p == "" {
-			continue
+	add := func(raw string, skipCovered bool) {
+		p := strings.TrimSpace(raw)
+		if p == "" || len(out) >= 32 {
+			return
 		}
 		if abs, err := filepath.Abs(p); err == nil {
 			p = abs
 		}
 		p = filepath.Clean(p)
 		if info, err := os.Stat(p); err != nil || !info.IsDir() {
-			continue
+			return
 		}
 		key := strings.ToLower(p)
 		if seen[key] {
-			continue
+			return
+		}
+		if skipCovered {
+			for _, root := range out {
+				if pathWithin(p, root) {
+					return
+				}
+			}
 		}
 		seen[key] = true
 		out = append(out, p)
-		if len(out) >= 16 {
-			break
-		}
 	}
-	if len(out) == 0 {
-		if home, err := os.UserHomeDir(); err == nil && strings.TrimSpace(home) != "" {
-			if info, err := os.Stat(home); err == nil && info.IsDir() {
-				out = append(out, filepath.Clean(home))
-			}
-		}
+	for _, p := range base {
+		add(p, false)
+	}
+	for _, p := range extra {
+		add(p, true)
 	}
 	return out
+}
+
+// pathWithin 判断 child 是否等于 parent 或位于 parent 目录树内（大小写不敏感）。
+func pathWithin(child, parent string) bool {
+	if strings.EqualFold(strings.TrimRight(child, `\/`), strings.TrimRight(parent, `\/`)) {
+		return true
+	}
+	rel, err := filepath.Rel(parent, child)
+	if err != nil {
+		return false
+	}
+	if rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return false
+	}
+	return true
 }
 
 func bundledEverythingFoldersLine(folders []string) string {

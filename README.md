@@ -1,6 +1,6 @@
 # Kite
 
-类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.15.1**（**启动器 `>` 命令结果列表**：输入 `>` 进入命令模式，`>namespace:` 后把 `:` 之后的内容按 140ms 防抖交给对应命令 / 插件；下拉列表逐项展示图标、标题、小字与右侧按钮，**鼠标单击列表项与 Enter 是同一个事件**（触发默认动作），右侧按钮触发各自动作并回调插件注册的 `onCommandAction`；内置 `file` 列出文件（打开 / 运行、在文件夹中打开、复制路径），`dir` 打开文件夹；GitLab `glb` 以列表展示项目（打开 / 复制地址）；兼容旧协议 `{title,text}` 与内容感知候选；**0.15.1 修复**：`>file:` 实时搜索启动 `es.exe` 时隐藏控制台窗口并在搜索期间忽略启动器失焦，避免输入 `>file:k` 这类关键词时窗口被误收起；延续 0.14.0 的 Redis 插件 0.4.0）。
+类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.15.2**（**文件搜索默认索引全部本地磁盘**：内置绿色版 Everything 以文件夹索引方式默认扫描所有本地固定磁盘（C:/、D:/、E:/ …），`>file:kite` 这类关键词可直接搜到项目目录中的文件，无需手动在设置里添加索引目录；额外目录（网络共享 / 移动硬盘）仍可在设置中配置。**启动器 `>` 命令结果列表**：输入 `>` 进入命令模式，`>namespace:` 后把 `:` 之后的内容按 140ms 防抖交给对应命令 / 插件；下拉列表逐项展示图标、标题、小字与右侧按钮，**鼠标单击列表项与 Enter 是同一个事件**（触发默认动作），右侧按钮触发各自动作并回调插件注册的 `onCommandAction`；内置 `file` 列出文件（打开 / 运行、在文件夹中打开、复制路径），`dir` 打开文件夹；GitLab `glb` 以列表展示项目（打开 / 复制地址）；兼容旧协议 `{title,text}` 与内容感知候选；**0.15.1 修复**：`>file:` 实时搜索启动 `es.exe` 时隐藏控制台窗口并在搜索期间忽略启动器失焦，避免输入 `>file:k` 这类关键词时窗口被误收起；**0.15.2**：无结果时提示当前索引范围与首次全盘索引耗时说明；延续 0.14.0 的 Redis 插件 0.4.0）。
 
 ## 运行
 
@@ -155,7 +155,7 @@ Kite 内嵌了官方便携版 Everything（`1.4.1.1028 x64`，MIT 许可，详�
 
 - **自动释放与启动**：桌面模式首次可用时释放到 `%APPDATA%\kite\everything\`（`everything.exe` / `Everything.lng` / `es.exe` / `License.txt` / 生成的 `Everything.ini`），以命名实例（默认数据目录为 `kite`，自定义 `KITE_DATA_DIR` 自动附加路径哈希避免冲突）后台启动；`--serve` 无界面模式不启动；`KITE_EVERYTHING_BUNDLED=0` 可禁用。
 - **安全**：只监听 `127.0.0.1` 回环地址（`http_server_bindings=127.0.0.1`，自动选 `37211–37230` 端口），关闭 HTTP 文件下载（`http_server_allow_file_download=0`），不显示托盘/窗口；退出 Kite 时向该实例发送 `-exit`。
-- **索引范围**：用户 `Desktop` / `Documents` / `Downloads` 与 `config.json` 的 `fileSearchRoots`（文件夹索引不需要管理员权限 / Everything 服务；以管理员身份运行时 Everything 还会自动纳入 NTFS 卷）；`fileSearchRoots` 修改后下次启动自动重建配置并重启内置实例。
+- **索引范围**：默认索引所有本地固定磁盘（`C://`、`D://` … 由 `fixedDriveRoots()` 枚举，Everything 以非管理员「文件夹索引」方式扫描，自动覆盖桌面 / 文档 / 下载等用户目录），并补充未被磁盘覆盖的 `config.json` `fileSearchRoots`（网络共享 / 移动硬盘等额外目录）；首次全盘索引约需 20–40 秒（首次期间无结果，之后使用 `Everything-kite.db` 持久化，重启即时可用）；修改 `fileSearchRoots` 后下次启动自动重建配置并重启内置实例；无结果时启动器会提示当前索引位置与首次索引说明。
 - **搜索优先级**：外部 Everything HTTP（配置 / 环境变量 / 80·8080 自动探测）→ `es.exe`（配置 `esPath` → PATH → **内置 `es.exe`**；若本机已运行 Everything 且带服务，可直接复用其完整 NTFS 索引）→ **内置绿色版 Everything HTTP** → 宿主最小索引（`fileSearchRoots`，fsnotify 失效 + 10 秒 TTL）。
 - 解析 Everything HTTP JSON 时还原「`path` 为父目录 + `name` 为文件名」的完整路径（同时兼容旧式完整路径响应）、字符串尺寸与 FILETIME 修改时间。
 - `GET /api/files/test`（宿主 token 或带 `files` 权限的插件）返回 `everything` / `bundled` / `es` / `roots` 各通道状态，便于排查。
@@ -316,6 +316,7 @@ bun run build:web                  # 前端类型检查 + 构建到 dist/
 | `plugin_commands.go` | 命令注册表与插件命令持久化、`ParseInput` 纯函数、AlphaKey 拼音、分档排序与分层筛选、插件清单 `registryCommands` 同步、插件命令授权结果转换、内置 `file/dir` 处理器、启动器 `Resolve` / `ExecuteCommand` / `StartAuth` 绑定 |
 | `plugin_command_list.go` | `>` 命令结果列表与动作（0.15.0）：`Launcher.ListCommand` / `RunCommandAction` 绑定、`commandList` / `commandAct`、内置 file/dir 列表项（图标 / 标题 / 小字 / 按钮）与动作（系统打开、文件管理器定位、复制路径）、插件 `onCommand` 列表归一化与 `onCommandAction` 动作分发、`copy` / `keepOpen` 协议 |
 | `plugin_command_list_test.go` | 命令结果列表与动作单测：内置 file/dir 列表项与动作（打开 / 定位 / 复制路径桩）、插件新协议 items / 旧协议文本 / 授权 / 失败归一化、`copy` 不回传前端、条数与按钮截断 |
+| `everything_drives_windows.go` / `everything_drives_other.go` | 枚举本地固定磁盘根目录（`GetLogicalDriveStringsW` + `GetDriveTypeW`，仅 DRIVE_FIXED）供内置 Everything 默认索引 |
 | `plugin_docker.go` / `docker_client.go` | Docker 连接（含私钥口令 / 主机指纹 TOFU / TLS CA + mTLS）、概览、容器列表与扩展运行参数、镜像 / 数据卷 / 网络接口、TCP/TLS/SSH 传输与流解复用 |
 | `plugin_docker_stream.go` / `plugin_docker_files.go` | Docker 流式能力（日志跟随与下载、events、pull/push/build 进度）、镜像标签 / 历史 / 导出 / 导入、统一清理；容器文件列表 / 下载 / 上传 / 新建目录 / 删除 |
 | `plugin_docker_terminal.go` | 交互式终端 WebSocket（exec TTY / resize / exit code，token 子协议鉴权） |
@@ -364,6 +365,8 @@ go test -run TestLive -v .
 `TestLiveDocker` 通过 SSH 连接真实服务器上的 Docker：测试连接、概览、容器列表/详情/日志/监控、镜像列表、数据卷与网络创建删除，并用本地镜像完整跑一遍「创建 → 运行 → exec → 停止 → 启动 → 强制删除」；`TestLiveDockerExt` 在同一主机验证 0.10 扩展能力：TOFU 指纹记录与篡改拒绝、扩展运行参数生效、日志快照/实时跟随流/关键字下载、events 事件流、容器目录浏览/上传/下载/新建目录/删除（含路径穿越与根目录保护）、镜像构建/历史/标签/导出/导入；`TestDockerExtMockServerTCP`（不需真实 Docker）用 mock Engine API 验证 pull / push（`X-Registry-Auth`）/ build（tar 上下文与 `aux.ID`）/ tag / history / export / import / prune（`filters` 与汇总）的流式协议细节。
 
 0.13.0 设置页新增「文件搜索」「后台任务」页签，由 `TestFileSettingsAdminAPI` / `TestScheduleAdminAPI` 覆盖接口校验与权限；e2e 冒烟扩到 **34 项**（新增文件设置保存 / 测试搜索命中最小索引来源、任务空状态与宿主/插件接口权限）；无头 Chrome 走查覆盖索引目录增删、非法路径拦截、通道检测、测试搜索、任务启停 / 立即运行（`--serve` 记 skipped）/ 运行记录 / 二次确认删除。
+
+0.15.2 修复 `>file:kite` 搜不到文件：内置 Everything 索引范围从仅桌面 / 文档 / 下载扩展为**全部本地固定磁盘**（`fixedDriveRoots` 枚举 C:/、E:/、F:/、G:/ 等；`mergeIndexFolders` 去重并跳过已被磁盘覆盖的目录，额外 `fileSearchRoots` 只用于网络共享 / 移动硬盘）；`TestFixedDriveRootsAndMergeFolders` 覆盖磁盘枚举、`mergeIndexFolders` / `pathWithin`；无结果消息改为附带当前索引位置与「首次全盘索引可能需要几十秒」的提示；设置页文案与固定磁盘展示同步更新；同时修复 `es.exe` 回退链：es 退出码 0 但输出为空时不再当作「有结果的空列表」直接返回，而是继续回退到内置 Everything（`TestFileSearchEsEmptyFallsBackToBundled`，用 `hostname.exe` 充当空输出桩），避免本机默认 Everything 实例未运行 / 索引不全时吞掉内置索引的结果。实测冷启动首次全盘索引约 24 秒，之后 `>file:kite` 可命中 `E://go_projects//kite` 等项目文件（索引 343 条，持久化后重启立即可用）。
 
 0.15.1 修复 `>file:` 实时搜索导致启动器消失：`searchEs` 启动控制台程序 `es.exe` 未隐藏窗口时，Windows 会闪现控制台并抢走前台焦点，触发启动器 `OnBlur` 自动收起；`hideChildWindow`（Windows 同时设置 `HideWindow` 与 `CREATE_NO_WINDOW`；Everything 启停子进程同样处理）彻底避免控制台窗口，`guardLauncherFocus` 在 `es.exe` 运行期间（1.2s）忽略启动器失焦作为保险；新增 `TestLauncherFocusGuard` / `TestHideChildWindow`。
 

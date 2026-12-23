@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -1360,7 +1361,9 @@ func TestEverythingHTTPRealFormatAndBundledConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	folders := bundledEverythingFolders()
-	countA, countB := 0, 0
+	// 自定义目录要么直接列出，要么已被固定磁盘根目录覆盖（Windows 上 subA/subB 位于 C: 下），
+	// 同一路径绝不允许出现两次。
+	countA, countB, countBase := 0, 0, 0
 	for _, f := range folders {
 		if strings.EqualFold(f, subA) {
 			countA++
@@ -1368,12 +1371,27 @@ func TestEverythingHTTPRealFormatAndBundledConfig(t *testing.T) {
 		if strings.EqualFold(f, subB) {
 			countB++
 		}
+		for _, root := range fixedDriveRoots() {
+			if strings.EqualFold(f, root) {
+				countBase++
+			}
+		}
 	}
-	if countA != 1 || countB != 1 {
-		t.Fatalf("bundled folders dedupe = %v (a=%d b=%d)", folders, countA, countB)
+	if countA > 1 || countB > 1 || countBase != len(fixedDriveRoots()) {
+		t.Fatalf("bundled folders dedupe = %v (a=%d b=%d base=%d)", folders, countA, countB, countBase)
 	}
-	for _, f := range folders {
-		_ = f
+	if runtime.GOOS != "windows" && (countA != 1 || countB != 1) {
+		t.Fatalf("non-windows bundled folders should include custom roots: %v", folders)
+	}
+	// 合并规则：base 目录覆盖其子目录（不重复索引）；不相关的额外目录保留；重复项只出现一次。
+	baseDir, inside := t.TempDir(), ""
+	inside = filepath.Join(baseDir, "inside")
+	_ = os.MkdirAll(inside, 0o755)
+	outside := filepath.Join(t.TempDir(), "outside")
+	_ = os.MkdirAll(outside, 0o755)
+	merged := mergeIndexFolders([]string{baseDir, baseDir}, []string{inside, outside, outside, filepath.Join(outside, "..", "outside")})
+	if len(merged) != 2 || !strings.EqualFold(merged[0], baseDir) || !strings.EqualFold(merged[1], outside) {
+		t.Fatalf("mergeIndexFolders = %v, want [%s %s]", merged, baseDir, outside)
 	}
 	ini := bundledEverythingIni(37333, "kite-test", []string{subA, subB})
 	for _, want := range []string{
@@ -1393,6 +1411,101 @@ func TestEverythingHTTPRealFormatAndBundledConfig(t *testing.T) {
 	info := bundledEverythingInfo()
 	if info["enabled"] != false || info["ready"] != false {
 		t.Fatalf("bundled info before start = %v", info)
+	}
+}
+
+func TestFixedDriveRootsAndMergeFolders(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		roots := fixedDriveRoots()
+		if len(roots) == 0 {
+			t.Fatalf("fixedDriveRoots returned none on windows")
+		}
+		for _, r := range roots {
+			if len(r) < 2 || r[1] != ':' || !strings.HasSuffix(r, `\`) {
+				t.Fatalf("bad fixed drive root: %q", r)
+			}
+			if strings.EqualFold(r, `A://`) || strings.EqualFold(r, `B://`) {
+				t.Fatalf("floppy drive should not be treated as fixed: %q", r)
+			}
+		}
+	} else if roots := fixedDriveRoots(); len(roots) != 0 {
+		t.Fatalf("non-windows fixedDriveRoots = %v", roots)
+	}
+	// pathWithin：同级 / 子目录 / 大小写 / 前缀相似但非子目录
+	base := filepath.Join(t.TempDir(), "proj")
+	if !pathWithin(base, base) || !pathWithin(filepath.Join(base, "sub"), base) {
+		t.Fatalf("pathWithin should match same / child")
+	}
+	if pathWithin(base+"2", base) || pathWithin(filepath.Dir(base), base) {
+		t.Fatalf("pathWithin false positive")
+	}
+}
+
+func TestFileSearchEsEmptyFallsBackToBundled(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("es.exe 空输出回退用例复用 Windows 自带 hostname.exe 作为无结果桩")
+	}
+	setupSubsystemHarness(t)
+	sysRoot := os.Getenv("SystemRoot")
+	if sysRoot == "" {
+		t.Skip("SystemRoot not set")
+	}
+	stubSrc := filepath.Join(sysRoot, "System32", "hostname.exe")
+	if _, err := os.Stat(stubSrc); err != nil {
+		t.Skip("hostname.exe not found")
+	}
+	root := t.TempDir()
+	fakeEs := filepath.Join(root, "es.exe")
+	// hostname.exe 退出码 0 且输出主机名（不是有效路径）：searchEs 解析后得到 0 条结果但 available=true，
+	// 用来复现「本机默认 Everything 实例未运行 / 索引不完整导致 es 空输出」的场景。
+	data, err := os.ReadFile(stubSrc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fakeEs, data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ev := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"totalResults":1,"results":[{"type":"file","name":"kite-fallback.txt","path":"E:////go_projects////kite","size":"12","date_modified":"133900000000000000"}]}`)
+	}))
+	defer ev.Close()
+	u, _ := url.Parse(ev.URL)
+	port := 0
+	_, _ = fmt.Sscanf(u.Port(), "%d", &port)
+
+	be := bundledEverything
+	be.mu.Lock()
+	origStarted, origDisabled, origReady := be.started, be.disabled, be.ready
+	origEndpoint, origPort, origReadyCh, origInstance, origDir := be.endpoint, be.port, be.readyCh, be.instance, be.dir
+	be.started, be.disabled, be.ready = true, false, true
+	be.endpoint, be.port, be.readyCh, be.instance, be.dir = u.Host, port, nil, "test", root
+	be.mu.Unlock()
+	t.Cleanup(func() {
+		be.mu.Lock()
+		be.started, be.disabled, be.ready = origStarted, origDisabled, origReady
+		be.endpoint, be.port, be.readyCh, be.instance, be.dir = origEndpoint, origPort, origReadyCh, origInstance, origDir
+		be.mu.Unlock()
+	})
+
+	if _, err := updateConfig(func(c *AppConfig) {
+		c.EverythingHost = "127.0.0.1"
+		c.EverythingPort = 1
+		c.EsPath = fakeEs
+		c.FileSearchRoots = nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	results, source, err := searchFilesWithSource(context.Background(), "kite", FileKindAny, 5)
+	if err != nil {
+		t.Fatalf("searchFilesWithSource err = %v", err)
+	}
+	if source != "bundled" {
+		t.Fatalf("source = %q, want bundled (es empty output must fall through)", source)
+	}
+	want := filepath.Join(`E://go_projects//kite`, "kite-fallback.txt")
+	if len(results) != 1 || results[0].Path != want || results[0].Name != "kite-fallback.txt" {
+		t.Fatalf("fallback results = %+v, want path %q", results, want)
 	}
 }
 

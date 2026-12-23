@@ -259,7 +259,7 @@ func (h fileCommandHandler) List(ctx context.Context, query string) (CommandList
 		return CommandListResult{}, err
 	}
 	if len(results) == 0 {
-		res.Message = "没有找到匹配的" + h.label + "，换个关键词试试"
+		res.Message = "没有找到匹配的" + h.label + "；" + fileSearchScopeHint()
 		return res, nil
 	}
 	for _, r := range results {
@@ -270,6 +270,24 @@ func (h fileCommandHandler) List(ctx context.Context, query string) (CommandList
 }
 
 // Act 执行文件 / 文件夹列表项动作：itemID 即目标路径。
+// fileSearchScopeHint 在无结果时说明内置索引的覆盖范围，避免用户误以为搜索失效：
+// 列出当前生效的索引位置（固定磁盘或额外目录），并提示首次全盘索引可能需要几十秒。
+func fileSearchScopeHint() string {
+	folders := bundledEverythingFolders()
+	if len(folders) == 0 {
+		return "当前没有可用的索引目录，请在「设置 → 文件搜索」添加索引目录"
+	}
+	shown := make([]string, 0, 5)
+	for i, f := range folders {
+		if i >= 4 {
+			shown = append(shown, "…")
+			break
+		}
+		shown = append(shown, f)
+	}
+	return "当前索引 " + strings.Join(shown, "、") + "；若内置 Everything 首次建立索引尚未完成请稍候，也可在「设置 → 文件搜索」调整索引目录"
+}
+
 func (h fileCommandHandler) Act(ctx context.Context, query, itemID, action string) (CommandActionResult, error) {
 	path := strings.TrimSpace(itemID)
 	if path == "" {

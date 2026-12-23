@@ -67,8 +67,10 @@ func searchFilesWithSource(ctx context.Context, query string, kind FileKind, lim
 	} else if err != nil {
 		_ = err
 	}
-	// 2. Everything 命令行（用户配置 / PATH / 内置 es.exe）：若本机已运行 Everything（通常带服务），可复用其完整索引
-	if results, available, _ := s.searchEs(ctx, query, kind, limit); available {
+	// 2. Everything 命令行（用户配置 / PATH / 内置 es.exe）：若本机已运行 Everything（通常带服务），可复用其完整索引。
+	// 只有真正命中结果才采信 es（它默认连接系统里的默认 Everything 实例，该实例可能未运行 / 索引不完整，
+	// 空输出时继续回退到内置 Everything，避免把「本机有 es.exe」误当成「没有匹配文件」）。
+	if results, available, _ := s.searchEs(ctx, query, kind, limit); available && len(results) > 0 {
 		return results, "es", nil
 	}
 	// 3. 内置绿色版 Everything（无需安装；索引用户常用目录与 fileSearchRoots）

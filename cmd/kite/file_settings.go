@@ -48,6 +48,7 @@ func fileSettingsPayload() map[string]any {
 		"bundled":        bundled,
 		"folders":        bundledEverythingFolders(),
 		"defaultFolders": defaultUserFolders(),
+		"fixedDrives":    fixedDriveRoots(),
 		"maxRoots":       32,
 	}
 }
