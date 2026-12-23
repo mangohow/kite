@@ -40,14 +40,14 @@
             </svg>
           </span>
           <h1>连接一个 Redis 实例</h1>
-          <p>按 DB 浏览 Key，查看各类型的值与 TTL，也可以直接新建或删除。</p>
+          <p>按 DB 浏览 Key，结构化编辑各类型数据，查看主机信息与慢查询；支持单机、哨兵与集群。</p>
           <div class="welcome-actions">
             <button class="btn primary" id="btnWelcomeNew">新建连接</button>
           </div>
           <ul class="welcome-feats">
             <li><b>DB 总览</b><span>每个 db 的 key 数量与过期统计</span></li>
-            <li><b>类型化视图</b><span>string / hash / list / set / zset / stream</span></li>
-            <li><b>日常操作</b><span>SCAN 分页、复制、新建与删除 Key</span></li>
+            <li><b>结构化编辑</b><span>hash / list / set / zset / stream 与 TTL</span></li>
+            <li><b>诊断面板</b><span>INFO 指标、内存、连接与慢查询日志</span></li>
           </ul>
         </section>
 
@@ -68,6 +68,12 @@
           </button>
           <span class="spacer"></span>
           <span class="count" id="keyCount"></span>
+          <button class="btn" id="btnInfo" title="INFO 指标与慢查询">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 19V9M10 19V5M16 19v-7M20 19H4" />
+            </svg>
+            主机信息
+          </button>
           <button class="btn" id="btnCmd">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M5 7l5 5-5 5M12.5 17H19" />
@@ -75,9 +81,37 @@
             命令台
           </button>
           <button class="btn" id="btnNewKey">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
             新建 Key
           </button>
+        </div>
+
+        <div class="filterbar">
+          <label class="fb-item">
+            类型
+            <select id="typeFilter">
+              <option value="">全部</option>
+              <option value="string">string</option>
+              <option value="hash">hash</option>
+              <option value="list">list</option>
+              <option value="set">set</option>
+              <option value="zset">zset</option>
+              <option value="stream">stream</option>
+            </select>
+          </label>
+          <label class="fb-item">
+            COUNT
+            <input id="scanCount" type="number" min="1" max="1000" value="200" title="每次 SCAN 的 COUNT 提示值（1–1000）" />
+          </label>
+          <button class="btn small" id="btnScanAll" title="自动翻页直到游标归零，可随时停止">扫描全部</button>
+          <span class="spacer"></span>
+          <span class="checked-info" id="checkedInfo"></span>
+          <select id="exportFmt" class="mini-select" title="导出格式">
+            <option value="csv">CSV</option>
+            <option value="json">JSON</option>
+          </select>
+          <button class="btn small" id="btnExport" title="导出当前已加载的 Key 列表（key, type, ttl）">导出</button>
+          <button class="btn small danger" id="btnBatchDel" disabled>批量删除</button>
         </div>
 
         <div class="split">
@@ -85,7 +119,12 @@
             <div class="keys-scroll">
               <table class="keys-table">
                 <thead>
-                  <tr><th>Key</th><th>类型</th><th>TTL</th></tr>
+                  <tr>
+                    <th class="col-chk"><input type="checkbox" id="chkAll" title="全选已加载的 Key" /></th>
+                    <th>Key</th>
+                    <th>类型</th>
+                    <th>TTL</th>
+                  </tr>
                 </thead>
                 <tbody id="keysBody"></tbody>
               </table>
@@ -100,13 +139,14 @@
                 <path d="M3.5 9.5h17M8 14h8" />
               </svg>
               <b>选择一个 Key</b>
-              <span>右侧会显示类型、TTL 与具体内容</span>
+              <span>右侧会显示类型、TTL 与可编辑的具体内容</span>
             </div>
           </section>
         </div>
       </main>
     </div>
 
+    <!-- 连接表单 -->
     <div class="modal-mask" id="connModal" hidden>
       <div class="modal">
         <div class="modal-head">
@@ -120,6 +160,20 @@
           <input type="text" id="fName" placeholder="例如：本地缓存" />
         </div>
         <div class="row">
+          <div class="field">
+            <label>模式</label>
+            <select id="fMode">
+              <option value="standalone">单机</option>
+              <option value="sentinel">哨兵（Sentinel）</option>
+              <option value="cluster">集群（Cluster）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>超时（秒）<span class="opt">可选</span></label>
+            <input type="number" id="fTimeout" min="1" max="120" placeholder="默认 6" />
+          </div>
+        </div>
+        <div class="row">
           <div class="field" style="flex: 2">
             <label>主机</label>
             <input type="text" id="fHost" value="127.0.0.1" />
@@ -128,6 +182,14 @@
             <label>端口</label>
             <input type="number" id="fPort" value="6379" />
           </div>
+        </div>
+        <div class="field" id="fMasterWrap" hidden>
+          <label>主节点名称（Master Name）</label>
+          <input type="text" id="fMaster" placeholder="例如 mymaster" spellcheck="false" />
+        </div>
+        <div class="field" id="fNodesWrap" hidden>
+          <label id="fNodesLabel">节点地址</label>
+          <textarea id="fNodes" rows="2" placeholder="host:port，每行或逗号分隔" spellcheck="false"></textarea>
         </div>
         <div class="row">
           <div class="field" style="flex: 2">
@@ -157,6 +219,7 @@
       </div>
     </div>
 
+    <!-- 新建 Key（支持多种类型） -->
     <div class="modal-mask" id="keyModal" hidden>
       <div class="modal">
         <div class="modal-head">
@@ -165,20 +228,37 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
           </button>
         </div>
-        <p class="hint">写入一个 String 类型的 Key；同名 Key 会被覆盖。</p>
-        <div class="field">
-          <label>Key</label>
-          <input type="text" id="kKey" placeholder="例如：user:1001" spellcheck="false" />
+        <p class="hint" id="keyModalHint">写入一个新 Key；同名 Key 会被覆盖。</p>
+        <div class="row">
+          <div class="field" style="flex: 2">
+            <label>Key</label>
+            <input type="text" id="kKey" placeholder="例如：user:1001" spellcheck="false" />
+          </div>
+          <div class="field" style="flex: 1">
+            <label>类型</label>
+            <select id="kType">
+              <option value="string">String</option>
+              <option value="hash">Hash</option>
+              <option value="list">List</option>
+              <option value="set">Set</option>
+              <option value="zset">ZSet</option>
+              <option value="stream">Stream</option>
+            </select>
+          </div>
+        </div>
+        <div class="field" id="kFieldWrap" hidden>
+          <label id="kFieldLabel">字段</label>
+          <input type="text" id="kField" spellcheck="false" />
         </div>
         <div class="field">
-          <label>类型</label>
-          <div class="static-value">String</div>
+          <label id="kValLabel">值</label>
+          <textarea id="kVal" rows="4" placeholder="要写入的字符串值（支持多行 / JSON）" spellcheck="false"></textarea>
         </div>
-        <div class="field">
-          <label>值</label>
-          <textarea id="kVal" rows="4" placeholder="要写入的字符串值（支持多行 / JSON）"></textarea>
+        <div class="field" id="kScoreWrap" hidden>
+          <label>分值（Score）</label>
+          <input type="number" id="kScore" step="any" value="0" />
         </div>
-        <div class="field">
+        <div class="field" id="kTTLWrap">
           <label>TTL（秒，可选）</label>
           <input type="number" id="kTTL" min="1" placeholder="留空表示永不过期" />
         </div>
@@ -190,6 +270,37 @@
       </div>
     </div>
 
+    <!-- TTL 编辑 -->
+    <div class="modal-mask" id="ttlModal" hidden>
+      <div class="modal">
+        <div class="modal-head">
+          <h3>修改过期时间</h3>
+          <button class="icon-btn" id="btnCloseTTL" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <p class="hint" id="ttlKey">Key</p>
+        <div class="field">
+          <label>TTL（秒）</label>
+          <input type="number" id="ttlInput" min="1" placeholder="输入新的过期秒数" />
+        </div>
+        <div class="ttl-quick" id="ttlQuick">
+          <button class="btn small" type="button" data-ttl="60">1 分钟</button>
+          <button class="btn small" type="button" data-ttl="600">10 分钟</button>
+          <button class="btn small" type="button" data-ttl="3600">1 小时</button>
+          <button class="btn small" type="button" data-ttl="86400">1 天</button>
+          <button class="btn small" type="button" data-ttl="604800">7 天</button>
+        </div>
+        <div class="modal-actions">
+          <button class="btn" id="btnTTLPersist" title="移除过期时间，永久保存">设为永久</button>
+          <span class="spacer"></span>
+          <button class="btn ghost" id="btnTTLCancel">取消</button>
+          <button class="btn primary" id="btnTTLSave">保存 TTL</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 命令台 -->
     <div class="modal-mask" id="cmdModal" hidden>
       <div class="modal wide">
         <div class="modal-head">
@@ -205,6 +316,24 @@
           <button class="btn primary" id="btnRunCmd">执行</button>
         </div>
         <pre class="value-box" id="cmdOut" hidden></pre>
+      </div>
+    </div>
+
+    <!-- 主机信息 INFO / SLOWLOG -->
+    <div class="modal-mask" id="infoModal" hidden>
+      <div class="modal xwide">
+        <div class="modal-head">
+          <h3>主机信息 <span class="cmd-db" id="infoSub"></span></h3>
+          <div class="modal-head-actions">
+            <button class="btn small" id="btnInfoRefresh">刷新</button>
+            <button class="icon-btn" id="btnCloseInfo" title="关闭">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+            </button>
+          </div>
+        </div>
+        <div id="infoBody" class="info-body">
+          <div class="info-loading">正在读取 INFO…</div>
+        </div>
       </div>
     </div>
 

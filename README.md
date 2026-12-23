@@ -1,6 +1,6 @@
 # Kite
 
-类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.13.0**（设置页新增「**文件搜索**」「**后台任务**」两个管理页签：可视化编辑索引目录、检测通道、测试搜索来源；查看插件定时任务的触发规则 / 下次与上次运行 / 统计，支持启停、立即运行、运行记录与删除；延续 0.12.0 的 GitLab 出厂插件、内置绿色版 Everything + ES 文件搜索、preload 桥接与调度子系统、Docker 插件增强）。
+类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.14.0**（**Redis 插件 0.4.0 深度升级**：连接支持单机 / 哨兵 / 集群与超时；SCAN 支持 COUNT、类型过滤、「扫描全部 / 停止」、勾选批量删除与导出 CSV·JSON；Key 详情分页加载、超长 String 按 64KB 分段、Stream 消费组；hash / list / set / zset / stream 结构化编辑与 TTL 修改；主机信息面板展示 INFO 指标与慢查询日志；延续 0.13.0 的设置页文件搜索 / 后台任务管理）。
 
 ## 运行
 
@@ -210,12 +210,15 @@ GitLab 集成作为**独立出厂插件**接入（`cmd/kite/plugins/gitlab/`，�
 
 ### Redis（`permissions: ["redis"]`）
 
-- 连接管理（host / port / password / 默认 DB；支持 ACL 用户名与 TLS）；首屏无连接时显示欢迎引导
-- 命令台：执行原始 Redis 命令（支持引号参数，如 `HSET user:1 name Ada`），结果格式化展示并自动刷新 Key 列表
-- 数据库列表：`INFO keyspace` 解析每个 db 的 key 数量
-- Key 浏览：`SCAN` + pattern、分页「加载更多」/ 刷新、每行显示类型徽标与 TTL
-- Key 详情：string / hash / list / set / zset / stream；String 值是 JSON 时自动格式化；支持复制 Key / 复制值、删除 key
-- 新建 Key：`POST /api/redis/set` 写入 String（可带 TTL），保存后自动刷新列表
+- 连接管理：host / port / password / 默认 DB、ACL 用户名、TLS；**连接模式支持单机 / 哨兵（Master Name + 多个哨兵地址）/ 集群（多个种子节点）与连接超时（0–120 秒）**，地址自动补默认端口并去重；首屏无连接时显示欢迎引导
+- 命令台：执行原始 Redis 命令（支持引号参数，如 `HSET user:1 name Ada`），结果格式化展示并自动刷新 Key 列表与当前详情
+- 数据库列表：`INFO keyspace` 解析每个 db 的 key 数量（集群模式汇总各主节点 `DBSIZE` 记入 db0）
+- Key 浏览：`SCAN` + pattern、**COUNT（1–1000 可调）与类型过滤**；支持「加载更多」、「**扫描全部 / 停止扫描**」、每行显示类型徽标与 TTL；**勾选 Key（含全选）→ 二次确认批量删除**；**导出当前已加载列表为 CSV / JSON**（CSV 带 BOM）
+- Key 详情：string / hash / list / set / zset / stream，**统一分页加载（「加载更多」）**；超长 String 以 64KB 分段读取（未完整加载前只读、禁用保存，按 UTF-8 字符边界切片不产生乱码）；Stream 额外展示**消费组（XINFO GROUPS / CONSUMERS：消费者、Pending、最后投递 ID、Lag）**
+- **结构化编辑**：Hash 字段增删改；List 头部 / 尾部插入、按索引修改与删除（唯一哨兵值 + LREM，精确删除指定位置、不误删前面重复值）；Set 成员增删；ZSet 成员增改分值（支持 0 分）与删除；Stream 追加（每行 `field=value`）与按消息 ID 删除；**TTL 修改**（快捷 1 分钟 / 10 分钟 / 1 小时 / 1 天 / 7 天、设为永久）；String 保存保留原 TTL
+- 新建 Key：支持 String（`/api/redis/set`，可带 TTL）以及 Hash / List / Set / ZSet / Stream（`/api/redis/edit` 创建），保存后自动打开详情
+- **主机信息**：8 张指标卡（版本 / 角色 / 运行时间 / 连接数 / 内存 / Key 总数与命中率 / OPS / 持久化）、`SLOWLOG GET 30` 慢查询表格（服务不支持时降级为提示）与按分段切换的 INFO 明细
+- 后端：`plugin_redis.go`（连接 / DB / 扫描 / 详情 / 编辑 / 命令台）+ `plugin_redis_ext.go`（连接模式校验与地址归一化、结构化编辑、INFO / SLOWLOG 解析）；`/api/redis/edit` 统一承载 `hset/hdel`、`rpush/lpush/lset/lrem`、`sadd/srem`、`zadd/zrem`、`xadd/xdel`、`expire/persist`；`/api/redis/info` 返回 `sections / summary / slowlog`。离线测试与界面走查使用进程内夹具 `scripts/redisfixture`（miniredis，`go run ./scripts/redisfixture -addr 127.0.0.1:6390`）
 
 ### Docker（`permissions: ["docker"]`）
 
@@ -300,7 +303,8 @@ bun run build:web                  # 前端类型检查 + 构建到 dist/
 | `plugin_consent.go` | 权限授权状态机、授权页接口、授权窗口 |
 | `plugin_sign.go` | 市场条目 Ed25519 签名校验 |
 | `plugin_mysql.go` / `plugin_mysql_admin.go` / `plugin_mysql_ai.go` / `plugin_mysql_ssh.go` | MySQL 插件后端：连接与查询（多语句单连接 / 取消 / 只读 / 超时 / DDL）、对象树与建表改表 / 行编辑 / 导入导出 / 状态进程、AI 动作与流式 / schema 裁剪、SSH 隧道 |
-| `plugin_redis.go` | Redis 插件后端 API |
+| `plugin_redis.go` / `plugin_redis_ext.go` | Redis 插件后端 API：连接（单机 / 哨兵 / 集群 / 超时）、DB 概览、SCAN（COUNT / 类型过滤 / 集群汇总）、Key 详情（分页 / 字符串分段 / Stream 消费组）、结构化编辑、命令台；INFO / SLOWLOG 解析 |
+| `plugin_redis_test.go` / `scripts/redisfixture/` | Redis 离线测试（miniredis 进程内夹具：连接校验、SCAN、分页与中文边界分段、五类编辑、TTL、INFO 解析）与本地演示夹具 |
 | `plugin_mysql_ext_test.go` / `mysql_ext_live_test.go` | MySQL 扩展单测（语句拆分 / 只读判定 / 行 SQL / 列定义 / 加密 / AI 流式）与真实库实时测试（含 SSH 隧道 / 事务 / 导入导出） |
 | `plugin_llm_test.go` / `launcher_home_test.go` | 多模型 CRUD / 加密 / 迁移 / 插件调用权限、启动器首页分组与固定单测 |
 | `host_db.go` / `plugin_storage.go` | 宿主 SQLite（`kite.db`：调度 / 运行记录 / 命令频率 / 插件命令）与每插件独立 SQLite 存储、`safeJoin`、KV / 文档 CAS、dataFs、tmp 清理、卸载数据处置 |
@@ -358,6 +362,8 @@ go test -run TestLive -v .
 `TestLiveDocker` 通过 SSH 连接真实服务器上的 Docker：测试连接、概览、容器列表/详情/日志/监控、镜像列表、数据卷与网络创建删除，并用本地镜像完整跑一遍「创建 → 运行 → exec → 停止 → 启动 → 强制删除」；`TestLiveDockerExt` 在同一主机验证 0.10 扩展能力：TOFU 指纹记录与篡改拒绝、扩展运行参数生效、日志快照/实时跟随流/关键字下载、events 事件流、容器目录浏览/上传/下载/新建目录/删除（含路径穿越与根目录保护）、镜像构建/历史/标签/导出/导入；`TestDockerExtMockServerTCP`（不需真实 Docker）用 mock Engine API 验证 pull / push（`X-Registry-Auth`）/ build（tar 上下文与 `aux.ID`）/ tag / history / export / import / prune（`filters` 与汇总）的流式协议细节。
 
 0.13.0 设置页新增「文件搜索」「后台任务」页签，由 `TestFileSettingsAdminAPI` / `TestScheduleAdminAPI` 覆盖接口校验与权限；e2e 冒烟扩到 **34 项**（新增文件设置保存 / 测试搜索命中最小索引来源、任务空状态与宿主/插件接口权限）；无头 Chrome 走查覆盖索引目录增删、非法路径拦截、通道检测、测试搜索、任务启停 / 立即运行（`--serve` 记 skipped）/ 运行记录 / 二次确认删除。
+
+0.14.0 Redis 插件升级由 `plugin_redis_test.go` 使用进程内 miniredis 离线覆盖（无需真实 Redis）：连接模式校验与地址归一化、SCAN COUNT / 类型过滤、String 分段（含中文多字节边界不截断）、Hash / List / Set / ZSet / Stream 分页、Stream 消费组、全部结构化编辑（含 List 重复值按索引精确删除、ZSet 0 分）、TTL / PERSIST、INFO / SLOWLOG 解析；无头 Chrome 对插件页走查 19 项（类型过滤、扫描全部 / 停止、多类型新建、五类结构化编辑、列表分页、300KB String 分段拼装、TTL 弹窗、主机信息、连接模式表单、CSV / JSON 导出下载），页面无 JS 异常；e2e 冒烟新增 3 项（未声明 `redis` 权限的插件调用 `/api/redis/edit|info|key` 均 403）。
 
 0.11.0 宿主核心子系统由 `plugin_subsystems_test.go` 离线覆盖（cron、SQLite 存储与乐观并发、调度模式/并发/超时/panic/恢复、GitLab 插件 OAuth / 项目接口 / 清单命令 / 设置自更新与禁用清理、命令解析筛选排序、FileIndex 真实格式 Everything HTTP 解析与内置配置、最小索引、桥接契约）；启动器 `>` 命令模式另用无头 Chrome + `mygo` stub 走查（分组补全、Hint、授权候选、过期重授权、内容感知并集、防抖）；真实 MyGo 窗口下验证了 Untrusted + PreloadScript + SQLite 写入 + 隐藏调度窗口执行；0.12.0 在原生 WebView2 中验证：启动器全局图标网格出现 GitLab、`>file:` 经内置绿色版 Everything 命中索引文件、GitLab 插件页完成真实 PKCE OAuth（Mock GitLab）并加载最近项目、`>glb:` 在插件窗口活跃与关闭后（隐藏页）两种路径均返回项目结果；内置 Everything 的配置变更自动重启、实例复用与仅回环监听均已实测。
 

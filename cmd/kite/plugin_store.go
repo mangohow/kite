@@ -63,6 +63,14 @@ type RedisConn struct {
 	Password string `json:"password,omitempty"`
 	DB       int    `json:"db"`
 	TLS      bool   `json:"tls,omitempty"`
+	// Mode 连接模式：standalone（默认）/ sentinel / cluster。
+	Mode string `json:"mode,omitempty"`
+	// MasterName 哨兵模式下的主节点名称。
+	MasterName string `json:"masterName,omitempty"`
+	// Nodes 哨兵地址或集群种子节点（host:port）。
+	Nodes []string `json:"nodes,omitempty"`
+	// TimeoutSec 连接与读写超时（秒），0 表示默认 6 秒。
+	TimeoutSec int `json:"timeoutSec,omitempty"`
 	// HasPassword 仅用于接口响应，告知前端已保存密码（密码本身永不回显）。
 	HasPassword bool `json:"hasPassword,omitempty"`
 }

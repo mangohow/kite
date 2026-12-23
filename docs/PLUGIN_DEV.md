@@ -118,7 +118,7 @@ async function api(path, body, method = body ? "POST" : "GET") {
 | scope | 接口 | 说明 |
 |---|---|---|
 | `mysql` | `/api/mysql/*` | MySQL 连接、库表、查询、DDL、AI 生成 |
-| `redis` | `/api/redis/*` | Redis 连接、DB、扫描、Key 详情、写入、命令台 |
+| `redis` | `/api/redis/*` | Redis 连接（单机 / 哨兵 / 集群）、DB 概览、SCAN、Key 详情（分页 / 分段 / 消费组）、结构化编辑、INFO / 慢查询、命令台 |
 | `docker` | `/api/docker/*` | Docker 连接（SSH / TCP·TLS）、概览、容器 / 镜像 / 数据卷 / 网络、日志 / 监控 / exec |
 | `llm` | `GET /api/llm/models`、`POST /api/llm/chat` | 调用宿主「设置 → 大模型」里配置的模型；拿不到 API Key / Base URL，也不能改配置 |
 | `kv` | `/api/kv/*` | **默认授予**，每插件独立 KV 存储 |
@@ -166,6 +166,16 @@ await api("/api/plugin/settings", { values: { greeting: "晚上好" } });  // PO
 - `POST /api/settings/files/test`：检测索引通道（`{channels:{everything,bundled,es,roots}}`）；带 `query` 时按已保存配置真实搜索并返回 `{ok, source:"everything"|"es"|"bundled"|"minimal", results}`。
 - `GET /api/schedules`：插件后台任务列表（触发规则、payload 预览、启用状态、下次运行、上次运行、插件可用性、状态统计）。
 - `POST /api/schedules/toggle` `{pluginId, code, enabled}`；`POST /api/schedules/run` `{pluginId, code}`（同步执行一次任务并记录，返回 `{status, error, durationMs}`，不改变下次计划时间）；`POST /api/schedules/delete` `{pluginId, code}`（删除任务定义与运行记录）；`GET /api/schedules/runs?pluginId=&code=&limit=`。
+
+### Redis 接口（`redis` scope）
+
+- `GET/POST/DELETE /api/redis/conns`：连接列表 / 保存（`mode`、`masterName`、`nodes`、`timeoutSec`、`tls`、`username`）/ 删除；密码加密保存且不回显。
+- `POST /api/redis/test`、`/api/redis/databases`、`/api/redis/scan`（`pattern`、`cursor`、`count`、`type` → `keys / cursor / truncated`）、`/api/redis/cmd`（原始命令 + 引号参数）。
+- `POST /api/redis/key`：Key 详情，统一分页参数 `offset` / `cursor` / `limit` / `start`；String 默认 64KB 分段并返回 `loaded / hasMore`；Stream 返回 `groups`（消费组与消费者）。
+- `POST /api/redis/set`：写入 String（`ttl` 秒，`keepTTL: true` 保留原过期时间）。
+- `POST /api/redis/edit`：结构化编辑 `{key, op, ...}`；`op` 支持 `hset`（field/value）、`hdel`（field）、`rpush`/`lpush`（value）、`lset`（index/value）、`lrem`（index）、`sadd`/`srem`（member）、`zadd`（member/score）、`zrem`（member）、`xadd`（fields 对象）、`xdel`（id）、`expire`（ttl 秒）、`persist`。
+- `POST /api/redis/delete {keys:[...]}` 批量删除；`POST /api/redis/info` 返回 `sections / summary / slowlog`。
+- 本地离线调试：`go run ./scripts/redisfixture -addr 127.0.0.1:6390` 启动进程内 Redis（miniredis）并写入演示数据。
 
 ### 通用能力 API（按 scope 授权）
 

@@ -608,6 +608,14 @@ async function main() {
       body: { prompt: "hi" },
     });
     check(llmChatDeny.status === 403, "未声明 llm 权限的插件调用 chat 被拒绝", `HTTP ${llmChatDeny.status}`);
+    for (const redisPath of ["/api/redis/edit", "/api/redis/info", "/api/redis/key"]) {
+      const redisDeny = await httpJSON(`${hostBase}${redisPath}`, {
+        method: "POST",
+        token: demoAToken,
+        body: { connId: "x" },
+      });
+      check(redisDeny.status === 403, `未声明 redis 权限的插件调用 ${redisPath} 被拒绝`, `HTTP ${redisDeny.status}`);
+    }
 
     // ---- 11. 设置页「文件搜索」与「后台任务」 ----
     const searchRoot = path.join(tmp, "search-root-e2e");

@@ -1,8 +1,8 @@
 {
   "id": "redis",
   "name": "Redis",
-  "version": "0.3.0",
-  "description": "连接 Redis，浏览数据库、Key 列表与各类型的值",
+  "version": "0.4.0",
+  "description": "连接 Redis（单机 / 哨兵 / 集群），浏览与结构化编辑各类 Key，查看 INFO 与慢查询",
   "author": "Kite",
   "permissions": ["redis"],
   "commands": [

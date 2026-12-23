@@ -269,9 +269,10 @@ button, input, select { font: inherit; color: inherit; }
   padding: 8px 10px;
   border-bottom: 1px solid var(--border);
 }
-.keys-table th:nth-child(1) { width: auto; }
-.keys-table th:nth-child(2) { width: 74px; }
-.keys-table th:nth-child(3) { width: 62px; }
+.keys-table th:nth-child(1) { width: 36px; }
+.keys-table th:nth-child(2) { width: auto; }
+.keys-table th:nth-child(3) { width: 74px; }
+.keys-table th:nth-child(4) { width: 62px; }
 .keys-table td {
   padding: 7px 10px;
   border-bottom: 1px solid var(--border);
@@ -612,4 +613,124 @@ button, input, select { font: inherit; color: inherit; }
   border: 1px solid var(--border);
   border-radius: 4px;
   padding: 0 4px;
+}
+
+/* ========== 0.4.0：扫描增强 / 结构化编辑 / INFO 面板 ========== */
+[hidden] { display: none !important; }
+
+/* ---------- filter bar ---------- */
+.filterbar { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; margin-top: -2px; }
+.fb-item { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+.fb-item select, .fb-item input, .mini-select {
+  height: 28px; border: 1px solid var(--border-2); background: var(--panel); border-radius: 7px;
+  padding: 0 8px; font-size: 12px; outline: none; color: var(--text);
+}
+.fb-item input { width: 68px; font-variant-numeric: tabular-nums; }
+.fb-item select:focus, .fb-item input:focus, .mini-select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.filterbar .spacer { flex: 1; }
+.checked-info { font-size: 12px; color: var(--muted); }
+.btn.confirming { background: var(--danger); color: #fff; border-color: transparent; }
+.btn.confirming:hover { background: var(--danger); filter: brightness(1.05); }
+
+.keys-table td.col-chk, .keys-table th.col-chk { padding-left: 10px; padding-right: 2px; text-align: center; }
+.keys-table th.col-chk input, .keys-table td.col-chk input {
+  width: 14px; height: 14px; accent-color: var(--accent); cursor: pointer; margin: 0; vertical-align: middle;
+}
+.conn-mode {
+  margin-left: 5px; font-size: 10px; font-weight: 500; color: var(--accent); background: var(--accent-soft);
+  padding: 0 5px; border-radius: 999px; line-height: 16px; vertical-align: 1px;
+}
+
+/* ---------- detail editor ---------- */
+.value-box.editor {
+  width: 100%; min-height: 160px; resize: vertical; line-height: 1.55; outline: none; display: block;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12.5px; color: var(--text); background: var(--code);
+}
+.value-box.editor:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.value-box.editor[readonly] { opacity: 0.85; }
+.edit-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
+.hint-inline { font-size: 11.5px; color: var(--faint); line-height: 1.5; }
+.add-row { display: flex; align-items: center; gap: 6px; margin-bottom: 9px; flex-wrap: wrap; }
+.add-row input, .add-row textarea {
+  height: 30px; border: 1px solid var(--border-2); background: var(--panel); border-radius: 7px;
+  padding: 0 9px; font-size: 12px; outline: none; color: var(--text); min-width: 0; flex: 1;
+}
+.add-row textarea { height: auto; padding: 6px 9px; resize: vertical; line-height: 1.45; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+.add-row input:focus, .add-row textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.add-row input.score-input { flex: none; width: 96px; }
+.stream-add { align-items: flex-start; }
+.stream-add textarea { flex: 1; }
+.btn.tiny { padding: 1px 6px; font-size: 11px; border-radius: 6px; }
+.edit-table td, .edit-table th { padding: 6px 8px; }
+.edit-table th { font-size: 11px; }
+.edit-table th.ops, .edit-table td.ops { width: 128px; text-align: right; white-space: nowrap; }
+.hash-table th:nth-child(1) { width: 30%; }
+.zset-table th:nth-child(1) { width: 44px; }
+.zset-table th:nth-child(3) { width: 96px; }
+.cell-input {
+  width: 100%; border: 1px solid var(--accent); background: var(--panel); border-radius: 6px;
+  padding: 3px 6px; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12px;
+  outline: none; color: var(--text);
+}
+.li-input { flex: 1; min-width: 0; }
+.list-item .row-ops { display: flex; align-items: center; gap: 3px; flex: none; }
+.tag-x { border: 0; background: transparent; color: var(--faint); cursor: pointer; font: inherit; line-height: 1; padding: 0 0 0 4px; border-radius: 4px; }
+.tag-x:hover { color: var(--danger); }
+.more-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 9px; font-size: 11.5px; color: var(--muted); }
+.more-row.done { color: var(--faint); justify-content: flex-start; }
+.stream-id { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.consumer-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.consumer-chip {
+  font-size: 10.5px; padding: 0 5px; border-radius: 999px; background: var(--panel-2);
+  border: 1px solid var(--border); color: var(--muted);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+.group-table td { font-size: 12px; }
+.group-table th:nth-child(1) { width: 86px; }
+.group-table th:nth-child(3) { width: 64px; }
+.group-table th:nth-child(4) { width: 140px; }
+.group-table th:nth-child(5) { width: 46px; }
+.mono-cell { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 11px; white-space: nowrap; }
+.ttl-quick { display: flex; gap: 6px; flex-wrap: wrap; margin-top: -4px; margin-bottom: 4px; }
+
+/* ---------- modal tweaks ---------- */
+.modal { max-height: calc(100vh - 24px); overflow-y: auto; }
+.modal.xwide { width: 780px; max-width: calc(100vw - 28px); }
+.modal-head-actions { display: flex; align-items: center; gap: 6px; }
+.field select, .field textarea {
+  border: 1px solid var(--border-2); background: var(--panel); border-radius: 8px; padding: 7px 10px;
+  font-size: 13px; outline: none; width: 100%; font-family: inherit; color: var(--text);
+}
+.field select { height: 34px; padding: 0 8px; }
+.field select:focus, .field textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.field input:disabled, .field select:disabled { opacity: 0.55; }
+#fNodes { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12px; resize: vertical; }
+
+/* ---------- info modal ---------- */
+.info-body { display: flex; flex-direction: column; gap: 14px; }
+.info-loading { padding: 26px; text-align: center; color: var(--muted); font-size: 12.5px; }
+.info-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.info-card { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); min-width: 0; }
+.info-card span { font-size: 10.5px; color: var(--faint); letter-spacing: 0.03em; }
+.info-card b { font-size: 13.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.info-card em { font-style: normal; font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.info-block { display: flex; flex-direction: column; gap: 8px; }
+.info-block-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.info-block-head b { font-size: 12.5px; font-weight: 650; }
+.info-block-head span { font-size: 11px; color: var(--faint); }
+.small-scroll { max-height: 210px; }
+.info-chips { display: flex; gap: 5px; flex-wrap: wrap; }
+.chip { border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); border-radius: 999px; padding: 2px 10px; font-size: 11.5px; cursor: pointer; }
+.chip:hover { color: var(--text); border-color: var(--border-2); }
+.chip.active { background: var(--accent-soft); color: var(--accent); border-color: transparent; font-weight: 600; }
+.info-table td.k { width: 38%; }
+.slow-table td { padding: 6px 8px; }
+.slow-table th:nth-child(1) { width: 112px; }
+.slow-table th:nth-child(2) { width: 78px; }
+.slow-table th:nth-child(4) { width: 140px; }
+.slow-table td.v { word-break: break-all; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 11.5px; }
+
+@media (max-width: 900px) {
+  .info-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .search-field { width: 170px; }
 }

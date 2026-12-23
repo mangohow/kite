@@ -1,6 +1,6 @@
 # Kite 路线图
 
-> 状态基线：**0.13.0** — 启动器（首页图标网格 + `>` 命令补全 + 不透明度/壁纸）+ 五页签设置页（快捷键 / 外观 / **文件搜索** / **后台任务** / 大模型）+ 热加载插件系统 + 插件市场 + 宿主多模型管理 + **插件宿主核心子系统**（每插件独立 SQLite 存储、Preload `window.utools` 桥接、后台定时任务与隐藏页执行、`>` 命令 / FileIndex）+ **GitLab 出厂插件**（OAuth 授权、项目搜索、`glb` 清单命令）+ **内置绿色版 Everything + ES**（免安装文件搜索）+ MySQL 全面升级 + Docker（实时日志/事件、容器文件、镜像工作流、扩展运行参数、批量清理、连接安全）+ Redis；CI 含前端 e2e 冒烟（`--serve` + 无头 Chrome/CDP）。
+> 状态基线：**0.14.0** — 启动器（首页图标网格 + `>` 命令补全 + 不透明度/壁纸）+ 五页签设置页（快捷键 / 外观 / 文件搜索 / 后台任务 / 大模型）+ 热加载插件系统 + 插件市场 + 宿主多模型管理 + **插件宿主核心子系统**（每插件独立 SQLite 存储、Preload `window.utools` 桥接、后台定时任务与隐藏页执行、`>` 命令 / FileIndex）+ **GitLab 出厂插件**（OAuth 授权、项目搜索、`glb` 清单命令）+ **内置绿色版 Everything + ES**（免安装文件搜索）+ MySQL 全面升级 + Docker（实时日志/事件、容器文件、镜像工作流、扩展运行参数、批量清理、连接安全）+ **Redis 深度能力（0.4.0：单机/哨兵/集群、扫描增强、五类结构化编辑与 TTL、String 分段、Stream 消费组、INFO / 慢查询）**；CI 含前端 e2e 冒烟（`--serve` + 无头 Chrome/CDP）。
 > 下表按「不补就会挡路」到「锦上添花」排序。
 
 ## P0 — 正确性 / 安全 / 可交付
@@ -48,11 +48,21 @@
 
 ## P1 — Redis 插件
 
-- [x] 原始命令台（可写所有类型，支持引号参数）；待做：结构化编辑 hash/list/set/zset 与 TTL 修改。
-- [x] 命令控制台；待做：INFO 面板（内存、连接、慢查询）。
-- [x] 连接：ACL 用户名、TLS；待做：cluster / sentinel、超时设置。
-- [ ] 扫描增强：COUNT 可调、停止扫描、按类型过滤、批量删除、导出。
-- [ ] Key 详情支持 stream 分组 / 消费组与超长值的分段加载。
+- [x] 原始命令台（可写所有类型，支持引号参数）。
+- [x] 结构化编辑 hash / list / set / zset / stream 与 TTL 修改（0.14.0）。
+- [x] 命令控制台；INFO 面板（内存、连接、慢查询）（0.14.0 主机信息：8 指标卡 + SLOWLOG + 分段 INFO）。
+- [x] 连接：ACL 用户名、TLS；cluster / sentinel 与超时设置（0.14.0）。
+- [x] 扫描增强：COUNT 可调、停止扫描、按类型过滤、批量删除、导出（0.14.0）。
+- [x] Key 详情支持 stream 分组 / 消费组与超长值的分段加载（0.14.0）。
+
+## P1 — Redis 插件 0.4.0 深度能力（0.14.0）
+
+- [x] **连接模式**：`RedisConn` 新增 `mode`（standalone / sentinel / cluster）、`masterName`、`nodes`、`timeoutSec`；`openRedis` 返回 `redis.UniversalClient`（Failover / Cluster / 单机），超时 0–120 秒；保存校验（哨兵需主节点名与地址、集群需种子节点且 DB 归零）、地址归一化（补默认端口 / 去重 / 去协议前缀）；测试连接复用已保存密码与模式；集群 DB 概览汇总各主节点 DBSIZE，集群扫描逐主节点完整 SCAN（单次上限 2000 并标记截断）；连接表单模式切换联动字段。
+- [x] **扫描增强**：`/api/redis/scan` 支持 `count`（1–1000）与 `type` 过滤（连续扫描最多 20 轮直到命中或扫完）、去重、`truncated`；界面支持类型下拉、COUNT 输入、「扫描全部 / 停止扫描」、行勾选与全选、`已选 n 个`、批量删除二次确认（4 秒自动复位）、导出当前列表为 CSV（BOM + 引号转义）或 JSON。
+- [x] **Key 详情增强**：`/api/redis/key` 统一分页——hash / set 游标（HSCAN / SSCAN）、list / zset 偏移（LRANGE / ZRANGE）、stream 按消息 ID 翻页（`nextStart` 独占游标）；String 默认 64KB 分段（GETRANGE + STRLEN，`loaded / hasMore`，`trimIncompleteUTF8` 保证多字节字符不被截断）；Stream 返回 `groups`（XINFO GROUPS + CONSUMERS：消费者、Pending、最后投递 ID、Lag）；前端各类型「加载更多」、String 未完整加载时只读、加载完整后可编辑，JSON 格式化 / 保存保留原 TTL。
+- [x] **结构化编辑**：`/api/redis/edit` 统一入口——`hset/hdel`、`rpush/lpush/lset/lrem`（哨兵 + LREM 按索引精确删除）、`sadd/srem`、`zadd/zrem`（score 指针字段支持 0 分）、`xadd/xdel`、`expire/persist`；`/api/redis/set` 支持 `keepTTL`；界面行内编辑 / 添加 / 删除、TTL 弹窗（快捷 5 档 + 设为永久）、新建 Key 支持 6 种类型。
+- [x] **主机信息**：`/api/redis/info` 返回 `sections`（INFO 分段有序键值）、`summary`（版本 / 模式 / 角色 / 运行时间 / 连接数 / 内存 / Key 总数 / 命中率 / OPS / 持久化 / 碎片率）与 `slowlog`（SLOWLOG GET 30 + LEN，不支持时降级提示）；弹窗 8 张指标卡 + 慢查询表 + 分段切换 INFO 明细 + 刷新。
+- [x] **测试与验证**：`plugin_redis_test.go` 用 miniredis 进程内夹具覆盖连接校验、SCAN、分页、字符串分段（ASCII 与中文边界）、消费组、全部编辑操作、TTL、INFO 解析与 API；`scripts/redisfixture` 本地演示夹具；无头 Chrome 19 项界面走查（截图 `redis-overview.png` / `redis-hash-edit.png` / `redis-stream.png` / `redis-info.png` / `redis-conn-modal.png` / `redis-ttl.png`）；e2e 新增 `/api/redis/edit|info|key` 权限拒绝断言。
 
 ## P1 — Docker 插件
 
@@ -108,7 +118,7 @@
 
 ## 建议的下一步（顺序）
 
-1. 宿主核心子系统后续：更多 OAuth 服务插件、后台任务编辑 / 新建入口；Docker Compose / 多主机视图 / Windows npipe / Docker Context / Swarm / 终端审计；Redis 全类型结构化编辑（hash / list / set / zset / stream）、INFO 面板、批量删除与导出；MySQL 外键页签、ER 图、手动事务按钮、大表后台导出。
+1. 宿主核心子系统后续：更多 OAuth 服务插件、后台任务编辑 / 新建入口；Docker Compose / 多主机视图 / Windows npipe / Docker Context / Swarm / 终端审计；MySQL 外键页签、ER 图、手动事务按钮、大表后台导出。
 2. 启动器：剪贴板历史、文件搜索、窗口切换、主题细化（浅 / 深 / 壁纸模糊度）与多语言。
 3. 插件生态：市场分类、SDK 模板、启动器本体窗口 e2e 冒烟。
 4. 工程化：应用图标 / 代码签名、自动更新（mygo updater）与发布流程。
