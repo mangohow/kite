@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>使用文档 — Kite</title>
+    <meta name="description" content="Kite 使用文档：安装与首次启动、启动器与 > 命令、插件管理与权限、插件市场、备忘录、JSON 编辑器、MySQL / Redis / Docker / GitLab、设置页、文件搜索与常见问题。" />
+    <meta name="theme-color" content="#080b14" />
+    <link rel="icon" type="image/png" href="assets/icon.png" />
+    <link rel="stylesheet" href="assets/site.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="kiteLogo" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#5b8cff" />
+          <stop offset="1" stop-color="#8a5cff" />
+        </linearGradient>
+      </defs>
+    </svg>
+
+    <header class="site-head">
+      <div class="container head-in">
+        <a class="brand" href="index.html" aria-label="Kite 首页">
+          <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="url(#kiteLogo)" /><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="7" /></svg>
+          Kite <small>Windows</small>
+        </a>
+        <button class="nav-toggle" type="button" aria-label="打开导航菜单" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+        </button>
+        <nav class="nav" aria-label="主导航">
+          <a href="index.html">首页</a>
+          <a href="market.html">插件应用市场</a>
+          <a href="docs.html" class="active">使用文档</a>
+          <a href="dev.html">开发者文档</a>
+        </nav>
+        <div class="head-actions">
+          <a class="btn btn-primary btn-sm" href="index.html#download">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" /></svg>
+            下载
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <section class="page-hero">
+      <div class="container">
+        <div class="crumb"><a href="index.html">首页</a><span class="sep">/</span><span>使用文档</span></div>
+        <h1>使用文档</h1>
+        <p class="lead">从安装到高效使用 Kite 的全部说明：启动器与 <code style="font-family: var(--mono)">&gt;</code> 命令、插件与权限、六款出厂插件、设置页与文件搜索。</p>
+        <div class="hero-chips">
+          <span>版本 v0.16.1</span>
+          <span>Windows 10 / 11 x64</span>
+          <span>约 5 分钟上手</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="container doc-layout">
+      <aside class="toc" aria-label="文档目录">
+        <h4>目录</h4>
+        <ul>
+          <li><a href="#install">安装与首次启动</a></li>
+          <li><a href="#launcher">启动器基础</a></li>
+          <li><a href="#commands">命令模式 &gt;</a></li>
+          <li><a href="#plugins">插件管理与权限</a></li>
+          <li><a href="#market-guide">插件应用市场</a></li>
+          <li><a href="#notes">备忘录</a></li>
+          <li><a href="#json">JSON 编辑器</a></li>
+          <li><a href="#mysql">MySQL</a></li>
+          <li><a href="#redis">Redis</a></li>
+          <li><a href="#docker">Docker</a></li>
+          <li><a href="#gitlab">GitLab</a></li>
+          <li><a href="#settings">设置页</a></li>
+          <li><a href="#file-search">文件搜索</a></li>
+          <li><a href="#data">数据与隐私</a></li>
+          <li><a href="#faq">常见问题</a></li>
+        </ul>
+        <div class="toc-group">
+          <div class="toc-links">
+            <a href="dev.html">开发者文档 →</a>
+            <a href="market.html">插件应用市场 →</a>
+            <a href="index.html#download">下载安装包 →</a>
+          </div>
+        </div>
+      </aside>
+
+      <article class="prose">
+        <h2 id="install">安装与首次启动</h2>
+        <p>Kite 当前提供 Windows x64 安装包，文件名形如 <code>kite-setup-0.16.1-amd64.exe</code>，约 10.2 MB。可在<a href="index.html#download">首页下载区</a>获取并校验 SHA-256。</p>
+        <ol class="steps">
+          <li><strong>运行安装向导</strong>：双击安装包按提示完成安装。安装器为 NSIS 向导，不需要预装任何运行时。</li>
+          <li><strong>启动 Kite</strong>：首次启动会把出厂插件复制到 <code>%APPDATA%\kite\plugins\</code>，并在系统托盘创建图标（托盘菜单含「打开启动器 / 插件管理 / 快捷键设置 / 退出 Kite」）。</li>
+          <li><strong>按下全局快捷键</strong>：未自定义时，Kite 依次尝试注册 <code>Alt+Shift+Space</code>、<code>Ctrl+Alt+Space</code>、<code>Alt+Space</code>、<code>Ctrl+Shift+Space</code>，实际生效的组合显示在启动器右上角。点击右上角按键提示，或在启动器输入 <code>设置</code> / <code>settings</code>，都可以打开设置页录制自己的快捷键。</li>
+        </ol>
+        <div class="callout">
+          <svg class="co-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8h.01M11 12h1v4h1" /></svg>
+          <p>如果快捷键发生冲突被回退，启动时会发出一条静音系统通知；设置页的快捷键卡片也会给出提示与当前生效组合。</p>
+        </div>
+
+        <h2 id="launcher">启动器基础</h2>
+        <p>启动器是无边框、置顶、不占任务栏的窗口，默认显示在光标所在屏幕从上往下约三分之一处，失焦自动隐藏。</p>
+        <div class="feature-grid">
+          <div class="feature-item">
+            <h4><span class="dot"></span>首页图标网格</h4>
+            <p>空查询时按「最近使用 / 已固定 / 工具与插件」分区展示大图标；右键图标可固定或取消固定，用方向键与回车操作。</p>
+          </div>
+          <div class="feature-item">
+            <h4><span class="dot"></span>输入即筛选</h4>
+            <p>结果按「最近使用 / 命令 / 插件 / 应用 / 网页」分组，命中文字高亮；应用支持拼音全拼与首字母（<code>wx</code> → 微信），并按使用频率排序。</p>
+          </div>
+          <div class="feature-item">
+            <h4><span class="dot"></span>随手算一算</h4>
+            <p>直接输入算式即可计算，例如 <code>12*(3+4)</code>；没有本地结果时会兜底提供「在浏览器中搜索」。</p>
+          </div>
+          <div class="feature-item">
+            <h4><span class="dot"></span>内置入口</h4>
+            <p>输入 <code>插件</code> / <code>plugin</code> 打开插件管理，<code>设置</code> / <code>settings</code> 打开设置页，<code>大模型</code> / <code>llm</code> 直达模型设置。</p>
+          </div>
+        </div>
+        <p>常用按键：<code>↑</code> <code>↓</code> 选择，<code>Enter</code> 或鼠标单击执行，<code>Esc</code> 收起窗口。</p>
+
+        <h2 id="commands">命令模式 &gt;</h2>
+        <p>输入 <code>&gt;</code> 进入命令模式：先列出全部命令，继续输入前缀（如 <code>&gt;fi</code>）收窄，输入冒号或空格进入参数模式。参数模式下列表请求带 140ms 防抖，过期响应会自动丢弃。</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>输入</th><th>作用</th><th>列表项默认动作</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>&gt;file:关键词</code></td><td>搜索本地文件，小字显示路径与大小</td><td>打开文件（可执行文件为「运行」）；右侧另有「在文件夹中打开」「复制路径」</td></tr>
+              <tr><td><code>&gt;dir:关键词</code></td><td>只搜索文件夹</td><td>打开文件夹；右侧另有「在文件夹中打开」「复制路径」</td></tr>
+              <tr><td><code>&gt;memo:关键词</code></td><td>搜索备忘录标题与正文</td><td>打开备忘录并定位到该条笔记；右侧另有「复制内容」</td></tr>
+              <tr><td><code>&gt;glb:关键词</code></td><td>搜索 GitLab 项目</td><td>在浏览器打开项目；右侧另有「复制地址」</td></tr>
+              <tr><td><code>file 简历</code></td><td>关键词 + 空格同样进入参数模式</td><td>同 <code>file</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="bullets">
+          <li><strong>鼠标单击列表项与按 Enter 是同一个事件</strong>，触发该项的默认动作；点击右侧按钮触发各自动作。</li>
+          <li><code>Tab</code> / <code>Shift+Tab</code> 可在默认动作与右侧按钮之间切换焦点，再按 <code>Enter</code> 触发。</li>
+          <li>复制类动作会保持启动器打开并在结果区给出反馈；打开类动作成功后启动器自动收起。</li>
+          <li>插件命令未授权时，启动器会先展示「授权 XX」候选，授权成功后自动加载列表。</li>
+        </ul>
+        <p>新插件接入这套结果列表不需要修改 Go 代码，详见<a href="dev.html#command-list">开发者文档 · 命令结果列表协议</a>。</p>
+
+        <h2 id="plugins">插件管理与权限</h2>
+        <p>在启动器搜索 <code>插件</code> 或 <code>plugin</code> 进入插件管理页。插件存放在用户目录 <code>%APPDATA%\kite\plugins\&lt;id&gt;\</code>，与主程序分离；新增、修改、删除插件目录或文件后约 350ms 自动热加载，<strong>无需重启 Kite</strong>。</p>
+        <h3>管理页可以做什么</h3>
+        <ul class="bullets">
+          <li>查看已安装插件的版本、权限标签、命令数量、作者与来源（出厂 / 市场 / 上传 / 本地开发）。</li>
+          <li><strong>授权并打开 / 重新授权</strong>：声明了权限的插件首次打开（或权限清单变化）会先弹出独立授权窗口，逐项说明每个权限的用途；拒绝记为「已拒绝」，未获授权的插件调用任何接口都返回 403。</li>
+          <li><strong>设置 / 禁用 / 卸载</strong>：设置弹窗由 <code>plugin.json</code> 的 <code>settings[]</code> 自动渲染；禁用后插件从启动器隐藏、已开窗口关闭，但数据保留。</li>
+          <li><strong>恢复出厂插件</strong>：重新覆盖安装随包提供的六款插件；主动卸载过的插件不会在升级时自动装回。</li>
+          <li><strong>本地开发绑定</strong>：把某个插件 id 指向本机源码目录（含 <code>plugin.json</code>），保存后即热加载，绑定期间不会被市场版本覆盖。</li>
+          <li><strong>从本地 zip 安装</strong>：由你主动选择，不强制签名；安装后同样需要权限授权。</li>
+        </ul>
+        <div class="callout">
+          <svg class="co-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v8m0 4h.01" /><circle cx="12" cy="12" r="9" /></svg>
+          <p>已打开的插件窗口检测到插件更新时，会在顶部显示「插件已更新，点击刷新」提示条，不会强制刷新打断你的输入。被删除或被禁用的插件，其窗口会自动关闭。</p>
+        </div>
+
+        <h2 id="market-guide">插件应用市场</h2>
+        <p>Kite 的插件市场是<strong>纯静态</strong>的：一份 <code>registry.json</code> 加上各个插件的 zip 包，放在任何支持 HTTPS 的静态托管上即可。在插件管理页的「插件市场」区块填入地址与发布者公钥后使用：</p>
+        <ol class="steps">
+          <li>在 <code>registry.json</code> 地址中填写市场源地址并保存。</li>
+          <li>在「发布者签名公钥」填入一个或多个 Ed25519 公钥（逗号分隔）——没有公钥时市场安装会被拒绝。</li>
+          <li>点击「刷新市场」：有更新的插件会显示版本对比与「更新到 vX」，可单条更新、全部更新，或回滚到历史版本。</li>
+        </ol>
+        <ul class="bullets">
+          <li><strong>强制签名校验</strong>：条目必须同时给出 <code>sha256</code> 与 <code>signature</code>（对 <code>&lt;id&gt;\n&lt;version&gt;\n&lt;sha256&gt;</code> 的 Ed25519 签名）。签名或摘要不匹配一律拒绝安装。</li>
+          <li><strong>可回滚</strong>：每次市场安装 / 更新前自动备份旧版本，每个插件保留最近 3 份。</li>
+          <li><strong>安装安全</strong>：下载后校验摘要、核对 <code>plugin.json</code> 的 <code>id</code> 与市场条目一致、拒绝 zip-slip 路径，再原子替换插件目录并触发热加载。</li>
+        </ul>
+        <p>想发布自己的插件？请阅读<a href="dev.html#publish">开发者文档 · 打包与发布到市场</a>，或直接浏览<a href="market.html">插件应用市场页</a>。</p>
+
+        <h2 id="notes">备忘录</h2>
+        <p>打开方式：在启动器输入 <code>备忘录</code>，或在插件管理中点击「备忘录」。首次打开会自动创建一条欢迎笔记。</p>
+        <h3>界面与编辑</h3>
+        <ul class="bullets">
+          <li>三栏布局：左侧是「新建备忘录」、搜索框与笔记列表（置顶标记、摘要、时间）；右侧是标题与正文编辑区。</li>
+          <li><strong>行号与当前行高亮</strong>：正文左侧显示逻辑行号，数字与每条逻辑行的首行对齐；一行太长自动换行时仍然只占用一个行号，光标所在行会在行号栏高亮并显示左侧指示条。</li>
+          <li>标题下方显示「更新于 时间 · 字数 · 行数」。</li>
+          <li><strong>自动保存</strong>：输入停止 380ms 后写入插件私有存储，顶栏显示「保存中… / 已保存」；<code>Ctrl+S</code> 立即保存。</li>
+          <li><code>Ctrl+N</code> 新建备忘录；支持置顶 / 取消置顶、搜索高亮、复制内容、二次确认删除（4 秒内再次点击确认）。</li>
+        </ul>
+        <h3>和启动器联动</h3>
+        <ul class="bullets">
+          <li>输入 <code>&gt;memo:关键词</code>（或 <code>memo 关键词</code>）搜索标题和正文，列表展示标题、置顶 / 更新时间 / 摘要。</li>
+          <li>单击或 Enter 执行默认动作「打开」：唤起备忘录窗口并定位到该条笔记。</li>
+          <li>点击「复制内容」把正文写入系统剪贴板，启动器保持打开并提示已复制。</li>
+        </ul>
+
+        <h2 id="json">JSON 编辑器</h2>
+        <p>打开方式：启动器输入 <code>JSON</code> 或 <code>json</code>。编辑器基于随插件打包的 CodeMirror 5，完全离线运行，不依赖任何外网 CDN；文档与表达式会自动保存并在下次打开时恢复。</p>
+        <h3>编辑与校验</h3>
+        <ul class="bullets">
+          <li>自动闭合括号与引号，在 <code>{}</code> / <code>[]</code> 中间换行自动展开缩进。</li>
+          <li><strong>自动补全</strong>：在对象键位置输入 <code>"</code> 自动弹出候选（优先当前文档已有键，其次常用键），支持输入过滤、上下键选择、回车或点击接受；值位置补全 <code>true / false / null</code>；<code>Ctrl+Space</code> 手动触发。</li>
+          <li><strong>语法检测</strong>：输入时实时校验，顶部状态胶囊显示「JSON 合法」或具体错误；错误行高亮，并用中文说明原因与行列位置。</li>
+          <li><strong>折叠 / 展开</strong>：折叠栏箭头逐块折叠，或使用工具栏「折叠」「展开」一次性处理全部。</li>
+          <li>工具栏还提供「格式化」「粘贴」「清空」（可撤销）。</li>
+        </ul>
+        <h3>变换并复制</h3>
+        <ul class="bullets">
+          <li><strong>压缩并复制</strong>：输出单行 JSON。</li>
+          <li><strong>转义并复制</strong>：压缩后转义引号与反斜杠，不含首尾引号，适合嵌入代码字符串。</li>
+          <li><strong>转 XML 并复制</strong>：自动附带 <code>&lt;?xml version="1.0" encoding="UTF-8"?&gt;</code>，属性映射为 <code>@attr</code>、文本映射为 <code>#text</code>、数组按单数标签展开（<code>items → item</code>），单键根对象直接作为根标签。</li>
+        </ul>
+        <h3>this 表达式侧栏</h3>
+        <p>底部输入框写一个以 <code>this</code> 开头的表达式，右侧实时显示结果、类型摘要与字数，并可一键复制结果。例如：</p>
+        <div class="code-block"><div class="code-bar"><span>this 表达式示例</span></div><pre><code>this.address
+this.username
+this.tags.length
+this.profile.roles.length
+this.items[0].name
+Object.keys(this)
+JSON.stringify(this.tags, null, 2)</code></pre></div>
+        <p>表达式由自研的安全子集解析器求值，<strong>不使用 eval / new Function</strong>，兼容插件页的严格 CSP：支持 <code>this</code>、<code>.prop</code> / <code>?.prop</code>、<code>[expr]</code>、<code>.length</code>、<code>Object.keys / values / entries</code>、<code>JSON.stringify</code>、<code>Array.isArray</code>、只读字符串 / 数组方法、算术与比较逻辑运算，并屏蔽 <code>__proto__</code> / <code>constructor</code> 等危险属性。</p>
+
+        <h2 id="mysql">MySQL</h2>
+        <ul class="bullets">
+          <li><strong>连接</strong>：直连、TLS（跳过或校验证书）、SSH 隧道（密码或本机私钥路径）；MySQL 密码与 SSH 密码分别加密保存，接口只返回是否已设置，编辑时留空保持不变。</li>
+          <li><strong>SQL 编辑器</strong>：行号、语法高亮、自动补全（关键字 / 函数 / 当前库表与列）、<code>Ctrl+Space</code> 触发补全、<code>Ctrl+Shift+F</code> 格式化、<code>Ctrl+/</code> 切换注释、多查询标签（双击重命名）、选中片段执行，编辑内容自动保存。</li>
+          <li><strong>执行与结果</strong>：<code>Ctrl+Enter</code> 执行；多语句一次执行（共享同一连接，<code>START TRANSACTION … COMMIT/ROLLBACK</code>、会话变量与 <code>USE</code> 保持一致）；超时可选 30 秒 / 60 秒 / 5 分钟 / 10 分钟；支持取消执行与只读模式；<code>DROP / TRUNCATE</code> 和无 <code>WHERE</code> 的 <code>UPDATE / DELETE</code> 执行前二次确认。</li>
+          <li><strong>结果面板</strong>：列排序与筛选、继续加载更多行、区分 <code>NULL</code> 与空字符串、单元格详情（文本 / JSON 美化 / 十六进制）、复制或导出为 TSV / JSON / CSV / Markdown / INSERT 语句与文件。</li>
+          <li><strong>对象与结构</strong>：库 → 表 / 视图 / 存储过程 / 函数 / 触发器 / 事件分组；按条件打开表；表结构弹窗分「列 / 索引 / 建表语句」，可增删改列与索引；新建 / 重命名 / 清空 / 删除表与视图；新建 / 删除数据库。</li>
+          <li><strong>行编辑</strong>：可直接新增、编辑、删除行（主键定位，无主键表按整行原值定位）。</li>
+          <li><strong>导入导出</strong>：导出当前库或指定表为 <code>.sql</code>；导入 <code>.sql</code> 脚本（支持 <code>DELIMITER</code>）与 CSV / TSV 文件。</li>
+          <li><strong>服务器面板与历史</strong>：版本、字符集、指标、权限、库体积与进程列表（可终止会话）；查询历史支持搜索、筛选、收藏、回填编辑器。</li>
+          <li><strong>AI 助手</strong>（模型来自「设置 → 大模型」）：自然语言生成 SQL、解释 SQL、优化 SQL（自动附带 <code>EXPLAIN</code>）与修复报错，输出流式显示，可停止或应用到编辑器。</li>
+        </ul>
+
+        <h2 id="redis">Redis</h2>
+        <ul class="bullets">
+          <li><strong>连接模式</strong>：单机、哨兵（Master Name + 多个哨兵地址）、集群（多个种子节点），支持 ACL 用户名、TLS 与 0–120 秒连接超时。</li>
+          <li><strong>Key 浏览</strong>：<code>SCAN</code> + pattern、COUNT（1–1000 可调）、类型过滤，支持「加载更多」「扫描全部 / 停止扫描」；勾选 Key（含全选）后可二次确认批量删除，也可把当前列表导出为 CSV / JSON。</li>
+          <li><strong>Key 详情</strong>：string / hash / list / set / zset / stream 统一分页加载；超长 String 以 64KB 分段读取，未完整加载前只读；Stream 额外展示消费组、消费者、Pending 与 Lag。</li>
+          <li><strong>结构化编辑</strong>：Hash 字段增删改；List 头尾插入、按索引修改与删除；Set 成员增删；ZSet 成员增改分值与删除；Stream 追加与按消息 ID 删除；TTL 快捷设置（1 分钟 / 10 分钟 / 1 小时 / 1 天 / 7 天 / 永久）；String 保存时保留原 TTL。</li>
+          <li><strong>新建 Key、命令台、主机信息</strong>：可新建各类数据结构；命令台支持原始 Redis 命令；主机信息展示核心指标、按段查看 INFO 明细与 <code>SLOWLOG</code> 慢查询。</li>
+        </ul>
+
+        <h2 id="docker">Docker</h2>
+        <ul class="bullets">
+          <li><strong>连接</strong>：SSH 隧道（密码或本机私钥路径，支持带口令的私钥；首次连接记录主机指纹，后续变化会拒绝连接）或 Docker API（TCP / TLS，可选 CA 证书与客户端证书 + 私钥 mTLS）。</li>
+          <li><strong>概览与主机信息</strong>：运行中 / 已停止容器、镜像数、数据卷数、磁盘占用与 Docker 版本。</li>
+          <li><strong>容器</strong>：运行中优先列表、搜索与状态筛选、多选批量启动 / 停止 / 重启 / 删除、单行启停与详情；「运行容器」表单支持端口映射、环境变量、卷挂载、网络、重启策略、资源限制、特权模式、只读根文件系统等。</li>
+          <li><strong>日志与事件</strong>：日志快照 100–2000 行、实时跟随流、关键字过滤、时间范围、时间戳、复制与下载；「事件」页签订阅实时 Docker events。</li>
+          <li><strong>监控与终端</strong>：每 2.5 秒刷新的 CPU / 内存 / 网络 / 进程 / 磁盘 I/O 与趋势曲线、一次性命令；交互式终端（exec TTY，自动选择 bash / sh / ash / zsh，支持窗口自适应与重连）。</li>
+          <li><strong>容器文件</strong>：浏览目录、跳转路径、新建目录、上传（单次 ≤ 64MB）、文本预览、下载与递归删除（禁止删除根目录）。</li>
+          <li><strong>镜像、数据卷、网络</strong>：拉取（逐条进度）、构建（Dockerfile + 附加文件，支持构建参数 / <code>--no-cache</code> / <code>--pull</code>）、打标签、推送、历史、导出 / 导入 tar、删除与清理；数据卷与网络的创建和删除；「统一清理」可组合清理已停止容器、未使用镜像、数据卷、网络与构建缓存。</li>
+        </ul>
+
+        <h2 id="gitlab">GitLab</h2>
+        <ul class="bullets">
+          <li>在 GitLab 插件页配置 <code>GitLab 地址</code>、<code>Client ID</code>、<code>Client Secret</code> 与授权范围（也可用环境变量 <code>KITE_GITLAB_BASE_URL</code>、<code>KITE_GITLAB_CLIENT_ID</code>、<code>KITE_GITLAB_CLIENT_SECRET</code>、<code>KITE_GITLAB_SCOPES</code> 覆盖）。</li>
+          <li>点击授权后通过浏览器完成 OAuth（PKCE + 回环回调）；令牌只保存在宿主并在到期前自动刷新，插件页面无法读取原始令牌。</li>
+          <li>插件页可搜索项目与查看「我的最近项目」。</li>
+          <li>启动器输入 <code>&gt;glb:关键词</code>：结果列表显示项目路径、简介、星标与地址，「打开」在浏览器打开项目，「复制地址」复制项目链接；未授权时先显示授权候选。</li>
+        </ul>
+
+        <h2 id="settings">设置页</h2>
+        <p>打开方式：点击启动器右上角的按键提示、在启动器输入 <code>设置</code> / <code>settings</code>，或从托盘菜单进入。设置页左侧共五个页签：</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>页签</th><th>内容</th></tr></thead>
+            <tbody>
+              <tr><td><strong>快捷键</strong></td><td>录制或手动输入全局快捷键，保存后立即生效；也可恢复自动选择（按候选顺序重新探测可用组合）。</td></tr>
+              <tr><td><strong>外观</strong></td><td>窗口不透明度 30%–100%；壁纸支持「默认」与极光 / 暮色 / 深海 / 薄荷 / 余烬 / 午夜六款预设，或上传自定义图片（自动缩放压缩后保存）；带实时预览与「恢复默认」。</td></tr>
+              <tr><td><strong>文件搜索</strong></td><td>检测搜索通道、管理额外索引目录（添加 / 移除 / 系统目录选择框）、高级配置（外部 Everything HTTP、es.exe 路径）与「测试搜索」。</td></tr>
+              <tr><td><strong>后台任务</strong></td><td>查看插件注册的定时任务、触发规则、下次运行时间与上次结果；支持启用 / 停用、立即运行、查看运行记录、删除任务（二次确认）。</td></tr>
+              <tr><td><strong>大模型</strong></td><td>配置多个 OpenAI 兼容模型：预设 DeepSeek、OpenAI、通义千问、Ollama（本地免 Key）；支持测试连接、设为默认、清除已保存的 API Key。Key 加密保存且永不回显。</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 id="file-search">文件搜索</h2>
+        <p>在启动器输入 <code>&gt;file:关键词</code> 搜索文件，<code>&gt;dir:关键词</code> 只搜索文件夹（<code>dir</code> 无结果时也会提示改用它）。条目小字展示路径与大小，默认动作是打开（可执行文件显示为「运行」），右侧按钮为「在文件夹中打开」与「复制路径」。</p>
+        <h3>内置绿色版 Everything</h3>
+        <p>Kite 内嵌了官方便携版 Everything 与命令行工具 <code>es.exe</code>，不需要你安装 Everything，也不需要管理员权限：</p>
+        <ul class="bullets">
+          <li>首次需要时释放到 <code>%APPDATA%\kite\everything\</code>，以命名实例后台运行，只监听 <code>127.0.0.1</code> 回环地址（端口在 37211–37230 中自动选择），并关闭 HTTP 文件下载。</li>
+          <li>默认以非管理员「文件夹索引」方式索引所有本地固定磁盘，并自动补充你在设置中添加的额外索引目录。</li>
+          <li>首次全盘索引约需 20–40 秒（期间暂无结果，启动器会给出提示）；索引持久化到 <code>Everything-kite.db</code>，之后重启即时可用。</li>
+        </ul>
+        <h3>搜索通道与回退顺序</h3>
+        <ol class="steps">
+          <li><strong>外部 Everything HTTP</strong>：如果你已在 <code>config.json</code> 或设置页高级项中配置了外部 Everything HTTP 地址，会优先使用。</li>
+          <li><strong>内置绿色版 Everything HTTP</strong>：本机回环通常 10ms 量级，覆盖全部本地固定磁盘。</li>
+          <li><strong>es.exe</strong>：仅在内置 HTTP 不可用时回退（配置路径 → PATH → 内置 <code>es.exe</code>），单次限时 1.2 秒，避免默认实例无响应拖慢搜索。</li>
+          <li><strong>宿主最小索引</strong>：只遍历你在设置中配置的目录（最多 50,000 条），作为最后兜底。</li>
+        </ol>
+        <p>怀疑搜索不生效时，到「设置 → 文件搜索」点「检测通道」查看四个通道的状态，再用「测试搜索」执行一次真实搜索——结果会标明命中的来源通道。</p>
+
+        <h2 id="data">数据与隐私</h2>
+        <ul class="bullets">
+          <li>数据目录默认是 <code>%APPDATA%\kite</code>：<code>config.json</code> 保存设置、已授权插件与快捷键；<code>kite.db</code> 保存后台任务、命令使用记录等宿主数据；<code>plugin-data\&lt;id&gt;\</code> 是每个插件的独立数据；<code>plugins\&lt;id&gt;\</code> 是插件代码；<code>everything\</code> 是内置 Everything。</li>
+          <li>连接密码、SSH 私钥口令、TLS 私钥与模型 API Key 等敏感字段以密文写入配置：Windows 使用 DPAPI，其它环境回退 AES-256-GCM（<code>secret.key</code> 仅当前用户可读）。插件调用连接列表只看到 <code>hasPassword</code> / <code>hasKey</code>。</li>
+          <li>设置环境变量 <code>KITE_DATA_DIR=&lt;目录&gt;</code> 可使用隔离的数据目录（便携模式、多实例或测试）；<code>KITE_EVERYTHING_BUNDLED=0</code> 可关闭内置 Everything；<code>KITE_KEEP_OPEN=1</code> 让启动器在调试时失焦不隐藏。</li>
+          <li>备份很简单：退出 Kite 后复制整个数据目录即可；升级安装默认保留原有数据。</li>
+          <li>除了你主动连接的数据库、Docker 主机、GitLab 以及调用大模型之外，Kite 的全部功能都在本机运行。</li>
+        </ul>
+
+        <h2 id="faq">常见问题</h2>
+        <div class="feature-grid">
+          <div class="feature-item">
+            <h4><span class="dot"></span>按了快捷键没反应？</h4>
+            <p>多半是组合键被其他程序占用。查看启动器右上角显示的实际按键，或到「设置 → 快捷键」重新录制一个组合；实在不行可从托盘菜单直接打开启动器。</p>
+          </div>
+          <div class="feature-item">
+            <h4><span class="dot"></span>首次 &gt;file: 没有结果？</h4>
+            <p>内置 Everything 正在建立首次全盘索引（约 20–40 秒），完成后即可；启动器会提示当前索引位置。也可以在「设置 → 文件搜索」用「测试搜索」确认通道状态。</p>
+          </div>
+          <div class="feature-item">
+            <h4><span class="dot"></span>插件打不开或显示「待授权」？</h4>
+            <p>声明了权限的插件需要先同意授权。到插件管理点「授权并打开」；如果之前点过拒绝，使用「重新授权」即可。</p>
+          </div>
+          <div class="feature-item">
+            <h4><span class="dot"></span>卸载后数据还在吗？</h4>
+            <p>插件卸载默认保留私有数据，管理页可勾选「同时清除私有数据」；卸载 Kite 本身不会删除 <code>%APPDATA%\kite</code>，如要彻底清除请手动删除该目录。</p>
+          </div>
+          <div class="feature-item">
+            <h4><span class="dot"></span>支持 macOS 或 Linux 吗？</h4>
+            <p>当前官网提供的安装包是 Windows 10 / 11 x64 版本；主程序用 Go 与 MyGo 编写，但其它平台的原生打包尚未提供。</p>
+          </div>
+          <div class="feature-item">
+            <h4><span class="dot"></span>备忘录数据存在哪里？</h4>
+            <p>保存在备忘录插件的私有存储中（<code>plugin-data\notes\</code> 下），卸载时默认保留；JSON 编辑器的文档与表达式同样自动保存。</p>
+          </div>
+        </div>
+
+        <div class="doc-next">
+          <div>
+            <b>想写一个自己的插件？</b>
+            <span>从 <code>kite plugin new</code> 脚手架开始，十分钟内接入 &gt; 命令结果列表。</span>
+          </div>
+          <a class="btn btn-primary" href="dev.html">阅读开发者文档
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m0 0-5-5m5 5-5 5" /></svg>
+          </a>
+        </div>
+      </article>
+    </div>
+
+    <footer class="site-foot">
+      <div class="container">
+        <div class="foot-grid">
+          <div class="foot-brand">
+            <a class="brand" href="index.html">
+              <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="url(#kiteLogo)" /><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="7" /></svg>
+              Kite <small>Windows</small>
+            </a>
+            <p>为 Windows 打造的极速启动器与插件平台。纯 Go、无 cgo，使用 MyGo 构建；数据默认留在本机。</p>
+          </div>
+          <div class="foot-col">
+            <h4>产品</h4>
+            <ul>
+              <li><a href="index.html">首页</a></li>
+              <li><a href="index.html#features">核心特性</a></li>
+              <li><a href="index.html#download">下载安装包</a></li>
+              <li><a href="market.html">插件应用市场</a></li>
+            </ul>
+          </div>
+          <div class="foot-col">
+            <h4>文档</h4>
+            <ul>
+              <li><a href="docs.html">使用文档</a></li>
+              <li><a href="dev.html">开发者文档</a></li>
+              <li><a href="dev.html#command-list">命令结果列表协议</a></li>
+              <li><a href="dev.html#publish">发布插件到市场</a></li>
+            </ul>
+          </div>
+          <div class="foot-col">
+            <h4>出厂插件</h4>
+            <ul>
+              <li><a href="docs.html#notes">备忘录</a></li>
+              <li><a href="docs.html#json">JSON 编辑器</a></li>
+              <li><a href="docs.html#mysql">MySQL</a></li>
+              <li><a href="docs.html#redis">Redis</a></li>
+              <li><a href="docs.html#docker">Docker</a></li>
+              <li><a href="docs.html#gitlab">GitLab</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="foot-bottom">
+          <span>© <span data-year>2026</span> Kite · 使用 Go 与 MyGo 构建</span>
+          <span>当前版本 v0.16.1 · Windows x64</span>
+        </div>
+      </div>
+    </footer>
+
+    <script src="assets/site.js"></script>
+  </body>
+</html>

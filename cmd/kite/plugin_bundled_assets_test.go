@@ -51,6 +51,7 @@ func TestBundledNotesAndJSONEditor(t *testing.T) {
 		`utools.onCommand("memo"`, `utools.onCommandAction("memo"`,
 		`"/api/plugin/open-self"`, `"/api/clipboard"`, `utools.storage`,
 		"defaultAction", "keepOpen", "copy: content",
+		"measureVisualLines", "renderGutter", "syncGutterScroll", "lineGutterInner",
 	} {
 		if !strings.Contains(notesApp, want) {
 			t.Errorf("notes app.js missing %q", want)

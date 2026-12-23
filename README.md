@@ -1,6 +1,6 @@
 # Kite
 
-类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.16.0**（新增两个**纯插件实现、零 Go 业务代码**的出厂插件：**备忘录**——自动保存 / 搜索 / 置顶 / 置顶排序，启动器 `>memo:关键词` 搜索并打开或复制；**JSON 编辑器**——离线 CodeMirror 编辑器带自动补全、语法检测定位、折叠 / 展开、压缩并复制、压缩转义并复制、JSON 转 XML 并复制，以及 `this` 表达式实时求值侧栏（`this.address`、`this.items[0].name`、`this.items.length` 等，不依赖 eval）；新增通用接口 `POST /api/plugin/open-self` 让插件从隐藏页打开 / 聚焦自己的窗口；延续 0.15.4 的插件脚手架 > 命令结果列表默认示例）。
+类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.16.1**（**官网**上线：`site/` 首页特性介绍 + 安装包下载 + 插件应用市场 / 使用文档 / 开发者文档三个子页；**备忘录 0.2.0** 编辑区新增**行号边栏**——逻辑行号与自动换行逐行对齐、当前行高亮，编辑信息栏增加行数；承接 0.16.0 的两个纯插件出厂插件：**备忘录**与 **JSON 编辑器**，以及通用接口 `POST /api/plugin/open-self`）。
 
 ## 运行
 
@@ -28,6 +28,28 @@ kite.exe --serve
 ```
 
 - 数据目录默认 `%APPDATA%\kite`；设置环境变量 `KITE_DATA_DIR=<目录>` 可隔离运行（多实例、便携模式、e2e 测试）。
+
+## 官网（`site/`）
+
+`site/` 是纯静态、零外部依赖（无 CDN / 无构建步骤 / 无框架）的官网，直接双击 `site/index.html` 即可打开，也可以整目录丢到任意静态托管（GitHub Pages、对象存储、Nginx 等）：
+
+```text
+site/
+├── index.html                  # 首页：Hero、核心特性（Bento）、六款出厂插件、> 命令、安全、下载
+├── market.html                 # 插件应用市场：出厂插件卡片、分类筛选 + 搜索、registry 格式与发布指引
+├── docs.html                   # 使用文档：安装、启动器、> 命令、插件与权限、六款插件、设置、文件搜索、FAQ
+├── dev.html                    # 开发者文档：架构、plugin new、清单、权限、API、utools 桥接、命令结果列表协议、市场发布
+├── assets/
+│   ├── site.css / site.js      # 共享样式与交互（移动导航、滚动显现、代码复制、目录高亮、市场筛选）
+│   ├── icon.png                # 站点图标（来自 resources/icon.png）
+│   └── screenshots/*.png       # 真实界面截图（启动器、备忘录行号、JSON 编辑器、Docker、Redis、设置等）
+└── download/
+    └── kite-setup-0.16.1-amd64.exe   # 安装包副本（首页与下载区直接下载）
+```
+
+- 发布新版本时：完成 `mygo build` 后，把 `build/windows-amd64/kite-setup-<版本>-amd64.exe` 复制到 `site/download/`，同步更新 `index.html` / `docs.html` / `dev.html` / `market.html` 里的版本号、字节数、SHA-256 与下载链接（首页下载区、导航按钮、页脚）。
+- 本地预览：直接打开 `site/index.html`；或在仓库根目录执行 `python -m http.server 8080 -d site` 后访问 `http://127.0.0.1:8080/`。
+- 各页面之间的链接与锚点（如 `docs.html#notes`、`dev.html#command-list`、`market.html#plugin-notes`）均由静态检查验证。
 
 ## 脚手架与 e2e
 
@@ -249,6 +271,7 @@ GitLab 集成作为**独立出厂插件**接入（`cmd/kite/plugins/gitlab/`，�
 ### 备忘录（`notes`，`permissions: ["storage", "clipboard", "commands"]`）
 
 - 轻量三栏：左侧笔记列表（新建 / 搜索 / 置顶标记 / 摘要 / 时间）、右侧标题 + 正文编辑；首次打开自动创建欢迎笔记。
+- **行号边栏（0.16.1）**：编辑区左侧显示逻辑行号；用隐藏镜像按与正文相同的宽度 / 字体 / 换行规则逐行测量视觉高度，因此一段长文字自动换行时只占用一个行号、后续行号仍与正文逐行对齐；滚动时行号随正文同步平移；光标所在行在行号栏高亮并显示左侧指示条（`selectionchange` / 点击 / 聚焦更新，失焦清除）；编辑信息栏显示「更新于 时间 · N 字 · M 行」。
 - 自动保存（输入防抖 380ms 写入插件独立 SQLite `storage`）、`Ctrl+N` 新建、`Ctrl+S` 立即保存、搜索高亮、置顶 / 取消置顶、二次确认删除、复制内容到剪贴板（`/api/clipboard`）。
 - 启动器 `>memo:关键词`（或 `memo 关键词`）：隐藏页读取笔记返回结果列表（图标 / 标题 / 更新时间 · 摘要 /「打开」「复制内容」按钮）；单击或 Enter 默认打开，`/api/plugin/open-self` 打开并聚焦备忘录窗口并定位到该条笔记（`notes.pendingOpen` 跨页面传递）；`复制内容` 由宿主写剪贴板并保持启动器打开。
 - 实现文件：`cmd/kite/plugins/notes/{plugin.json,index.html,style.css,app.js,icon.svg}`。
@@ -280,13 +303,14 @@ kite/
 │   │   ├── settings.go / appearance.go / tray.go / devserver.go
 │   │   ├── *_test.go          #   Go 单测 + KITE_LIVE=1 真实服务端到端
 │   │   ├── manager/ consent/ settings/   # 内嵌宿主页面（管理 / 授权 / 设置）
-│   │   ├── plugins/           #   出厂插件源码（MySQL / Redis / Docker）
-│   │   └── assets/            #   内嵌图标（icon.png / tray.png）
+│   │   ├── plugins/           #   出厂插件源码（MySQL / Redis / Docker / GitLab / 备忘录 / JSON 编辑器）
+│   │   └── assets/            #   内嵌图标（icon.png / tray.png）+ 内置 Everything 便携版
 │   ├── kitesign/              # 市场签名工具（keygen / sign / verify）
 │   └── marketbuild/           # 市场打包工具（生成签名 registry.json + zip）
 ├── src/ + index.html          # 启动器前端（Vite + TypeScript）
 ├── resources/icon.png         # 安装包 / 应用图标（mygo 打包用）
 ├── market/                    # 插件市场示例（registry.example.json + 说明）
+├── site/                      # 官网静态站（首页 / 插件应用市场 / 使用文档 / 开发者文档 + 安装包副本）
 ├── scripts/e2e-smoke.mjs      # 前端 e2e 冒烟（--serve + 无头 Chrome / CDP）
 ├── docs/                      # PLUGIN_DEV.md（插件开发与 window.utools 桥接）、ROADMAP.md（路线图）
 ├── design.md                  # 插件宿主核心子系统设计规格（调度 / 存储 / 命令补全）
@@ -385,6 +409,8 @@ go test -run TestLive -v .
 `TestLiveDocker` 通过 SSH 连接真实服务器上的 Docker：测试连接、概览、容器列表/详情/日志/监控、镜像列表、数据卷与网络创建删除，并用本地镜像完整跑一遍「创建 → 运行 → exec → 停止 → 启动 → 强制删除」；`TestLiveDockerExt` 在同一主机验证 0.10 扩展能力：TOFU 指纹记录与篡改拒绝、扩展运行参数生效、日志快照/实时跟随流/关键字下载、events 事件流、容器目录浏览/上传/下载/新建目录/删除（含路径穿越与根目录保护）、镜像构建/历史/标签/导出/导入；`TestDockerExtMockServerTCP`（不需真实 Docker）用 mock Engine API 验证 pull / push（`X-Registry-Auth`）/ build（tar 上下文与 `aux.ID`）/ tag / history / export / import / prune（`filters` 与汇总）的流式协议细节。
 
 0.13.0 设置页新增「文件搜索」「后台任务」页签，由 `TestFileSettingsAdminAPI` / `TestScheduleAdminAPI` 覆盖接口校验与权限；e2e 冒烟扩到 **34 项**（新增文件设置保存 / 测试搜索命中最小索引来源、任务空状态与宿主/插件接口权限）；无头 Chrome 走查覆盖索引目录增删、非法路径拦截、通道检测、测试搜索、任务启停 / 立即运行（`--serve` 记 skipped）/ 运行记录 / 二次确认删除。
+
+0.16.1 备忘录行号与官网验证：`TestBundledNotesAndJSONEditor` 增加对行号脚本（`measureVisualLines` / `renderGutter` / `syncGutterScroll` / `lineGutterInner`）的断言；无头 Chrome 以 24 行（含多段自动换行长文本、连续空行、超长无空格行）验证行号数量与结尾行号、每条逻辑行号与隐藏镜像的视觉高度逐一对应、无重叠、当前行高亮随光标跳转（第 15 行）、失焦清除、滚动 `translateY = -scrollTop` 完全同步（gutter 总高 743.47px ≈ textarea scrollHeight 743px）；仓库 `site/` 四个页面通过无头 Chrome 检查：无重复 id、无失效图片与空链接、桌面与 390px 移动端无横向溢出，移动端导航展开 / 关闭、市场分类筛选与搜索（docker → 1 条、无结果空态、效率工具 → 2 条）、文档目录跳转（`#json` 定位与高亮）与代码块复制按钮均已验证；全部站内链接与跨页锚点由脚本检查通过。
 
 0.16.0 两个纯插件出厂插件验证：`TestBundledNotesAndJSONEditor` 覆盖清单 / 权限 / `> memo` / 脚本关键协议 / 离线 vendor 资源；`TestPluginOpenSelfAPI` 覆盖 `/api/plugin/open-self` 方法限制、仅插件调用与放行路径；无头 Chrome 走查 24 项（JSON 编辑器：初始 `this.address → "杭州"`、语法错误定位、9 组 this 表达式与出错提示、键补全弹窗与接受候选、折叠 / 展开、压缩 / 压缩转义 / 转 XML 剪贴板内容、单键根 XML、格式化 / 清空 / 粘贴、刷新恢复；备忘录：首次欢迎笔记、新建自动保存、置顶、搜索高亮 / 空态、复制内容、二次确认删除、刷新恢复、Ctrl+N）；另在原生 WebView2 会话中经远程调试验证新插件的 `utools.storage` 桥接与 `>memo:` 打开窗口。
 

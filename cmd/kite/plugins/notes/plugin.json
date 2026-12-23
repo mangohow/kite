@@ -1,8 +1,8 @@
 {
   "id": "notes",
   "name": "备忘录",
-  "version": "0.1.0",
-  "description": "轻量备忘录：自动保存、搜索、置顶；启动器输入 >memo:关键词 可搜索并打开或复制笔记",
+  "version": "0.2.0",
+  "description": "轻量备忘录：自动保存、搜索、置顶、编辑区行号；启动器输入 >memo:关键词 可搜索并打开或复制笔记",
   "author": "Kite",
   "icon": "icon.svg",
   "permissions": [

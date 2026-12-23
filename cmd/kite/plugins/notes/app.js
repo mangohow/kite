@@ -302,6 +302,105 @@
     if (active) active.scrollIntoView({ block: "nearest" });
   }
 
+  /* ---------- 行号边栏（自动换行时仍与每条逻辑行首行对齐） ---------- */
+  let gutterRaf = 0;
+  let gutterKey = "";
+  let activeLineEl = null;
+  let gutterObserver = null;
+
+  function syncGutterScroll() {
+    const body = $("#noteBody");
+    const inner = $("#lineGutterInner");
+    if (!body || !inner) return;
+    inner.style.transform = "translateY(" + -body.scrollTop + "px)";
+  }
+
+  // 用隐藏镜像按正文同样的宽度 / 字体 / 换行规则排版，逐行量出视觉高度
+  function measureVisualLines(text) {
+    const body = $("#noteBody");
+    const mirror = $("#lineMirror");
+    if (!body || !mirror) return [];
+    const cs = getComputedStyle(body);
+    mirror.style.fontFamily = cs.fontFamily;
+    mirror.style.fontSize = cs.fontSize;
+    mirror.style.fontWeight = cs.fontWeight;
+    mirror.style.fontStyle = cs.fontStyle;
+    mirror.style.letterSpacing = cs.letterSpacing;
+    mirror.style.lineHeight = cs.lineHeight;
+    mirror.style.tabSize = cs.tabSize;
+    mirror.style.paddingLeft = cs.paddingLeft;
+    mirror.style.paddingRight = cs.paddingRight;
+    const gutter = $("#lineGutter");
+    mirror.style.left = (gutter ? gutter.offsetWidth : 0) + "px";
+    mirror.style.right = Math.max(0, body.offsetWidth - body.clientWidth) + "px"; // 扣除纵向滚动条宽度
+    const lines = String(text == null ? "" : text).split("\n");
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < lines.length; i++) {
+      const d = document.createElement("div");
+      d.className = "lm-line";
+      d.textContent = lines[i].length ? lines[i] : "\u200b";
+      frag.appendChild(d);
+    }
+    mirror.replaceChildren(frag);
+    const nodes = mirror.children;
+    const heights = new Array(nodes.length);
+    for (let i = 0; i < nodes.length; i++) heights[i] = nodes[i].getBoundingClientRect().height;
+    return heights;
+  }
+
+  function updateActiveLine() {
+    const body = $("#noteBody");
+    const inner = $("#lineGutterInner");
+    if (!body || !inner) return;
+    if (activeLineEl) activeLineEl.classList.remove("active");
+    activeLineEl = null;
+    if (document.activeElement !== body) return;
+    const before = body.value.slice(0, body.selectionStart || 0);
+    let line = 0;
+    for (let i = 0; i < before.length; i++) if (before.charCodeAt(i) === 10) line++;
+    const node = inner.children[Math.min(line, inner.children.length - 1)];
+    if (node) {
+      node.classList.add("active");
+      activeLineEl = node;
+    }
+  }
+
+  function renderGutter() {
+    const body = $("#noteBody");
+    const inner = $("#lineGutterInner");
+    const editor = $("#editor");
+    if (!body || !inner || !editor || editor.hidden) return;
+    const cs = getComputedStyle(body);
+    inner.style.paddingTop = cs.paddingTop;
+    inner.style.paddingBottom = cs.paddingBottom;
+    inner.style.lineHeight = cs.lineHeight;
+    const heights = measureVisualLines(body.value);
+    const key = heights.length + "|" + heights.join(",");
+    if (key !== gutterKey) {
+      gutterKey = key;
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < heights.length; i++) {
+        const d = document.createElement("div");
+        d.className = "ln";
+        d.textContent = String(i + 1);
+        d.style.height = heights[i] + "px";
+        frag.appendChild(d);
+      }
+      inner.replaceChildren(frag);
+      activeLineEl = null;
+    }
+    updateActiveLine();
+    syncGutterScroll();
+  }
+
+  function scheduleGutter() {
+    if (gutterRaf) return;
+    gutterRaf = requestAnimationFrame(() => {
+      gutterRaf = 0;
+      renderGutter();
+    });
+  }
+
   function renderEditor() {
     const n = currentNote();
     const welcome = $("#welcome");
@@ -318,12 +417,14 @@
     if (titleEl.value !== n.title) titleEl.value = n.title;
     if (bodyEl.value !== n.content) bodyEl.value = n.content;
     const chars = n.content.replace(/\s/g, "").length;
-    $("#noteMeta").textContent = "更新于 " + fmtTimeFull(n.updatedAt) + " · " + chars + " 字";
+    const lineCount = n.content ? n.content.split("\n").length : 1;
+    $("#noteMeta").textContent = "更新于 " + fmtTimeFull(n.updatedAt) + " · " + chars + " 字 · " + lineCount + " 行";
     $("#btnPin").textContent = n.pinned ? "取消置顶" : "置顶";
     const del = $("#btnDelete");
     del.textContent = deleteArmed ? "确认删除" : "删除";
     del.classList.toggle("confirming", deleteArmed);
     $("#btnCopy").disabled = !(n.title.trim() || n.content.trim());
+    scheduleGutter();
   }
 
   function selectNote(id) {
@@ -417,6 +518,21 @@
     });
     $("#noteTitle").addEventListener("input", onEdit);
     $("#noteBody").addEventListener("input", onEdit);
+    $("#noteBody").addEventListener("scroll", syncGutterScroll);
+    $("#noteBody").addEventListener("click", updateActiveLine);
+    $("#noteBody").addEventListener("focus", updateActiveLine);
+    $("#noteBody").addEventListener("blur", () => {
+      if (activeLineEl) activeLineEl.classList.remove("active");
+      activeLineEl = null;
+    });
+    document.addEventListener("selectionchange", () => {
+      if (document.activeElement === $("#noteBody")) updateActiveLine();
+    });
+    if (typeof ResizeObserver !== "undefined" && $("#bodyWrap")) {
+      gutterObserver = new ResizeObserver(() => scheduleGutter());
+      gutterObserver.observe($("#bodyWrap"));
+    }
+    window.addEventListener("resize", scheduleGutter);
     $("#btnPin").addEventListener("click", () => {
       const n = currentNote();
       if (!n) return;

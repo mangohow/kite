@@ -5,3 +5,4 @@ node_modules/
 mygo_windows_*.syso
 *.exe
 !cmd/kite/assets/everything/*.exe
+!site/download/*.exe

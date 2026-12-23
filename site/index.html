@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kite — 一个快捷键，唤起整个工作台的极速启动器</title>
+    <meta name="description" content="Kite 是一款为 Windows 打造的极速启动器：全局热键唤起、拼音搜索应用、内置 Everything 全盘文件搜索、可热加载的插件系统与插件市场，自带 MySQL、Redis、Docker、GitLab、备忘录与 JSON 编辑器。" />
+    <meta name="theme-color" content="#080b14" />
+    <link rel="icon" type="image/png" href="assets/icon.png" />
+    <link rel="stylesheet" href="assets/site.css" />
+  </head>
+  <body class="home">
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="kiteLogo" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#5b8cff" />
+          <stop offset="1" stop-color="#8a5cff" />
+        </linearGradient>
+      </defs>
+    </svg>
+
+    <header class="site-head">
+      <div class="container head-in">
+        <a class="brand" href="index.html" aria-label="Kite 首页">
+          <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="url(#kiteLogo)" /><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="7" /></svg>
+          Kite <small>Windows</small>
+        </a>
+        <button class="nav-toggle" type="button" aria-label="打开导航菜单" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+        </button>
+        <nav class="nav" aria-label="主导航">
+          <a href="index.html" class="active">首页</a>
+          <a href="market.html">插件应用市场</a>
+          <a href="docs.html">使用文档</a>
+          <a href="dev.html">开发者文档</a>
+        </nav>
+        <div class="head-actions">
+          <a class="btn btn-primary btn-sm" href="#download">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" /></svg>
+            下载
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <!-- Hero -->
+      <section class="hero">
+        <div class="container">
+          <div class="hero-grid">
+            <div class="hero-copy">
+              <span class="pill"><span class="dot"></span> <strong>Kite 0.16.1</strong> · 已发布，带备忘录行号与官网</span>
+              <h1>一个快捷键，<br />唤起整个<span class="grad">工作台</span>。</h1>
+              <p class="lead">
+                Kite 是一款为 Windows 打造的极速启动器：拼音搜应用、输入算式直接计算、<strong>内置 Everything 全盘搜文件</strong>，还有可热加载的插件系统——MySQL、Redis、Docker、GitLab、备忘录与 JSON 编辑器，<strong>开箱即用</strong>。
+              </p>
+              <div class="hero-cta">
+                <a class="btn btn-primary" href="download/kite-setup-0.16.1-amd64.exe" download>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" /></svg>
+                  下载 Windows 安装包
+                </a>
+                <a class="btn btn-ghost-light" href="docs.html">
+                  查看使用文档
+                  <svg class="arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m0 0-5-5m5 5-5 5" /></svg>
+                </a>
+              </div>
+              <div class="hero-meta">
+                <span>v0.16.1</span>
+                <span>Windows 10 / 11 x64</span>
+                <span>安装包 10.2 MB</span>
+                <span>纯 Go · 无 cgo</span>
+              </div>
+            </div>
+
+            <div class="hero-visual">
+              <div class="glow"></div>
+              <div class="shot">
+                <img src="assets/screenshots/launcher-memo.png" width="760" height="512" alt="Kite 启动器输入 >memo:欢迎 显示备忘录结果列表：标题、摘要与右侧「打开」「复制内容」按钮" />
+              </div>
+              <span class="shot-float f1">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
+                内置 Everything · 全盘索引
+              </span>
+              <span class="shot-float f2">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7l5 5-5 5M12 17h7" /></svg>
+                <code>&gt;file:kite</code> 回车即打开
+              </span>
+              <span class="shot-float f3">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3 5 13h6l-1 8 8-10h-6z" /></svg>
+                插件热加载 · 改完即生效
+              </span>
+            </div>
+          </div>
+
+          <div class="hero-stats">
+            <div class="stat"><b>6<em>款</em></b><span>出厂插件，装好就能用</span></div>
+            <div class="stat"><b>4<em>级</em></b><span>文件搜索通道自动回退</span></div>
+            <div class="stat"><b>100<em>%</em></b><span>本地优先，数据留在自己电脑</span></div>
+            <div class="stat"><b>10.2<em>MB</em></b><span>轻量安装包，纯 Go 无 cgo</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 特性 -->
+      <section class="section" id="features">
+        <div class="container">
+          <div class="section-head reveal">
+            <span class="eyebrow">Features</span>
+            <h2>把常用的事，压缩到一次输入</h2>
+            <p>Kite 不只是一个搜索框：它是启动器、文件搜索、插件宿主与一组顺手的开发者工具，全部围绕键盘操作设计。</p>
+          </div>
+
+          <div class="bento">
+            <article class="bcard span-3 reveal">
+              <span class="ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3 5 13h6l-1 8 8-10h-6z" /></svg>
+              </span>
+              <h3>极速启动器，一个快捷键唤起</h3>
+              <p>无边框、置顶、不占任务栏，显示在光标所在屏幕的上三分之一处；失焦自动收起。输入即得结果：应用支持拼音全拼与首字母（<code>wx</code> → 微信），按使用频率排序；算式直接计算，需要时兜底网页搜索。</p>
+              <ul class="ticks">
+                <li>拼音 / 首字母搜索</li>
+                <li>最近使用 · 已固定分区的首页网格</li>
+                <li>计算器与网页搜索</li>
+              </ul>
+              <div class="keys" aria-label="示例快捷键">
+                <span class="kbd">Ctrl</span><span class="plus">+</span><span class="kbd">Alt</span><span class="plus">+</span><span class="kbd">Space</span>
+                <span class="plus" style="margin-left: 6px">默认候选中实际生效的组合，可在设置页录制自己的快捷键</span>
+              </div>
+            </article>
+
+            <article class="bcard dark span-3 reveal d1">
+              <span class="ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7l5 5-5 5M12 17h7" /></svg>
+              </span>
+              <h3>输入 &gt;，进入命令模式</h3>
+              <p>输入 <code>&gt;</code> 列出全部命令；<code>&gt;file:</code>、<code>&gt;memo:</code>、<code>&gt;glb:</code> 进入参数模式，经 140ms 防抖后由对应插件返回结果列表——图标、标题、一行小字，右侧是动作按钮。单击列表项与按 Enter 是同一件事。</p>
+              <div class="cmd-demo" aria-hidden="true">
+                <div class="row active">
+                  <span class="glyph">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h7l4 4v12H7z" /><path d="M10 12h5M10 15.5h5" /></svg>
+                  </span>
+                  <div class="meta"><b>欢迎使用备忘录</b><span>已置顶 · 2026-12-23 23:09 · 这里是你的第一条备忘录…</span></div>
+                  <div class="btns"><i>打开</i><i>复制内容</i></div>
+                </div>
+                <div class="row">
+                  <span class="glyph">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h7l4 4v12H7z" /><path d="M10 12h5" /></svg>
+                  </span>
+                  <div class="meta"><b>report.pdf</b><span>E:\docs\report.pdf · 1.2 MB</span></div>
+                  <div class="btns"><i>打开</i><i>在文件夹中打开</i><i>复制路径</i></div>
+                </div>
+                <div class="hint">
+                  <span class="kbd kbd-dark">Enter</span> 与单击同一动作 · <span class="kbd kbd-dark">Tab</span> 切换右侧按钮 · <span class="kbd kbd-dark">↑</span> <span class="kbd kbd-dark">↓</span> 选择
+                </div>
+              </div>
+            </article>
+
+            <article class="bcard span-2 reveal">
+              <span class="ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
+              </span>
+              <h3>全盘文件搜索，开箱即用</h3>
+              <p>内置绿色版 Everything，免安装、免管理员权限，默认索引所有本地固定磁盘。<code>&gt;file:</code> 搜文件、<code>&gt;dir:</code> 搜文件夹；外部 Everything HTTP、内置实例、<code>es.exe</code> 与最小索引四级自动回退。</p>
+              <ul class="ticks">
+                <li>首次索引 20–40 秒，之后秒开</li>
+                <li>命中即打开 / 定位 / 复制路径</li>
+              </ul>
+            </article>
+
+            <article class="bcard span-2 reveal d1">
+              <span class="ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4h4v3a2 2 0 0 0 2 2h3v4h-3a2 2 0 0 0-2 2v3h-4v-3a2 2 0 0 0-2-2H5v-4h3a2 2 0 0 0 2-2z" /></svg>
+              </span>
+              <h3>插件即目录，改完即生效</h3>
+              <p>每个插件只是用户目录下的一个文件夹。新增、修改、删除都会在约 350ms 内热加载，无需重启 Kite；每个插件拥有独立 origin 隔离存储、专属 token，窗口以 Untrusted 模式运行并启用严格 CSP。</p>
+              <ul class="ticks">
+                <li>fsnotify 热加载</li>
+                <li>window.utools 桥接</li>
+                <li>私有 SQLite 存储</li>
+              </ul>
+            </article>
+
+            <article class="bcard span-2 reveal d2">
+              <span class="ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-2.9 8.2-7 10-4.1-1.8-7-5.4-7-10V6z" /><path d="M9 12l2.2 2.2L15.5 10" /></svg>
+              </span>
+              <h3>权限透明，敏感信息加密</h3>
+              <p>首次打开插件会逐项说明权限用途，拒绝即返回 403；数据库密码、Docker 凭据与模型 API Key 使用 Windows DPAPI（回退 AES-256-GCM）落盘加密，所有接口只回 <code>hasPassword</code> / <code>hasKey</code>，永不回显明文。</p>
+              <ul class="ticks">
+                <li>权限知情同意</li>
+                <li>DPAPI 加密</li>
+                <li>Ed25519 市场签名</li>
+              </ul>
+            </article>
+
+            <article class="bcard span-3 reveal">
+              <span class="ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 0-4H12a1.5 1.5 0 0 1 0-3h4.5A4.5 4.5 0 0 0 21 9.5 6.5 6.5 0 0 0 12 3z" /><circle cx="7.5" cy="10.5" r="1" fill="currentColor" stroke="none" /><circle cx="11" cy="7.5" r="1" fill="currentColor" stroke="none" /><circle cx="15" cy="9" r="1" fill="currentColor" stroke="none" /></svg>
+              </span>
+              <h3>颜值与手感，都由你定</h3>
+              <p>窗口不透明度 30%–100% 实时生效；六款预设壁纸或上传自己的图片，启用壁纸后自动切换玻璃拟态主题，顶部毛玻璃胶囊与半透明结果卡片在任何壁纸上都清晰。设置页提供实时预览，修改立即应用。</p>
+              <div class="walls" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            </article>
+
+            <article class="bcard span-3 reveal d1">
+              <span class="ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" /><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z" /></svg>
+              </span>
+              <h3>宿主大模型与后台任务</h3>
+              <p>在设置里配置多个 OpenAI 兼容模型（DeepSeek、OpenAI、通义千问、Ollama 一键预设），MySQL 的 AI 助手直接调用；插件的定时任务由宿主集中调度，可在设置页启停、立即运行并查看每次执行记录。</p>
+              <ul class="ticks">
+                <li>多模型与默认模型</li>
+                <li>cron / 固定间隔 / 一次性任务</li>
+                <li>AI 输出流式显示</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 出厂插件 -->
+      <section class="section alt" id="plugins">
+        <div class="container">
+          <div class="section-head reveal">
+            <span class="eyebrow">Built-in Plugins</span>
+            <h2>出厂自带，开箱即用</h2>
+            <p>六款插件随安装包提供：四款开发者工具，加上两个完全由纯插件实现的效率工具——不需要任何 Go 业务代码。</p>
+          </div>
+
+          <div class="plugins-grid">
+            <article class="pcard reveal">
+              <div class="pcard-head">
+                <span class="pico" style="--c1: #ffb84d; --c2: #f07a1a">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h7l4 4v12H7z" /><path d="M10 12h5M10 15.5h5M10 18h3" /></svg>
+                </span>
+                <div>
+                  <h3>备忘录 <span class="ver">v0.2.0</span></h3>
+                  <span class="kind">效率 · 纯插件实现</span>
+                </div>
+              </div>
+              <p>轻量三栏备忘录：编辑区带行号与当前行高亮，自动保存、搜索高亮、置顶排序，也能在启动器里直接搜索、打开或复制。</p>
+              <ul class="feat">
+                <li>行号与正文自动换行逐行对齐</li>
+                <li>380ms 防抖自动保存到插件存储</li>
+                <li><code>&gt;memo:关键词</code> 打开并定位笔记</li>
+              </ul>
+              <div class="pcard-foot">
+                <div class="perms"><span>storage</span><span>clipboard</span><span>commands</span></div>
+                <a href="docs.html#notes">使用文档 →</a>
+              </div>
+            </article>
+
+            <article class="pcard reveal d1">
+              <div class="pcard-head">
+                <span class="pico" style="--c1: #4f6bfe; --c2: #7c5cff">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 5C6.5 5 6 6.5 6 8.5c0 2-1 3.5-2.5 3.5 1.5 0 2.5 1.5 2.5 3.5C6 17.5 6.5 19 8.5 19M15.5 5c2 0 2.5 1.5 2.5 3.5 0 2 1 3.5 2.5 3.5-1.5 0-2.5 1.5-2.5 3.5 0 2-.5 3.5-2.5 3.5" /></svg>
+                </span>
+                <div>
+                  <h3>JSON 编辑器 <span class="ver">v0.1.0</span></h3>
+                  <span class="kind">开发 · 纯插件实现</span>
+                </div>
+              </div>
+              <p>离线 CodeMirror 5 编辑器：键与值自动补全、实时语法检测与定位、折叠 / 展开、一键压缩 / 转义 / 转 XML 并复制，以及 <code>this</code> 表达式求值侧栏。</p>
+              <ul class="feat">
+                <li>中文语法错误说明 + 行内高亮</li>
+                <li>压缩并复制 / 压缩转义 / 转 XML</li>
+                <li>安全求值器，不依赖 eval</li>
+              </ul>
+              <div class="pcard-foot">
+                <div class="perms"><span>storage</span><span>clipboard</span></div>
+                <a href="docs.html#json">使用文档 →</a>
+              </div>
+            </article>
+
+            <article class="pcard reveal d2">
+              <div class="pcard-head">
+                <span class="pico" style="--c1: #3b82f6; --c2: #1d4ed8">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="3" /><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6" /></svg>
+                </span>
+                <div>
+                  <h3>MySQL <span class="ver">v0.4.0</span></h3>
+                  <span class="kind">数据库管理</span>
+                </div>
+              </div>
+              <p>连接远程或本机 MySQL，支持 SSH 隧道；带语法高亮与补全的 SQL 编辑器、多语句执行、对象与表结构管理、行编辑、导入导出与服务器面板。</p>
+              <ul class="feat">
+                <li>多查询标签、只读模式、取消执行</li>
+                <li>结果导出 TSV / JSON / CSV / Markdown / INSERT</li>
+                <li>AI 生成 / 解释 / 优化 / 修复 SQL</li>
+              </ul>
+              <div class="pcard-foot">
+                <div class="perms"><span>mysql</span><span>llm</span></div>
+                <a href="docs.html#mysql">使用文档 →</a>
+              </div>
+            </article>
+
+            <article class="pcard reveal">
+              <div class="pcard-head">
+                <span class="pico" style="--c1: #f87171; --c2: #dc2626">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3 5 13h6l-1 8 8-10h-6z" /></svg>
+                </span>
+                <div>
+                  <h3>Redis <span class="ver">v0.4.0</span></h3>
+                  <span class="kind">缓存与键值管理</span>
+                </div>
+              </div>
+              <p>支持单机、哨兵与集群三种连接模式。SCAN 浏览 Key、按类型过滤与分页查看，各数据类型结构化编辑，TTL 管理，主机信息与慢查询，以及原始命令台。</p>
+              <ul class="feat">
+                <li>String / Hash / List / Set / ZSet / Stream</li>
+                <li>消费组、消费者与 Lag 信息</li>
+                <li>批量删除与 CSV / JSON 导出</li>
+              </ul>
+              <div class="pcard-foot">
+                <div class="perms"><span>redis</span></div>
+                <a href="docs.html#redis">使用文档 →</a>
+              </div>
+            </article>
+
+            <article class="pcard reveal d1">
+              <div class="pcard-head">
+                <span class="pico" style="--c1: #38bdf8; --c2: #2563eb">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="6" height="5" rx="1" /><rect x="11" y="11" width="6" height="5" rx="1" /><rect x="7.5" y="5.5" width="6" height="5" rx="1" /><path d="M3 19.5c2.2 1.3 14 1.3 18-1.5" /></svg>
+                </span>
+                <div>
+                  <h3>Docker <span class="ver">v0.6.0</span></h3>
+                  <span class="kind">远程容器管理</span>
+                </div>
+              </div>
+              <p>通过 SSH 隧道（支持私钥口令与主机指纹）或 TCP / TLS 连接远程 Docker。管理容器、镜像、数据卷与网络，实时日志与事件、容器文件、镜像构建推送与批量清理。</p>
+              <ul class="feat">
+                <li>日志实时跟随、事件流、监控曲线</li>
+                <li>交互式终端（exec TTY，xterm.js）</li>
+                <li>运行容器全参数表单与二次确认</li>
+              </ul>
+              <div class="pcard-foot">
+                <div class="perms"><span>docker</span></div>
+                <a href="docs.html#docker">使用文档 →</a>
+              </div>
+            </article>
+
+            <article class="pcard reveal d2">
+              <div class="pcard-head">
+                <span class="pico" style="--c1: #fb923c; --c2: #ea580c">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2" /><circle cx="6" cy="18" r="2.2" /><circle cx="18" cy="12" r="2.2" /><path d="M6 8.2v7.6M8 6.8c4 .4 6 1.8 8 4.3M8 17.2c4-.4 6-1.8 8-4.3" /></svg>
+                </span>
+                <div>
+                  <h3>GitLab <span class="ver">v0.2.0</span></h3>
+                  <span class="kind">代码托管集成</span>
+                </div>
+              </div>
+              <p>通过 OAuth（PKCE + 回环回调）授权 GitLab 账号，在插件页或启动器 <code>&gt;glb:</code> 结果列表里搜索项目，回车在浏览器打开，或一键复制项目地址。</p>
+              <ul class="feat">
+                <li>令牌只保存在宿主，到期自动刷新</li>
+                <li>支持自建 GitLab 地址与 OAuth 应用</li>
+                <li><code>&gt;glb:关键词</code> 列表 + 打开 / 复制</li>
+              </ul>
+              <div class="pcard-foot">
+                <div class="perms"><span>auth</span><span>commands</span><span>gitlab</span><span>shell</span></div>
+                <a href="docs.html#gitlab">使用文档 →</a>
+              </div>
+            </article>
+          </div>
+
+          <!-- 备忘录截图 -->
+          <div class="spotlight">
+            <div class="spot-text reveal">
+              <span class="tag">效率工具 · 备忘录 0.2.0</span>
+              <h3>先有行号，再谈沉浸写作</h3>
+              <p>备忘录的编辑区新增行号边栏：数字跟着每一条逻辑行走，长段落在正文里自动换行时也不会错位；光标落在哪一行，左侧就高亮哪一行。内容越写越长时，还能随时滚到上一行、下一行。</p>
+              <ul class="feat">
+                <li><strong>行号对齐自动换行</strong>：通过等宽等高的隐藏镜像测量每条逻辑行的视觉高度，换行只算一行。</li>
+                <li><strong>自动保存与置顶</strong>：输入停止 380ms 后写入插件独立存储；<code>Ctrl+N</code> 新建，<code>Ctrl+S</code> 立即保存。</li>
+                <li><strong>和启动器联动</strong>：输入 <code>&gt;memo:关键词</code> 返回结果列表，Enter 打开并定位到对应笔记，或一键复制全文。</li>
+              </ul>
+              <div class="spot-actions">
+                <a class="btn btn-primary btn-sm" href="docs.html#notes">查看备忘录文档</a>
+                <a class="btn btn-ghost btn-sm" href="market.html#plugin-notes">插件市场条目</a>
+              </div>
+            </div>
+            <div class="frame reveal d1">
+              <div class="bar"><i></i><i></i><i></i><span>备忘录 · 行号与自动换行对齐</span></div>
+              <img src="assets/screenshots/notes-lines.png" width="1080" height="635" loading="lazy" alt="备忘录窗口：左侧笔记列表，右侧编辑区带行号与当前行高亮，长文本自动换行后下一条逻辑行号仍准确对齐" />
+            </div>
+          </div>
+
+          <!-- JSON 编辑器截图 -->
+          <div class="spotlight rev">
+            <div class="spot-text reveal">
+              <span class="tag">开发工具 · JSON 编辑器 0.1.0</span>
+              <h3>把 JSON 的脏活累活，收进一个窗口</h3>
+              <p>完全离线运行的 CodeMirror 5 编辑器，打开即用。语法检测、折叠、压缩、转义、转 XML，以及一个像在写代码一样的 <code>this</code> 表达式侧栏——它不执行 <code>eval</code>，却能算出 <code>this.items[0].name</code>。</p>
+              <ul class="feat">
+                <li><strong>自动补全</strong>：对象键位置输入 <code>"</code> 即弹出候选，文档已有键优先 + 常用键；值位置补全 <code>true / false / null</code>。</li>
+                <li><strong>一键变换并复制</strong>：压缩并复制、压缩转义并复制、转 XML 并复制（<code>@attr</code>、<code>#text</code>、数组单数标签）。</li>
+                <li><strong>安全表达式求值</strong>：<code>this.address</code>、<code>this.profile.roles.length</code>，自研解析器，兼容严格 CSP。</li>
+              </ul>
+              <div class="spot-actions">
+                <a class="btn btn-primary btn-sm" href="docs.html#json">查看 JSON 编辑器文档</a>
+                <a class="btn btn-ghost btn-sm" href="market.html#plugin-json">插件市场条目</a>
+              </div>
+            </div>
+            <div class="frame reveal d1">
+              <div class="bar"><i></i><i></i><i></i><span>JSON 编辑器 · this 表达式侧栏求值</span></div>
+              <img src="assets/screenshots/json-editor-home.png" width="1080" height="635" loading="lazy" alt="JSON 编辑器窗口：左侧语法着色 JSON，右侧 this 表达式求值结果，底部压缩并复制、转义并复制、转 XML 并复制按钮" />
+            </div>
+          </div>
+
+          <div class="duo">
+            <div class="frame reveal">
+              <div class="bar"><i></i><i></i><i></i><span>Docker · 远程容器概览与列表</span></div>
+              <img src="assets/screenshots/docker-main.png" width="1080" height="760" loading="lazy" alt="Docker 插件：连接远程主机后展示容器、镜像、数据卷概览以及容器列表" />
+            </div>
+            <div class="frame reveal d1">
+              <div class="bar"><i></i><i></i><i></i><span>Redis · Key 浏览与结构化编辑</span></div>
+              <img src="assets/screenshots/redis-overview.png" width="1080" height="708" loading="lazy" alt="Redis 插件：左侧 Key 列表带类型与 TTL，右侧展示 Hash 字段并可直接编辑" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- > 命令 -->
+      <section class="section" id="commands">
+        <div class="container">
+          <div class="cmd-layout">
+            <div class="reveal">
+              <span class="eyebrow">Command Mode</span>
+              <h2 style="font-size: clamp(1.8rem, 3.2vw, 2.5rem); letter-spacing: -0.035em">输入 <span style="color: var(--brand)">&gt;</span>，把搜索变成动作</h2>
+              <p style="margin-top: 14px; color: var(--muted); line-height: 1.8">
+                <code>&gt;</code> 不只是一个符号，它是一道门：门后是内置的 <code>file</code> / <code>dir</code>，以及每个插件自己声明的命名空间。输入关键词后，对应插件返回一份结果列表；每一行都能直接执行动作，而不只是打开一个页面。
+              </p>
+              <div class="cmd-list">
+                <div class="cmd-item"><code>&gt;file:kite</code><span>全盘搜索文件：打开 / 运行、在文件夹中打开、复制路径</span></div>
+                <div class="cmd-item"><code>&gt;dir:下载</code><span>搜索文件夹，单击或 Enter 直接打开，也可定位或复制路径</span></div>
+                <div class="cmd-item"><code>&gt;memo:会议</code><span>搜索备忘录：打开并定位到笔记，或复制全文到剪贴板</span></div>
+                <div class="cmd-item"><code>&gt;glb:kite</code><span>搜索 GitLab 项目：浏览器打开项目主页，或复制地址</span></div>
+                <div class="cmd-item"><code>&gt;fi</code><span>列出全部命令，输入前缀、子序列或拼音首字母继续筛选</span></div>
+              </div>
+              <div class="cmd-note">
+                <b>单击列表项与按 Enter 是同一个事件。</b>右侧按钮各自独立，<span class="kbd">Tab</span> 可在默认动作与按钮之间切换焦点后回车；列表请求经过 <b>140ms 防抖</b>，过期响应自动丢弃。新插件只需在 <code>plugin.json</code> 声明 <code>registryCommands</code> 并实现 <code>onCommand</code> / <code>onCommandAction</code>，<b>无需修改 Go 代码</b>。
+              </div>
+            </div>
+            <div class="frame reveal d1">
+              <div class="bar"><i></i><i></i><i></i><span>启动器 · &gt;file:rep</span></div>
+              <img src="assets/screenshots/cmd-list-file.png" width="760" height="610" loading="lazy" alt="启动器输入 >file:rep 后的结果列表：每行有文件图标、名称、路径与大小，右侧有打开、在文件夹中打开、复制路径按钮" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 安全 -->
+      <section class="section alt" id="security">
+        <div class="container">
+          <div class="section-head center reveal">
+            <span class="eyebrow">Security</span>
+            <h2>把能力交出去，把边界留下来</h2>
+            <p>插件系统开放了系统能力，但每一项都要先过权限闸门；敏感信息默认加密落盘，市场安装强制验签。</p>
+          </div>
+          <div class="sec-grid">
+            <article class="sec-card reveal">
+              <span class="ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-2.9 8.2-7 10-4.1-1.8-7-5.4-7-10V6z" /><path d="M9 12l2.2 2.2L15.5 10" /></svg>
+              </span>
+              <h3>权限知情同意</h3>
+              <p>插件在 <code>plugin.json</code> 声明所需 scope；首次打开或权限变化时弹出独立授权窗口逐项说明用途，允许后才写入授权记录，未授权调用任何接口都返回 403。</p>
+            </article>
+            <article class="sec-card reveal d1">
+              <span class="ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11V8a5 5 0 0 1 10 0v3" /><rect x="4.5" y="11" width="15" height="9" rx="2.2" /><path d="M12 14.5v2.5" /></svg>
+              </span>
+              <h3>市场强制签名</h3>
+              <p>市场条目必须同时给出 <code>sha256</code> 与 Ed25519 签名，Kite 用你配置的发布者公钥校验；缺少公钥、未签名、签名或摘要不匹配，一律拒绝安装。</p>
+            </article>
+            <article class="sec-card reveal d2">
+              <span class="ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2.2" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v2.5" /></svg>
+              </span>
+              <h3>本地加密存储</h3>
+              <p>连接密码、SSH 私钥口令、TLS 私钥与 API Key 以密文保存：Windows 使用 DPAPI，其余环境回退 AES-256-GCM（<code>secret.key</code> 仅当前用户可读）。OAuth 令牌只留在宿主。</p>
+            </article>
+            <article class="sec-card reveal d3">
+              <span class="ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5 12 4l8 4.5-8 4.5z" /><path d="M4 8.5V16l8 4.5V13M20 8.5V16l-8 4.5" /></svg>
+              </span>
+              <h3>隔离运行与回滚</h3>
+              <p>插件窗口以 Untrusted 模式运行，禁用内联脚本与外链资源；每个插件独立 origin 隔离存储。每次市场安装 / 更新前自动备份旧版本（保留 3 份），可随时回滚。</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 下载 -->
+      <section class="section" id="download">
+        <div class="container">
+          <div class="dl-panel reveal">
+            <div class="dl-main">
+              <span class="pill"><span class="dot"></span> 最新版本 <strong>v0.16.1</strong> · Windows x64</span>
+              <h2>现在就把工作台，<br />装进一个快捷键。</h2>
+              <p>下载 Kite 安装包，约 10.2 MB。首次启动会自动释放内置 Everything 并开始建立全盘索引，之后每次搜索都是毫秒级；已有个人数据与配置会原样保留。</p>
+              <div class="dl-actions">
+                <a class="btn btn-light" href="download/kite-setup-0.16.1-amd64.exe" download>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" /></svg>
+                  下载 kite-setup-0.16.1-amd64.exe
+                </a>
+                <a class="btn btn-ghost-light" href="docs.html">
+                  安装与使用文档
+                  <svg class="arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m0 0-5-5m5 5-5 5" /></svg>
+                </a>
+              </div>
+              <div class="dl-info">
+                <span>Windows 10 / 11 x64 · 安装包 10,714,401 字节（约 10.2 MB）</span>
+                <span class="sha">SHA-256 · 6672c5300a55c9d8b191f3d68a475d204da8fe2ede134dc335e45b6b46abe22c</span>
+              </div>
+              <div class="dl-links">
+                <a href="market.html">插件应用市场 →</a>
+                <a href="docs.html">使用文档 →</a>
+                <a href="dev.html">开发者文档 →</a>
+              </div>
+            </div>
+            <aside class="dl-side">
+              <h3>三步开始使用</h3>
+              <ol class="dl-steps">
+                <li>
+                  <b>1</b>
+                  <div>运行安装包<span>双击 <code>kite-setup-0.16.1-amd64.exe</code>，按向导完成安装。</span></div>
+                </li>
+                <li>
+                  <b>2</b>
+                  <div>首次启动，逐项授权<span>插件首次打开时会说明权限用途；拒绝的插件可在「插件管理」里重新授权。</span></div>
+                </li>
+                <li>
+                  <b>3</b>
+                  <div>按下快捷键开始使用<span>启动时按 Alt+Shift+Space → Ctrl+Alt+Space → Alt+Space → Ctrl+Shift+Space 依次尝试注册，可在「设置 → 快捷键」录制自己的组合。</span></div>
+                </li>
+              </ol>
+            </aside>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-foot">
+      <div class="container">
+        <div class="foot-grid">
+          <div class="foot-brand">
+            <a class="brand" href="index.html">
+              <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="url(#kiteLogo)" /><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="7" /></svg>
+              Kite <small>Windows</small>
+            </a>
+            <p>为 Windows 打造的极速启动器与插件平台。纯 Go、无 cgo，使用 MyGo 构建；数据默认留在本机。</p>
+          </div>
+          <div class="foot-col">
+            <h4>产品</h4>
+            <ul>
+              <li><a href="index.html">首页</a></li>
+              <li><a href="index.html#features">核心特性</a></li>
+              <li><a href="index.html#download">下载安装包</a></li>
+              <li><a href="market.html">插件应用市场</a></li>
+            </ul>
+          </div>
+          <div class="foot-col">
+            <h4>文档</h4>
+            <ul>
+              <li><a href="docs.html">使用文档</a></li>
+              <li><a href="dev.html">开发者文档</a></li>
+              <li><a href="dev.html#command-list">命令结果列表协议</a></li>
+              <li><a href="dev.html#publish">发布插件到市场</a></li>
+            </ul>
+          </div>
+          <div class="foot-col">
+            <h4>出厂插件</h4>
+            <ul>
+              <li><a href="docs.html#notes">备忘录</a></li>
+              <li><a href="docs.html#json">JSON 编辑器</a></li>
+              <li><a href="docs.html#mysql">MySQL</a></li>
+              <li><a href="docs.html#redis">Redis</a></li>
+              <li><a href="docs.html#docker">Docker</a></li>
+              <li><a href="docs.html#gitlab">GitLab</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="foot-bottom">
+          <span>© <span data-year>2026</span> Kite · 使用 Go 与 MyGo 构建</span>
+          <span>当前版本 v0.16.1 · Windows x64</span>
+        </div>
+      </div>
+    </footer>
+
+    <script src="assets/site.js"></script>
+  </body>
+</html>

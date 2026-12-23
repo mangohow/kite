@@ -81,7 +81,14 @@
               <button class="btn small danger" id="btnDelete" type="button">删除</button>
             </div>
           </div>
-          <textarea id="noteBody" class="body-input" placeholder="开始写点什么…" spellcheck="false"></textarea>
+          <div class="body-wrap" id="bodyWrap">
+            <div class="line-gutter" id="lineGutter" aria-hidden="true">
+              <div class="line-gutter-inner" id="lineGutterInner"></div>
+            </div>
+            <textarea id="noteBody" class="body-input" placeholder="开始写点什么…" spellcheck="false" wrap="soft"></textarea>
+            <!-- 用于测量每条逻辑行（含自动换行）的实际高度，让行号与正文逐行对齐 -->
+            <div class="line-mirror" id="lineMirror" aria-hidden="true"></div>
+          </div>
         </section>
       </main>
     </div>

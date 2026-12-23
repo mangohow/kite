@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>插件应用市场 — Kite</title>
+    <meta name="description" content="Kite 插件应用市场：出厂自带的备忘录、JSON 编辑器、MySQL、Redis、Docker 与 GitLab 插件；基于静态 registry.json 与 Ed25519 强制签名的安全分发机制。" />
+    <meta name="theme-color" content="#080b14" />
+    <link rel="icon" type="image/png" href="assets/icon.png" />
+    <link rel="stylesheet" href="assets/site.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="kiteLogo" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#5b8cff" />
+          <stop offset="1" stop-color="#8a5cff" />
+        </linearGradient>
+      </defs>
+    </svg>
+
+    <header class="site-head">
+      <div class="container head-in">
+        <a class="brand" href="index.html" aria-label="Kite 首页">
+          <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="url(#kiteLogo)" /><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="7" /></svg>
+          Kite <small>Windows</small>
+        </a>
+        <button class="nav-toggle" type="button" aria-label="打开导航菜单" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+        </button>
+        <nav class="nav" aria-label="主导航">
+          <a href="index.html">首页</a>
+          <a href="market.html" class="active">插件应用市场</a>
+          <a href="docs.html">使用文档</a>
+          <a href="dev.html">开发者文档</a>
+        </nav>
+        <div class="head-actions">
+          <a class="btn btn-primary btn-sm" href="index.html#download">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" /></svg>
+            下载
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <section class="page-hero">
+      <div class="container">
+        <div class="crumb"><a href="index.html">首页</a><span class="sep">/</span><span>插件应用市场</span></div>
+        <h1>插件应用市场</h1>
+        <p class="lead">这里列出随 Kite 出厂的六款插件；它们全部以「出厂插件」的形式提供，同时也可以用同一套机制分发到自建市场源——一份静态的 <code style="font-family: var(--mono)">registry.json</code>，加上签名过的 zip 包。</p>
+        <div class="hero-chips">
+          <span>纯静态分发</span>
+          <span>Ed25519 强制签名</span>
+          <span>版本更新与回滚</span>
+          <span>本地 zip 与开发绑定</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" style="padding-top: 56px">
+      <div class="container">
+        <div class="market-toolbar">
+          <div class="chips" id="mktChips" role="tablist" aria-label="插件分类">
+            <button class="chip active" type="button" data-cat="all">全部</button>
+            <button class="chip" type="button" data-cat="builtin">出厂内置</button>
+            <button class="chip" type="button" data-cat="dev">开发工具</button>
+            <button class="chip" type="button" data-cat="efficiency">效率工具</button>
+            <button class="chip" type="button" data-cat="integration">扩展集成</button>
+          </div>
+          <label class="mkt-search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
+            <input id="mktSearch" type="search" placeholder="搜索插件、权限或功能…" aria-label="搜索插件" autocomplete="off" />
+          </label>
+        </div>
+        <p style="margin: 0 0 18px; font-size: 13.5px; color: var(--muted)">当前显示 <strong id="mktCount" style="color: var(--text)">6</strong> 款插件 · 完整使用说明见 <a href="docs.html" style="color: var(--brand); font-weight: 600">使用文档</a></p>
+
+        <div class="mkt-grid" id="mktGrid">
+          <!-- 备忘录 -->
+          <article class="mcard" id="plugin-notes" data-cat="builtin efficiency" data-search="备忘录 notes memo 笔记 便签 行号 storage clipboard commands">
+            <div class="mcard-top">
+              <div class="pcard-head">
+                <span class="pico" style="--c1: #ffb84d; --c2: #f07a1a">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4h7l4 4v12H7z" /><path d="M10 12h5M10 15.5h5M10 18h3" /></svg>
+                </span>
+                <div>
+                  <h3>备忘录 <span class="ver">v0.2.0</span></h3>
+                  <span class="kind">效率 · 纯插件实现</span>
+                </div>
+              </div>
+              <span class="badge pure">纯插件</span>
+            </div>
+            <p>轻量三栏备忘录。编辑区带行号与当前行高亮，输入 380ms 后自动保存到插件私有存储，支持搜索高亮、置顶排序与一键复制。</p>
+            <ul class="feat">
+              <li>逻辑行号与自动换行逐行对齐</li>
+              <li><code>&gt;memo:关键词</code> 搜索、打开并定位、复制内容</li>
+              <li>Ctrl+N 新建 / Ctrl+S 立即保存</li>
+            </ul>
+            <div class="mcard-foot">
+              <span class="author">by Kite · storage · clipboard · commands</span>
+              <a href="docs.html#notes">使用文档 →</a>
+            </div>
+          </article>
+
+          <!-- JSON 编辑器 -->
+          <article class="mcard" id="plugin-json" data-cat="builtin dev efficiency" data-search="JSON 编辑器 json-editor json 格式化 压缩 转义 XML this 表达式 补全 storage clipboard">
+            <div class="mcard-top">
+              <div class="pcard-head">
+                <span class="pico" style="--c1: #4f6bfe; --c2: #7c5cff">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 5C6.5 5 6 6.5 6 8.5c0 2-1 3.5-2.5 3.5 1.5 0 2.5 1.5 2.5 3.5C6 17.5 6.5 19 8.5 19M15.5 5c2 0 2.5 1.5 2.5 3.5 0 2 1 3.5 2.5 3.5-1.5 0-2.5 1.5-2.5 3.5 0 2-.5 3.5-2.5 3.5" /></svg>
+                </span>
+                <div>
+                  <h3>JSON 编辑器 <span class="ver">v0.1.0</span></h3>
+                  <span class="kind">开发 · 纯插件实现</span>
+                </div>
+              </div>
+              <span class="badge pure">纯插件</span>
+            </div>
+            <p>离线 CodeMirror 5 编辑器：自动补全、实时语法检测与中文错误说明、折叠 / 展开、压缩 / 转义 / 转 XML 并复制，以及 <code>this</code> 表达式求值侧栏。</p>
+            <ul class="feat">
+              <li>文档已有键优先的对象键补全</li>
+              <li>压缩并复制 / 压缩转义 / 转 XML</li>
+              <li>自研安全求值器，不使用 eval</li>
+            </ul>
+            <div class="mcard-foot">
+              <span class="author">by Kite · storage · clipboard</span>
+              <a href="docs.html#json">使用文档 →</a>
+            </div>
+          </article>
+
+          <!-- MySQL -->
+          <article class="mcard" id="plugin-mysql" data-cat="builtin dev" data-search="MySQL mysql 数据库 SQL 编辑器 SSH 隧道 导入导出 AI 助手 mysql llm">
+            <div class="mcard-top">
+              <div class="pcard-head">
+                <span class="pico" style="--c1: #3b82f6; --c2: #1d4ed8">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="3" /><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6" /></svg>
+                </span>
+                <div>
+                  <h3>MySQL <span class="ver">v0.4.0</span></h3>
+                  <span class="kind">数据库管理</span>
+                </div>
+              </div>
+              <span class="badge">出厂内置</span>
+            </div>
+            <p>连接远程或本机 MySQL，支持 SSH 隧道与 TLS。带语法高亮、补全与多标签的 SQL 编辑器，对象树与表结构编辑、行编辑、导入导出、服务器面板与 AI 助手。</p>
+            <ul class="feat">
+              <li>多语句执行、超时可选、取消查询、只读模式</li>
+              <li>导出 TSV / JSON / CSV / Markdown / INSERT</li>
+              <li>AI 生成 / 解释 / 优化 / 修复 SQL，流式输出</li>
+            </ul>
+            <div class="mcard-foot">
+              <span class="author">by Kite · mysql · llm</span>
+              <a href="docs.html#mysql">使用文档 →</a>
+            </div>
+          </article>
+
+          <!-- Redis -->
+          <article class="mcard" id="plugin-redis" data-cat="builtin dev" data-search="Redis redis 缓存 哨兵 集群 Key TTL Stream 慢查询 redis">
+            <div class="mcard-top">
+              <div class="pcard-head">
+                <span class="pico" style="--c1: #f87171; --c2: #dc2626">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3 5 13h6l-1 8 8-10h-6z" /></svg>
+                </span>
+                <div>
+                  <h3>Redis <span class="ver">v0.4.0</span></h3>
+                  <span class="kind">缓存与键值管理</span>
+                </div>
+              </div>
+              <span class="badge">出厂内置</span>
+            </div>
+            <p>单机、哨兵与集群三种连接模式。SCAN 浏览、类型过滤、分页详情、结构化编辑各类数据结构，TTL 管理、主机信息与慢查询，以及原始命令台。</p>
+            <ul class="feat">
+              <li>String / Hash / List / Set / ZSet / Stream 编辑</li>
+              <li>Stream 消费组、Pending 与 Lag 信息</li>
+              <li>批量删除与 CSV / JSON 导出</li>
+            </ul>
+            <div class="mcard-foot">
+              <span class="author">by Kite · redis</span>
+              <a href="docs.html#redis">使用文档 →</a>
+            </div>
+          </article>
+
+          <!-- Docker -->
+          <article class="mcard" id="plugin-docker" data-cat="builtin dev integration" data-search="Docker docker 容器 镜像 日志 终端 exec 镜像构建 清理 docker">
+            <div class="mcard-top">
+              <div class="pcard-head">
+                <span class="pico" style="--c1: #38bdf8; --c2: #2563eb">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="6" height="5" rx="1" /><rect x="11" y="11" width="6" height="5" rx="1" /><rect x="7.5" y="5.5" width="6" height="5" rx="1" /><path d="M3 19.5c2.2 1.3 14 1.3 18-1.5" /></svg>
+                </span>
+                <div>
+                  <h3>Docker <span class="ver">v0.6.0</span></h3>
+                  <span class="kind">远程容器管理</span>
+                </div>
+              </div>
+              <span class="badge">出厂内置</span>
+            </div>
+            <p>通过 SSH 隧道或 TCP / TLS 连接远程 Docker 守护进程。覆盖容器、镜像、数据卷与网络的日常运维，实时日志与事件、容器文件、exec 终端与镜像构建推送。</p>
+            <ul class="feat">
+              <li>日志跟随、事件流、监控曲线与一次性命令</li>
+              <li>容器文件浏览 / 上传 / 下载 / 删除</li>
+              <li>镜像构建、拉取、推送、tar 导入导出与统一清理</li>
+            </ul>
+            <div class="mcard-foot">
+              <span class="author">by Kite · docker</span>
+              <a href="docs.html#docker">使用文档 →</a>
+            </div>
+          </article>
+
+          <!-- GitLab -->
+          <article class="mcard" id="plugin-gitlab" data-cat="builtin integration" data-search="GitLab gitlab glb 项目 搜索 OAuth auth commands shell">
+            <div class="mcard-top">
+              <div class="pcard-head">
+                <span class="pico" style="--c1: #fb923c; --c2: #ea580c">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.2" /><circle cx="6" cy="18" r="2.2" /><circle cx="18" cy="12" r="2.2" /><path d="M6 8.2v7.6M8 6.8c4 .4 6 1.8 8 4.3M8 17.2c4-.4 6-1.8 8-4.3" /></svg>
+                </span>
+                <div>
+                  <h3>GitLab <span class="ver">v0.2.0</span></h3>
+                  <span class="kind">代码托管集成</span>
+                </div>
+              </div>
+              <span class="badge">出厂内置</span>
+            </div>
+            <p>通过 OAuth（PKCE + 回环回调）授权 GitLab 账号，在插件页或启动器 <code>&gt;glb:</code> 结果列表里搜索项目，一键在浏览器打开或复制地址。</p>
+            <ul class="feat">
+              <li>令牌只保存在宿主，到期自动刷新</li>
+              <li>支持自建 GitLab 地址与 OAuth 应用配置</li>
+              <li><code>&gt;glb:关键词</code> 列表 + 打开 / 复制地址</li>
+            </ul>
+            <div class="mcard-foot">
+              <span class="author">by Kite · auth · commands · gitlab · shell</span>
+              <a href="docs.html#gitlab">使用文档 →</a>
+            </div>
+          </article>
+        </div>
+        <div class="mkt-empty" id="mktEmpty">没有匹配的插件，换个关键词或选择「全部」分类试试。</div>
+
+        <!-- 市场机制 -->
+        <div class="market-callout">
+          <div class="mc">
+            <span class="ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5 12 3l8 4.5-8 4.5z" /><path d="M4 7.5V16l8 4.5V12M20 7.5V16l-8 4.5" /></svg>
+            </span>
+            <h3>纯静态分发</h3>
+            <p>市场就是一份 <code>registry.json</code> 加各个插件的 zip。放到 GitHub Pages、对象存储、CDN 或内网静态服务器都可以，没有中心服务要维护。</p>
+          </div>
+          <div class="mc">
+            <span class="ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-2.9 8.2-7 10-4.1-1.8-7-5.4-7-10V6z" /><path d="M9 12l2.2 2.2L15.5 10" /></svg>
+            </span>
+            <h3>强制验签后安装</h3>
+            <p>条目必须带 <code>sha256</code> 与 Ed25519 签名；Kite 用你填入的发布者公钥校验，摘要、签名或 <code>id</code> 任一不符都会拒绝安装，并拒绝 zip-slip 路径。</p>
+          </div>
+          <div class="mc">
+            <span class="ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 13.6-5.6L20 8" /><path d="M20 4v4h-4M20 12a8 8 0 0 1-13.6 5.6L4 16" /><path d="M4 20v-4h4" /></svg>
+            </span>
+            <h3>更新与回滚</h3>
+            <p>管理页按语义化版本比较市场版本与已安装版本，支持单条更新、全部更新；每次安装前自动备份旧版本（保留最近 3 份），可随时回滚，并标注插件来源。</p>
+          </div>
+        </div>
+
+        <!-- 文档部分 -->
+        <div class="prose" style="margin-top: 64px">
+          <h2 id="how-to-use" style="margin-top: 0">在客户端里使用市场</h2>
+          <ol class="steps">
+            <li>在启动器输入 <code>插件</code> 或 <code>plugin</code> 打开插件管理页，找到「插件市场」区块。</li>
+            <li>填入 <code>registry.json</code> 地址；在「发布者签名公钥」填入一个或多个 Ed25519 公钥（逗号分隔），点击「保存设置」。没有配置公钥时市场安装会被拒绝。</li>
+            <li>点击「刷新市场」查看可用插件与更新；有更新的条目会显示版本对比与「更新到 vX」，也可以点「全部更新」。</li>
+          </ol>
+          <p>除了市场，插件管理页还支持<strong>从本地 zip 安装</strong>（不强制签名，但同样需要权限授权）与<strong>本地开发绑定</strong>（指向源码目录，改动即时热加载，绑定期间不会被市场版本覆盖）。</p>
+
+          <h2 id="registry-format">registry.json 条目格式</h2>
+          <div class="code-block">
+            <div class="code-bar"><span>registry.json</span></div>
+            <pre><code>{
+  "plugins": [
+    {
+      "id": "my-plugin",
+      "name": "我的插件",
+      "version": "0.1.0",
+      "description": "一句话说明",
+      "author": "you",
+      "permissions": ["clipboard"],
+      "minAppVersion": "0.5.0",
+      "downloadUrl": "https://example.com/kite-market/my-plugin-0.1.0.zip",
+      "sha256": "&lt;zip 的 sha256，64 位小写十六进制&gt;",
+      "signature": "&lt;对 &quot;&lt;id&gt;\\n&lt;version&gt;\\n&lt;sha256&gt;&quot; 的 Ed25519 签名 base64&gt;"
+    }
+  ]
+}</code></pre>
+          </div>
+          <p><code>sha256</code> 与 <code>signature</code> 必填；<code>minAppVersion</code> 可选，高于当前 Kite 版本时管理页会提示不兼容并禁用安装。</p>
+
+          <h2 id="publish">自己发布一个插件</h2>
+          <p>生成插件骨架、本地调试完成后，用内置的两个 Go 工具完成签名与打包：</p>
+          <div class="code-block">
+            <div class="code-bar"><span>终端</span></div>
+            <pre><code>kite plugin new my-plugin
+
+go run ./cmd/kitesign keygen        # 生成 PRIVATE_KEY（保密）与 PUBLIC_KEY（公开）
+
+go run ./cmd/marketbuild -plugins cmd/kite/plugins -out dist-market \
+  -base-url https://example.com/kite-market -key "$KITESIGN_KEY"
+
+# 把 dist-market 里的 registry.json 与各插件 zip 上传到静态托管即可</code></pre>
+          </div>
+          <p>更完整的字段说明、签名命令与 GitHub Actions 自动发布流程，请见 <a href="dev.html#publish">开发者文档 · 打包与发布到市场</a>。</p>
+
+          <div class="doc-next">
+            <div>
+              <b>想做一个自己的插件？</b>
+              <span>用 <code>kite plugin new</code> 生成骨架，零 Go 代码即可接入 &gt; 命令结果列表。</span>
+            </div>
+            <a class="btn btn-primary" href="dev.html">阅读开发者文档
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m0 0-5-5m5 5-5 5" /></svg>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="site-foot">
+      <div class="container">
+        <div class="foot-grid">
+          <div class="foot-brand">
+            <a class="brand" href="index.html">
+              <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="url(#kiteLogo)" /><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="7" /></svg>
+              Kite <small>Windows</small>
+            </a>
+            <p>为 Windows 打造的极速启动器与插件平台。纯 Go、无 cgo，使用 MyGo 构建；数据默认留在本机。</p>
+          </div>
+          <div class="foot-col">
+            <h4>产品</h4>
+            <ul>
+              <li><a href="index.html">首页</a></li>
+              <li><a href="index.html#features">核心特性</a></li>
+              <li><a href="index.html#download">下载安装包</a></li>
+              <li><a href="market.html">插件应用市场</a></li>
+            </ul>
+          </div>
+          <div class="foot-col">
+            <h4>文档</h4>
+            <ul>
+              <li><a href="docs.html">使用文档</a></li>
+              <li><a href="dev.html">开发者文档</a></li>
+              <li><a href="dev.html#command-list">命令结果列表协议</a></li>
+              <li><a href="dev.html#publish">发布插件到市场</a></li>
+            </ul>
+          </div>
+          <div class="foot-col">
+            <h4>出厂插件</h4>
+            <ul>
+              <li><a href="market.html#plugin-notes">备忘录</a></li>
+              <li><a href="market.html#plugin-json">JSON 编辑器</a></li>
+              <li><a href="market.html#plugin-mysql">MySQL</a></li>
+              <li><a href="market.html#plugin-redis">Redis</a></li>
+              <li><a href="market.html#plugin-docker">Docker</a></li>
+              <li><a href="market.html#plugin-gitlab">GitLab</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="foot-bottom">
+          <span>© <span data-year>2026</span> Kite · 使用 Go 与 MyGo 构建</span>
+          <span>当前版本 v0.16.1 · Windows x64</span>
+        </div>
+      </div>
+    </footer>
+
+    <script src="assets/site.js"></script>
+  </body>
+</html>
