@@ -291,6 +291,9 @@ func (s *fileSearchService) searchEs(ctx context.Context, query string, kind Fil
 		return nil, false, errors.New("es.exe 不可用")
 	}
 	cmd := exec.CommandContext(ctx, esPath, "-n", strconv.Itoa(max(limit*2, limit)), "-p", query)
+	// es.exe 是控制台程序：隐藏其窗口并在短暂保护窗口内忽略启动器失焦，避免查询时把启动器收起。
+	hideChildWindow(cmd)
+	guardLauncherFocus(1200 * time.Millisecond)
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, false, err

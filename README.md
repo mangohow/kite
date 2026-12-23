@@ -1,6 +1,6 @@
 # Kite
 
-类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.15.0**（**启动器 `>` 命令结果列表**：输入 `>` 进入命令模式，`>namespace:` 后把 `:` 之后的内容按 140ms 防抖交给对应命令 / 插件；下拉列表逐项展示图标、标题、小字与右侧按钮，**鼠标单击列表项与 Enter 是同一个事件**（触发默认动作），右侧按钮触发各自动作并回调插件注册的 `onCommandAction`；内置 `file` 列出文件（打开 / 运行、在文件夹中打开、复制路径），`dir` 打开文件夹；GitLab `glb` 以列表展示项目（打开 / 复制地址）；兼容旧协议 `{title,text}` 与内容感知候选；延续 0.14.0 的 Redis 插件 0.4.0）。
+类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.15.1**（**启动器 `>` 命令结果列表**：输入 `>` 进入命令模式，`>namespace:` 后把 `:` 之后的内容按 140ms 防抖交给对应命令 / 插件；下拉列表逐项展示图标、标题、小字与右侧按钮，**鼠标单击列表项与 Enter 是同一个事件**（触发默认动作），右侧按钮触发各自动作并回调插件注册的 `onCommandAction`；内置 `file` 列出文件（打开 / 运行、在文件夹中打开、复制路径），`dir` 打开文件夹；GitLab `glb` 以列表展示项目（打开 / 复制地址）；兼容旧协议 `{title,text}` 与内容感知候选；**0.15.1 修复**：`>file:` 实时搜索启动 `es.exe` 时隐藏控制台窗口并在搜索期间忽略启动器失焦，避免输入 `>file:k` 这类关键词时窗口被误收起；延续 0.14.0 的 Redis 插件 0.4.0）。
 
 ## 运行
 
@@ -364,6 +364,8 @@ go test -run TestLive -v .
 `TestLiveDocker` 通过 SSH 连接真实服务器上的 Docker：测试连接、概览、容器列表/详情/日志/监控、镜像列表、数据卷与网络创建删除，并用本地镜像完整跑一遍「创建 → 运行 → exec → 停止 → 启动 → 强制删除」；`TestLiveDockerExt` 在同一主机验证 0.10 扩展能力：TOFU 指纹记录与篡改拒绝、扩展运行参数生效、日志快照/实时跟随流/关键字下载、events 事件流、容器目录浏览/上传/下载/新建目录/删除（含路径穿越与根目录保护）、镜像构建/历史/标签/导出/导入；`TestDockerExtMockServerTCP`（不需真实 Docker）用 mock Engine API 验证 pull / push（`X-Registry-Auth`）/ build（tar 上下文与 `aux.ID`）/ tag / history / export / import / prune（`filters` 与汇总）的流式协议细节。
 
 0.13.0 设置页新增「文件搜索」「后台任务」页签，由 `TestFileSettingsAdminAPI` / `TestScheduleAdminAPI` 覆盖接口校验与权限；e2e 冒烟扩到 **34 项**（新增文件设置保存 / 测试搜索命中最小索引来源、任务空状态与宿主/插件接口权限）；无头 Chrome 走查覆盖索引目录增删、非法路径拦截、通道检测、测试搜索、任务启停 / 立即运行（`--serve` 记 skipped）/ 运行记录 / 二次确认删除。
+
+0.15.1 修复 `>file:` 实时搜索导致启动器消失：`searchEs` 启动控制台程序 `es.exe` 未隐藏窗口时，Windows 会闪现控制台并抢走前台焦点，触发启动器 `OnBlur` 自动收起；`hideChildWindow`（Windows 同时设置 `HideWindow` 与 `CREATE_NO_WINDOW`；Everything 启停子进程同样处理）彻底避免控制台窗口，`guardLauncherFocus` 在 `es.exe` 运行期间（1.2s）忽略启动器失焦作为保险；新增 `TestLauncherFocusGuard` / `TestHideChildWindow`。
 
 0.15.0 启动器 `>` 命令结果列表由 `plugin_command_list_test.go` 覆盖：内置 `file` / `dir` 列表项（图标归类、可执行文件按钮文案、路径 + 大小小字、按钮 id / 主按钮）与动作（默认打开文件 / 文件夹、`reveal` 文件管理器定位、`copy` 写剪贴板并保持打开、缺失路径 / 未知动作 / 系统错误透传）、插件 `onCommand` 新协议 `{items, message}` 与旧协议 `{title,text}` / 字符串 / 授权提示的归一化、`onCommandAction` 结果（`ok:false` 不累加频率、`copy` 只写剪贴板不回传前端、空 action 走默认、无 `onCommandAction` 的报错）以及 200 项 / 8 按钮上限；桥接脚本断言新增 `onCommandAction`、`__utools_dispatchCommandAction`。启动器页面用无头 Chrome + `mygo` stub 走查 16 项（`>` 补全 → `>file:`、140ms 防抖只发 1 次列表请求、列表图标 / 标题 / 小字 / 按钮渲染、Enter 与鼠标单击等价、按钮动作、`keepOpen` 复制提示、Tab 聚焦按钮、方向键切换、GitLab 列表与复制地址、旧协议文本降级、空结果、授权后自动加载、`file 简历` 关键词形态、内容感知紧凑候选回归），页面无 JS 异常。
 

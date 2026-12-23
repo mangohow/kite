@@ -128,7 +128,9 @@ func stopEverythingInstance(exe, instance string, timeout time.Duration) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	_ = exec.CommandContext(ctx, exe, "-instance", instance, "-exit").Run()
+	exitCmd := exec.CommandContext(ctx, exe, "-instance", instance, "-exit")
+	hideChildWindow(exitCmd)
+	_ = exitCmd.Run()
 }
 
 func (st *bundledEverythingState) setDisabled() {
@@ -203,6 +205,7 @@ func (st *bundledEverythingState) run() {
 	_ = os.WriteFile(portFile, []byte(strconv.Itoa(port)+"\n"), 0o644)
 
 	cmd := exec.Command(exePath, "-instance", st.instance, "-config", iniPath, "-startup")
+	hideChildWindow(cmd)
 	cmd.Dir = dir
 	if err := cmd.Start(); err != nil {
 		log.Printf("kite: 启动内置 Everything 失败：%v", err)

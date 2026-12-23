@@ -687,6 +687,12 @@ func main() {
 			if os.Getenv("KITE_KEEP_OPEN") == "1" {
 				return
 			}
+			// 子进程（如 es.exe）启动瞬间可能抢占前台焦点：焦点保护窗口内忽略这次失焦，
+			// 避免边输入 `>file:` 边搜索时启动器被误收起。
+			if launcherFocusGuarded() {
+				log.Printf("kite: ignore launcher blur during focus guard")
+				return
+			}
 			launcherWindow.Hide()
 		})
 
