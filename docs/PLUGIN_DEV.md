@@ -189,9 +189,12 @@ const { paths } = await api("/api/dialog/open", {                  // 选文件�
   title: "选择文件",
   filters: [{ name: "文本", extensions: ["txt", "md"] }],
 });
+await api("/api/plugin/open-self", { method: "POST" });             // 打开 / 聚焦自己的插件窗口（scope plugin 隐式允许，无需额外权限；适合 > 命令动作里「打开」）
 ```
 
 没在 `permissions` 里声明的 scope 会返回 403，所以记得在 `plugin.json` 里同时声明。这些系统能力在 `--serve` 无界面模式下返回 503。
+
+`/api/plugin/open-self` 只允许插件 token 调用（宿主 token 会得到 400），且只能打开调用者自己的窗口；已打开的窗口会被聚焦，未打开则新建，未授权时自动拉起授权确认页。出厂插件 **备忘录**（`cmd/kite/plugins/notes/`）与 **JSON 编辑器**（`cmd/kite/plugins/json-editor/`）是纯插件实现（零 Go 业务代码）的完整示例：前者演示 `storage` + `clipboard` + `commands`（`>memo:` 结果列表 / 复制 / 打开窗口），后者演示离线第三方编辑器资源随插件打包与复杂交互页面。
 
 ### 调用宿主大模型（`/api/llm/*`）
 

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>JSON 编辑器</title>
+    <link rel="stylesheet" href="vendor/codemirror.css" />
+    <link rel="stylesheet" href="vendor/foldgutter.css" />
+    <link rel="stylesheet" href="vendor/show-hint.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8.5 4.5c-2.2 0-3 1.3-3 3.3v2c0 1.4-.8 2.2-2 2.2 1.2 0 2 .8 2 2.2v2c0 2 .8 3.3 3 3.3" />
+            <path d="M15.5 4.5c2.2 0 3 1.3 3 3.3v2c0 1.4.8 2.2 2 2.2-1.2 0-2 .8-2 2.2v2c0 2-.8 3.3-3 3.3" />
+            <circle cx="10.2" cy="12" r="0.9" fill="currentColor" />
+            <circle cx="13.8" cy="12" r="0.9" fill="currentColor" />
+          </svg>
+        </span>
+        <div class="brand-text">
+          <b>JSON 编辑器</b>
+          <span id="docMeta">JSON · 等待输入</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span class="status-pill" id="statusPill" title=""><i></i><span id="statusText">JSON 合法</span></span>
+        <button class="btn small ghost" id="btnFormat" type="button" title="按 2 空格缩进格式化当前 JSON">格式化</button>
+        <button class="btn small ghost" id="btnPaste" type="button" title="从剪贴板粘贴并替换当前内容">粘贴</button>
+        <button class="btn small ghost" id="btnClear" type="button" title="清空编辑器（可撤销）">清空</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <section class="pane editor-pane">
+        <div class="pane-head">
+          <div class="pane-title">
+            编辑器
+            <span class="pane-sub" id="cursorPos">行 1，列 1</span>
+          </div>
+          <div class="pane-actions">
+            <button class="btn mini" id="btnFoldAll" type="button" title="折叠全部对象 / 数组">折叠</button>
+            <button class="btn mini" id="btnUnfoldAll" type="button" title="展开全部">展开</button>
+          </div>
+        </div>
+        <div class="editor-host">
+          <textarea id="code" spellcheck="false" autocomplete="off"></textarea>
+        </div>
+      </section>
+
+      <section class="pane side-pane">
+        <div class="pane-head">
+          <div class="pane-title">
+            this 求值结果
+            <span class="pane-sub" id="resultMeta"></span>
+          </div>
+          <div class="pane-actions">
+            <button class="btn mini ghost" id="btnCopyResult" type="button" title="复制求值结果">复制结果</button>
+          </div>
+        </div>
+        <div class="result-body">
+          <div class="result-empty" id="resultEmpty">
+            <div class="re-title"><code>this</code> 指向解析后的 JSON 根对象</div>
+            <div class="re-sub">在底部输入 <code>this.address</code>、<code>this.items[0].name</code>、<code>this.items.length</code> 等表达式，实时在右侧查看结果。</div>
+          </div>
+          <pre class="result-box" id="resultBox" hidden></pre>
+          <div class="result-error" id="resultError" hidden></div>
+        </div>
+        <div class="side-suggest">
+          <span class="ss-label">试试：</span>
+          <div class="path-chips" id="pathChips"></div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="bottombar">
+      <div class="expr-wrap">
+        <span class="expr-icon" title="this 表达式">ƒ</span>
+        <input
+          id="exprInput"
+          type="text"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="this.address   （例如 this.items[0].name / this.items.length）"
+          aria-label="this 表达式"
+        />
+        <span class="expr-state" id="exprState"></span>
+      </div>
+      <div class="actions">
+        <button class="btn mini action" id="btnMinify" type="button" title="压缩为单行 JSON 并复制到剪贴板">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 9h16M4 15h16M9.5 4.5 6 9l3.5 4.5M14.5 4.5 18 9l-3.5 4.5" />
+          </svg>
+          压缩并复制
+        </button>
+        <button class="btn mini action" id="btnEscape" type="button" title="压缩后转义引号与反斜杠（不含首尾引号）并复制">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 7c-2.2 1.4-3.5 3-3.5 5s1.3 3.6 3.5 5M15 7c2.2 1.4 3.5 3 3.5 5s-1.3 3.6-3.5 5" />
+            <path d="M12 8.5l-2 7" />
+          </svg>
+          转义并复制
+        </button>
+        <button class="btn mini action" id="btnXml" type="button" title="转换为 XML 并复制到剪贴板">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8.5 8 4.5 12l4 4M15.5 8l4 4-4 4" />
+          </svg>
+          转 XML 并复制
+        </button>
+      </div>
+    </footer>
+
+    <div id="toast" class="toast" hidden></div>
+
+    <script src="vendor/codemirror.js"></script>
+    <script src="vendor/javascript.js"></script>
+    <script src="vendor/closebrackets.js"></script>
+    <script src="vendor/matchbrackets.js"></script>
+    <script src="vendor/active-line.js"></script>
+    <script src="vendor/foldcode.js"></script>
+    <script src="vendor/foldgutter.js"></script>
+    <script src="vendor/brace-fold.js"></script>
+    <script src="vendor/show-hint.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

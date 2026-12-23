@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>备忘录</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6.5 3.5h8L18.5 7.5V19a1.5 1.5 0 0 1-1.5 1.5H6.5A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1.5-1.5z" />
+            <path d="M9 11h6M9 14.5h6M9 18h4" />
+          </svg>
+        </span>
+        <div class="brand-text">
+          <b>备忘录</b>
+          <span id="countHint">0 条笔记</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span class="save-state" id="saveState">已保存</span>
+        <button class="btn small ghost" id="btnCopy" type="button" title="复制当前备忘录内容到剪贴板">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
+            <path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5" />
+          </svg>
+          复制内容
+        </button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="side-top">
+          <button class="btn primary block" id="btnNew" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+            新建备忘录
+          </button>
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="M16 16l4.5 4.5" />
+            </svg>
+            <input id="search" type="text" placeholder="搜索标题或内容…" spellcheck="false" autocomplete="off" />
+          </div>
+        </div>
+        <div class="note-list" id="noteList"></div>
+        <div class="list-empty" id="listEmpty" hidden>
+          <b id="listEmptyTitle">还没有备忘录</b>
+          <span id="listEmptySub">点击上方「新建备忘录」开始记录</span>
+        </div>
+        <div class="side-foot">
+          <span><kbd>Ctrl</kbd> + <kbd>N</kbd> 新建</span>
+          <span><kbd>Ctrl</kbd> + <kbd>S</kbd> 保存</span>
+        </div>
+      </aside>
+
+      <main class="main">
+        <section class="welcome" id="welcome">
+          <span class="welcome-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6.5 3.5h8L18.5 7.5V19a1.5 1.5 0 0 1-1.5 1.5H6.5A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1.5-1.5z" />
+              <path d="M9 11h6M9 14.5h6M9 18h4" />
+            </svg>
+          </span>
+          <h1>记录此刻的想法</h1>
+          <p>备忘录会自动保存到本机；在启动器输入 <code>&gt;memo:关键词</code> 也能搜索并打开或复制笔记。</p>
+          <button class="btn primary" id="btnWelcomeNew" type="button">新建备忘录</button>
+        </section>
+
+        <section class="editor" id="editor" hidden>
+          <div class="editor-head">
+            <input id="noteTitle" class="title-input" type="text" placeholder="标题" maxlength="200" spellcheck="false" autocomplete="off" />
+            <div class="editor-meta">
+              <span id="noteMeta">刚刚更新 · 0 字</span>
+              <span class="spacer"></span>
+              <button class="btn small ghost" id="btnPin" type="button">置顶</button>
+              <button class="btn small danger" id="btnDelete" type="button">删除</button>
+            </div>
+          </div>
+          <textarea id="noteBody" class="body-input" placeholder="开始写点什么…" spellcheck="false"></textarea>
+        </section>
+      </main>
+    </div>
+
+    <div id="toast" class="toast" hidden></div>
+    <script src="app.js"></script>
+  </body>
+</html>

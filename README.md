@@ -1,6 +1,6 @@
 # Kite
 
-类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.15.4**（**新插件脚手架默认接入 `>` 命令结果列表**：`kite plugin new <id>` 生成的骨架自带 `commands` 权限、`registryCommands` 与 `utools.onCommand` / `onCommandAction` 示例（图标 / 标题 / 小字 / 按钮 / 默认动作 / 复制），新增插件零 Go 改动即可使用启动器下拉列表与按钮动作；`commands` 授权文案更新为「命令与结果列表」。**文件搜索通道重排提速**：内置 Everything HTTP 优先于 `es.exe`，实测 `>file:kite` 全链路约 13ms（此前每次都要等 `es.exe` 启动并等待系统默认 Everything 实例响应约 2 秒）；es 仅在内部 HTTP 不可用时回退且带 1.2 秒超时；`dir:` 无结果提示只检索文件夹。**文件搜索默认索引全部本地磁盘**：内置绿色版 Everything 以文件夹索引方式默认扫描所有本地固定磁盘（C:/、D:/、E:/ …），`>file:kite` 这类关键词可直接搜到项目目录中的文件，无需手动在设置里添加索引目录；额外目录（网络共享 / 移动硬盘）仍可在设置中配置。**启动器 `>` 命令结果列表**：输入 `>` 进入命令模式，`>namespace:` 后把 `:` 之后的内容按 140ms 防抖交给对应命令 / 插件；下拉列表逐项展示图标、标题、小字与右侧按钮，**鼠标单击列表项与 Enter 是同一个事件**（触发默认动作），右侧按钮触发各自动作并回调插件注册的 `onCommandAction`；内置 `file` 列出文件（打开 / 运行、在文件夹中打开、复制路径），`dir` 打开文件夹；GitLab `glb` 以列表展示项目（打开 / 复制地址）；兼容旧协议 `{title,text}` 与内容感知候选；**0.15.1 修复**：`>file:` 实时搜索启动 `es.exe` 时隐藏控制台窗口并在搜索期间忽略启动器失焦，避免输入 `>file:k` 这类关键词时窗口被误收起；**0.15.2**：无结果时提示当前索引范围与首次全盘索引耗时说明；延续 0.14.0 的 Redis 插件 0.4.0）。
+类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.16.0**（新增两个**纯插件实现、零 Go 业务代码**的出厂插件：**备忘录**——自动保存 / 搜索 / 置顶 / 置顶排序，启动器 `>memo:关键词` 搜索并打开或复制；**JSON 编辑器**——离线 CodeMirror 编辑器带自动补全、语法检测定位、折叠 / 展开、压缩并复制、压缩转义并复制、JSON 转 XML 并复制，以及 `this` 表达式实时求值侧栏（`this.address`、`this.items[0].name`、`this.items.length` 等，不依赖 eval）；新增通用接口 `POST /api/plugin/open-self` 让插件从隐藏页打开 / 聚焦自己的窗口；延续 0.15.4 的插件脚手架 > 命令结果列表默认示例）。
 
 ## 运行
 
@@ -246,6 +246,24 @@ GitLab 集成作为**独立出厂插件**接入（`cmd/kite/plugins/gitlab/`，�
 
 > 本机没有 MySQL / Redis 服务时，连接测试和查询会报错，这属正常；装上服务后即可使用。Docker 插件推荐用 SSH 连接；也可用 `--serve` 模式在浏览器中直接调试。
 
+### 备忘录（`notes`，`permissions: ["storage", "clipboard", "commands"]`）
+
+- 轻量三栏：左侧笔记列表（新建 / 搜索 / 置顶标记 / 摘要 / 时间）、右侧标题 + 正文编辑；首次打开自动创建欢迎笔记。
+- 自动保存（输入防抖 380ms 写入插件独立 SQLite `storage`）、`Ctrl+N` 新建、`Ctrl+S` 立即保存、搜索高亮、置顶 / 取消置顶、二次确认删除、复制内容到剪贴板（`/api/clipboard`）。
+- 启动器 `>memo:关键词`（或 `memo 关键词`）：隐藏页读取笔记返回结果列表（图标 / 标题 / 更新时间 · 摘要 /「打开」「复制内容」按钮）；单击或 Enter 默认打开，`/api/plugin/open-self` 打开并聚焦备忘录窗口并定位到该条笔记（`notes.pendingOpen` 跨页面传递）；`复制内容` 由宿主写剪贴板并保持启动器打开。
+- 实现文件：`cmd/kite/plugins/notes/{plugin.json,index.html,style.css,app.js,icon.svg}`。
+
+### JSON 编辑器（`json-editor`，`permissions: ["storage", "clipboard"]`）
+
+- 离线编辑器：随插件打包 CodeMirror 5（MIT，`vendor/`，含 javascript(JSON) 模式、`closebrackets`、`matchbrackets`、`active-line`、`foldcode` / `foldgutter` / `brace-fold`、`show-hint`），不依赖任何外网 CDN。
+- **自动补全**：对象键位置输入 `"` 自动弹出候选（当前文档已有键优先 + 常用键，支持输入过滤 / 上下键 / 回车 / 点击接受），值位置补全 `true / false / null`，`Ctrl+Space` 手动触发；自动闭合括号 / 引号，Enter 在 `{}` / `[]` 中间自动展开缩进。
+- **语法检测**：输入实时 `JSON.parse` 校验，顶部状态胶囊与行内高亮定位错误行，中文错误说明（如缺少逗号 / 属性名未加双引号 / 字符串未闭合 / JSON 不完整），同时给出原始报错提示。
+- **折叠 / 展开**：gutter 箭头（点击逐块折叠）+ 「折叠」「展开」按钮（`foldAll` / `unfoldAll`），折叠处显示可点击展开的 `↔` 标记。
+- **变换并复制**：`压缩并复制`（单行 JSON）、`压缩转义并复制`（压缩后转义引号 / 反斜杠，不含首尾引号，便于嵌入代码字符串）、`转 XML 并复制`（自动声明、属性映射 `@attr`、文本 `#text`、数组按单数标签展开如 `items → item`、单键根对象直接作为根标签，含 `<?xml version="1.0" encoding="UTF-8"?>`）；另有 `格式化`、`粘贴`（读剪贴板）、`清空`（可撤销）。
+- **`this` 表达式侧栏**：底部输入表达式（默认 `this.address`），右侧实时以语法着色展示结果与类型摘要，支持路径建议芯片；表达式求值使用自研安全子集解析器（**不使用 `eval` / `new Function`**，兼容插件页 `script-src 'self'` CSP）：`this`、`.prop` / `?.prop`、`[expr]`、`.length`、`Object.keys/values/entries`、`JSON.stringify`、`Array.isArray`、字符串 / 数组只读方法、`+ - * / % == === != !== < <= > >= && || ?? !` 与括号字面量；屏蔽 `__proto__` / `constructor` 等危险属性。`复制结果` 复制原始值或格式化 JSON。
+- 文档与表达式自动持久化到插件 `storage`（防抖 420ms，刷新恢复并重新求值）。
+- 实现文件：`cmd/kite/plugins/json-editor/{plugin.json,index.html,style.css,app.js,icon.svg,vendor/*}`；插件内代码完全运行在页面侧，不需要任何 Go 业务代码。
+
 ## 目录结构
 
 ```text
@@ -316,6 +334,7 @@ bun run build:web                  # 前端类型检查 + 构建到 dist/
 | `plugin_commands.go` | 命令注册表与插件命令持久化、`ParseInput` 纯函数、AlphaKey 拼音、分档排序与分层筛选、插件清单 `registryCommands` 同步、插件命令授权结果转换、内置 `file/dir` 处理器、启动器 `Resolve` / `ExecuteCommand` / `StartAuth` 绑定 |
 | `plugin_command_list.go` | `>` 命令结果列表与动作（0.15.0）：`Launcher.ListCommand` / `RunCommandAction` 绑定、`commandList` / `commandAct`、内置 file/dir 列表项（图标 / 标题 / 小字 / 按钮）与动作（系统打开、文件管理器定位、复制路径）、插件 `onCommand` 列表归一化与 `onCommandAction` 动作分发、`copy` / `keepOpen` 协议 |
 | `plugin_command_list_test.go` | 命令结果列表与动作单测：内置 file/dir 列表项与动作（打开 / 定位 / 复制路径桩）、插件新协议 items / 旧协议文本 / 授权 / 失败归一化、`copy` 不回传前端、条数与按钮截断 |
+| `plugin_bundled_assets_test.go` | 出厂插件资源测试：校验 `notes` / `json-editor` 清单、权限、`> memo` 命令声明、页面脚本关键协议与 CodeMirror 离线依赖齐全 |
 | `plugin_scaffold.go` / `plugin_scaffold_test.go` | `kite plugin new <id>` 插件脚手架：清单含 `commands` 权限与 `registryCommands`（命名空间由 id 派生）、`app.js` 内置 `>` 命令结果列表与按钮动作示例；测试覆盖脚手架文件、命名空间规则与「新插件零 Go 改动接入列表 / 动作」|
 | `everything_drives_windows.go` / `everything_drives_other.go` | 枚举本地固定磁盘根目录（`GetLogicalDriveStringsW` + `GetDriveTypeW`，仅 DRIVE_FIXED）供内置 Everything 默认索引 |
 | `plugin_docker.go` / `docker_client.go` | Docker 连接（含私钥口令 / 主机指纹 TOFU / TLS CA + mTLS）、概览、容器列表与扩展运行参数、镜像 / 数据卷 / 网络接口、TCP/TLS/SSH 传输与流解复用 |
@@ -366,6 +385,8 @@ go test -run TestLive -v .
 `TestLiveDocker` 通过 SSH 连接真实服务器上的 Docker：测试连接、概览、容器列表/详情/日志/监控、镜像列表、数据卷与网络创建删除，并用本地镜像完整跑一遍「创建 → 运行 → exec → 停止 → 启动 → 强制删除」；`TestLiveDockerExt` 在同一主机验证 0.10 扩展能力：TOFU 指纹记录与篡改拒绝、扩展运行参数生效、日志快照/实时跟随流/关键字下载、events 事件流、容器目录浏览/上传/下载/新建目录/删除（含路径穿越与根目录保护）、镜像构建/历史/标签/导出/导入；`TestDockerExtMockServerTCP`（不需真实 Docker）用 mock Engine API 验证 pull / push（`X-Registry-Auth`）/ build（tar 上下文与 `aux.ID`）/ tag / history / export / import / prune（`filters` 与汇总）的流式协议细节。
 
 0.13.0 设置页新增「文件搜索」「后台任务」页签，由 `TestFileSettingsAdminAPI` / `TestScheduleAdminAPI` 覆盖接口校验与权限；e2e 冒烟扩到 **34 项**（新增文件设置保存 / 测试搜索命中最小索引来源、任务空状态与宿主/插件接口权限）；无头 Chrome 走查覆盖索引目录增删、非法路径拦截、通道检测、测试搜索、任务启停 / 立即运行（`--serve` 记 skipped）/ 运行记录 / 二次确认删除。
+
+0.16.0 两个纯插件出厂插件验证：`TestBundledNotesAndJSONEditor` 覆盖清单 / 权限 / `> memo` / 脚本关键协议 / 离线 vendor 资源；`TestPluginOpenSelfAPI` 覆盖 `/api/plugin/open-self` 方法限制、仅插件调用与放行路径；无头 Chrome 走查 24 项（JSON 编辑器：初始 `this.address → "杭州"`、语法错误定位、9 组 this 表达式与出错提示、键补全弹窗与接受候选、折叠 / 展开、压缩 / 压缩转义 / 转 XML 剪贴板内容、单键根 XML、格式化 / 清空 / 粘贴、刷新恢复；备忘录：首次欢迎笔记、新建自动保存、置顶、搜索高亮 / 空态、复制内容、二次确认删除、刷新恢复、Ctrl+N）；另在原生 WebView2 会话中经远程调试验证新插件的 `utools.storage` 桥接与 `>memo:` 打开窗口。
 
 0.15.4 新插件接入命令结果列表验证：`kite plugin new demo-notes` 生成的插件不改 Go 代码即可在启动器 `>` 补全中出现，并渲染带图标 / 标题 / 小字 / 按钮的结果列表；`TestScaffoldPluginFiles` / `TestScaffoldPluginCommandListWithoutGoChanges` 覆盖脚手架清单、命名空间派生、未授权不可解析、授权后进入命令表、`commandList` / `commandAct` 协议；另用 WebView2 远程调试驱动真实启动器，验证一个独立目录放入 `plugins/` 的新插件（仅 `plugin.json` + `app.js`）完成 `>demo:hello` 列表、Enter 默认动作、右侧「复制文本」按钮与空查询提示，无需重启或改任何 Go 文件。
 

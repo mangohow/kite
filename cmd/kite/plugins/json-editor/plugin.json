@@ -1,0 +1,20 @@
+{
+  "id": "json-editor",
+  "name": "JSON 编辑器",
+  "version": "0.1.0",
+  "description": "JSON 编辑与调试：自动补全、语法检测、折叠 / 展开、压缩 / 转义 / 转 XML 并复制，支持 this 表达式实时求值侧栏",
+  "author": "Kite",
+  "icon": "icon.svg",
+  "permissions": [
+    "storage",
+    "clipboard"
+  ],
+  "commands": [
+    {
+      "id": "open",
+      "title": "JSON 编辑器",
+      "subtitle": "校验 · 折叠 · 压缩 · this 求值",
+      "keywords": "json 编辑器 格式化 压缩 转义 xml this"
+    }
+  ]
+}

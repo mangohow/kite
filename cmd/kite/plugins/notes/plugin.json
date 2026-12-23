@@ -1,0 +1,29 @@
+{
+  "id": "notes",
+  "name": "备忘录",
+  "version": "0.1.0",
+  "description": "轻量备忘录：自动保存、搜索、置顶；启动器输入 >memo:关键词 可搜索并打开或复制笔记",
+  "author": "Kite",
+  "icon": "icon.svg",
+  "permissions": [
+    "storage",
+    "clipboard",
+    "commands"
+  ],
+  "commands": [
+    {
+      "id": "open",
+      "title": "备忘录",
+      "subtitle": "记录 · 搜索 · 自动保存",
+      "keywords": "memo notes 备忘录 笔记 便签 记事"
+    }
+  ],
+  "registryCommands": [
+    {
+      "namespace": "memo",
+      "label": "备忘录",
+      "hint": "输入关键词搜索备忘录（如 >memo:会议）",
+      "keywords": ["memo", "note", "notes", "备忘录", "笔记"]
+    }
+  ]
+}

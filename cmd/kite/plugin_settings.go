@@ -189,8 +189,34 @@ func pluginSettingsPublicView(p PluginManifest) map[string]any {
 func registerPluginSettingsRoutes(mux *http.ServeMux) {
 	// 插件页面读取自己的配置（scope "plugin" 隐式允许，仍受授权闸门约束）
 	mux.HandleFunc("/api/plugin/settings", handlePluginSelfSettings)
+	// 插件请求打开 / 聚焦自己的窗口（同样 scope "plugin" 隐式允许；隐藏页里的 > 命令动作常用）
+	mux.HandleFunc("/api/plugin/open-self", handlePluginOpenSelf)
 	// 宿主管理页读取（脱敏）与保存
 	mux.HandleFunc("/api/plugins/settings", handlePluginSettingsHost)
+}
+
+// handlePluginOpenSelf 让插件（含其隐藏页）请求宿主打开 / 聚焦自己的插件窗口。
+// 只允许插件 token 调用且只能打开调用者自身；打开逻辑复用 openOrConsentPlugin
+// （已授权时聚焦已有窗口或新建窗口，未授权时会拉起授权确认页）。
+func handlePluginOpenSelf(w http.ResponseWriter, r *http.Request) {
+	if !methodOnly(w, r, http.MethodPost) {
+		return
+	}
+	owner, err := pluginOwner(r)
+	if err != nil {
+		writeErr(w, http.StatusForbidden, err)
+		return
+	}
+	if owner == "" {
+		writeErr(w, http.StatusBadRequest, errors.New("该接口仅供插件调用，宿主请使用 /api/plugins/open"))
+		return
+	}
+	p, consent, msg := openOrConsentPlugin(owner)
+	if p == nil {
+		writeErr(w, http.StatusBadRequest, errors.New(msg))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": p.ID, "consentRequired": consent})
 }
 
 func handlePluginSelfSettings(w http.ResponseWriter, r *http.Request) {

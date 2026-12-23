@@ -1516,6 +1516,25 @@ func TestFileSearchBundledPreferredOverEs(t *testing.T) {
 	}
 }
 
+func TestPluginOpenSelfAPI(t *testing.T) {
+	h := setupSubsystemHarness(t)
+	oldBase := apiBase
+	apiBase = ""
+	t.Cleanup(func() { apiBase = oldBase })
+
+	if code, _ := h.do(t, "GET", "/api/plugin/open-self", h.demoToken, nil); code != 405 {
+		t.Fatalf("GET open-self = %d, want 405", code)
+	}
+	if code, out := h.do(t, "POST", "/api/plugin/open-self", h.hostToken, map[string]any{}); code != 400 || !strings.Contains(fmt.Sprint(out["error"]), "仅供插件") {
+		t.Fatalf("host open-self = %d %v", code, out)
+	}
+	// 已授权插件：接口放行并进入 openOrConsentPlugin（单测无界面环境 apiBase 为空 → 400 插件服务未启动 / 打开失败）
+	code, out := h.do(t, "POST", "/api/plugin/open-self", h.demoToken, map[string]any{})
+	if code != 400 || strings.TrimSpace(fmt.Sprint(out["error"])) == "" {
+		t.Fatalf("plugin open-self = %d %v", code, out)
+	}
+}
+
 // ---------- 设置页：文件搜索与后台任务管理接口 ----------
 
 func TestFileSettingsAdminAPI(t *testing.T) {
