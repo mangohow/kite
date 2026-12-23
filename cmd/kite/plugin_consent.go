@@ -101,7 +101,7 @@ func permissionInfo(scope string) permScopeInfo {
 	case "schedule":
 		return permScopeInfo{scope, "后台定时任务", "在宿主中注册定时 / 间隔 / 一次性任务；插件窗口关闭后宿主可按需拉起隐藏页面执行任务"}
 	case "commands":
-		return permScopeInfo{scope, "命令补全", "向启动器的 > 命令系统注册命令，并在用户选中时收到执行回调"}
+		return permScopeInfo{scope, "命令与结果列表", "向启动器的 > 命令系统注册命令，并在下拉列表展示匹配结果（图标 / 标题 / 小字 / 右侧按钮）；用户单击列表项、回车或点击按钮时收到动作回调"}
 	case "auth":
 		return permScopeInfo{scope, "第三方账号授权", "通过宿主 OAuth 流程连接第三方服务（如 GitLab）；令牌保存在宿主系统凭据中，插件拿不到原始令牌"}
 	case "gitlab":

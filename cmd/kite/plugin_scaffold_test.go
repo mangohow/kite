@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestScaffoldPluginFiles 校验 `kite plugin new` 生成的骨架文件齐全、清单可解析且内容符合约定。
@@ -45,11 +47,22 @@ func TestScaffoldPluginFiles(t *testing.T) {
 		}
 		return false
 	}
-	if !hasPerm("kv") || !hasPerm("clipboard") {
-		t.Errorf("permissions = %v, want kv + clipboard", m.Permissions)
+	if !hasPerm("kv") || !hasPerm("clipboard") || !hasPerm("commands") {
+		t.Errorf("permissions = %v, want kv + clipboard + commands", m.Permissions)
 	}
 	if len(m.Commands) != 1 || m.Commands[0].ID != "open" {
 		t.Errorf("commands = %+v, want 一条 open 命令", m.Commands)
+	}
+	// 新插件脚手架默认声明一条 > 命令，开箱即可接入启动器结果列表（无需改 Go 代码）。
+	if len(m.RegistryCommands) != 1 {
+		t.Fatalf("registryCommands = %+v, want 一条", m.RegistryCommands)
+	}
+	rc := m.RegistryCommands[0]
+	if rc.Namespace != "demo-notes" || rc.Label != "Demo Notes 命令" || !strings.Contains(rc.Hint, ">demo-notes:hello") {
+		t.Errorf("registryCommands[0] = %+v", rc)
+	}
+	if len(rc.Keywords) == 0 || rc.Keywords[0] != "demo-notes" {
+		t.Errorf("registryCommands keywords = %v", rc.Keywords)
 	}
 	if len(m.Settings) != 1 || m.Settings[0].Key != "greeting" {
 		t.Errorf("settings = %+v, want 一项 greeting 设置", m.Settings)
@@ -64,6 +77,132 @@ func TestScaffoldPluginFiles(t *testing.T) {
 	}
 	if !strings.Contains(string(app), "/api/kv/note") {
 		t.Error("app.js 应演示 /api/kv/note 用法")
+	}
+	appStr := string(app)
+	for _, want := range []string{
+		`utools.onCommand("demo-notes"`, `utools.onCommandAction("demo-notes"`,
+		`defaultAction`, `buttons`, `keepOpen`, `copy: itemId`,
+	} {
+		if !strings.Contains(appStr, want) {
+			t.Errorf("app.js 缺少 > 命令结果列表示例片段 %q", want)
+		}
+	}
+	if strings.Contains(appStr, "__NAMESPACE__") {
+		t.Error("app.js 仍残留未替换的 __NAMESPACE__ 占位符")
+	}
+	html, _ := os.ReadFile(filepath.Join(dir, "index.html"))
+	if !strings.Contains(string(html), "&gt;demo-notes:hello") {
+		t.Errorf("index.html 应提示 >demo-notes:hello 演示（got %s）", string(html))
+	}
+}
+
+// TestScaffoldNamespaceRules 校验由插件 id 派生 > 命令命名空间的边界。
+func TestScaffoldNamespaceRules(t *testing.T) {
+	cases := map[string]string{
+		"demo-notes": "demo-notes",
+		"a.b_c-d":    "a.b_c-d",
+		".hidden":    "hidden",
+		"":           "demo",
+		"-_-":        "demo",
+	}
+	for in, want := range cases {
+		if got := scaffoldNamespace(in); got != want {
+			t.Errorf("scaffoldNamespace(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := scaffoldNamespace("abcdefghijklmnopqrstuvwxyz0123456789"); len(got) > 28 {
+		t.Errorf("namespace length = %d, want <= 28", len(got))
+	}
+	for _, in := range []string{"demo-notes", ".hidden", "a.b_c-d"} {
+		ns := scaffoldNamespace(in)
+		if !commandNamespaceRe.MatchString(ns) {
+			t.Errorf("scaffoldNamespace(%q) = %q violates commandNamespaceRe", in, ns)
+		}
+	}
+}
+
+// TestScaffoldPluginCommandListWithoutGoChanges 证明：仅靠 kite plugin new 生成的新插件，
+// 不改任何 Go 代码即可出现在 > 命令系统，并通过列表 / 动作协议驱动下拉结果与按钮。
+func TestScaffoldPluginCommandListWithoutGoChanges(t *testing.T) {
+	_ = setupSubsystemHarness(t)
+
+	srcDir := filepath.Join(t.TempDir(), "fresh-cmd")
+	if err := scaffoldPlugin(srcDir, "fresh-cmd"); err != nil {
+		t.Fatalf("scaffoldPlugin: %v", err)
+	}
+	if err := setDevLink("fresh-cmd", srcDir); err != nil {
+		t.Fatalf("setDevLink: %v", err)
+	}
+	loadPlugins()
+	p := findPlugin("fresh-cmd")
+	if p == nil || len(p.RegistryCommands) != 1 || p.RegistryCommands[0].Namespace != "fresh-cmd" {
+		t.Fatalf("fresh plugin manifest = %+v", p)
+	}
+	// 未授权：命令不进入注册表（不会进入参数模式）；授权后自动出现
+	if r := resolveCommandInput(">fresh-cmd:hello"); r.Mode == "args" && r.Namespace == "fresh-cmd" {
+		t.Fatalf("unapproved plugin command should not resolve to args: %+v", r)
+	}
+	if _, err := updateConfig(func(c *AppConfig) {
+		if c.ApprovedPlugins == nil {
+			c.ApprovedPlugins = map[string]string{}
+		}
+		c.ApprovedPlugins["fresh-cmd"] = permissionSig(p.Permissions)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	syncPluginRegistryCommands()
+
+	// 补全列表包含新插件命令
+	r := resolveCommandInput(">")
+	found := false
+	for _, c := range r.Candidates {
+		if c.Namespace == "fresh-cmd" && c.Kind == "command" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("candidates missing fresh plugin command: %+v", r.Candidates)
+	}
+	r = resolveCommandInput(">fresh-cmd:hello")
+	if r.Mode != "args" || r.Namespace != "fresh-cmd" || r.Query != "hello" {
+		t.Fatalf("resolve args = %+v", r)
+	}
+	if r2 := resolveCommandInput("fresh-cmd hello"); r2.Mode != "args" || r2.Namespace != "fresh-cmd" || r2.Query != "hello" {
+		t.Fatalf("resolve keyword form = %+v", r2)
+	}
+
+	// 用桩模拟隐藏页执行 app.js 的 onCommand / onCommandAction（真实执行已在无头 Chrome/WebView2 走查验证）
+	oldEval := commandEvalInHidden
+	t.Cleanup(func() { commandEvalInHidden = oldEval })
+	commandEvalInHidden = func(ctx context.Context, pluginID, readyExpr, script string, d time.Duration) (any, error) {
+		if pluginID != "fresh-cmd" {
+			t.Fatalf("eval pluginID = %q", pluginID)
+		}
+		if strings.Contains(script, "__utools_dispatchCommandAction") {
+			return map[string]any{"ok": true, "keepOpen": true, "text": "opened hello-1"}, nil
+		}
+		if !strings.Contains(script, `__utools_dispatchCommand("fresh-cmd", "hello")`) {
+			t.Fatalf("unexpected list script: %s", script)
+		}
+		return map[string]any{
+			"message": "共 1 条（示例结果）",
+			"items": []any{map[string]any{
+				"id": "hello-1", "icon": "spark", "title": "hello · 结果 1", "subtitle": "演示结果",
+				"defaultAction": "open",
+				"buttons": []any{
+					map[string]any{"id": "open", "label": "打开", "icon": "external", "primary": true},
+					map[string]any{"id": "copy", "label": "复制标题", "icon": "copy"},
+				},
+			}},
+		}, nil
+	}
+	lst := commandList("fresh-cmd", "hello")
+	if !lst.OK || len(lst.Items) != 1 || lst.Items[0].Title != "hello · 结果 1" || lst.Items[0].DefaultAction != "open" || len(lst.Items[0].Buttons) != 2 || lst.Message != "共 1 条（示例结果）" {
+		t.Fatalf("fresh plugin list = %+v", lst)
+	}
+	act := commandAct("fresh-cmd", "hello", "hello-1", "open")
+	if !act.OK || !act.KeepOpen || act.Text != "opened hello-1" {
+		t.Fatalf("fresh plugin action = %+v", act)
 	}
 }
 

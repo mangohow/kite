@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,10 +13,13 @@ import (
 // 插件脚手架：`kite plugin new <id>` 在当前目录生成一个可运行的插件骨架。
 //
 // 生成内容：
-//   - plugin.json   清单（含一条启动器命令、KV 权限与一个示例设置项）
+//   - plugin.json   清单（含启动器命令、> 命令 registryCommands、KV / 剪贴板 / commands 权限与示例设置）
 //   - index.html    页面骨架
 //   - style.css     与宿主一致的基础样式
-//   - app.js        带 token 鉴权的 api() 助手、KV 读写与设置读取的示例
+//   - app.js        带 token 鉴权的 api() 助手、KV 读写、设置读取，以及 > 命令结果列表 / 按钮动作示例
+//
+// 新插件完全由 plugin.json + 页面脚本承载：注册 registryCommands、调用
+// utools.onCommand / onCommandAction 即可使用启动器下拉列表与按钮动作，不需要修改任何 Go 代码。
 //
 // 约定：
 //   - 插件 id 只能是小写字母、数字、点、下划线与连字符（与 pluginIDPattern 一致）；
@@ -79,21 +83,59 @@ func humanizePluginName(id string) string {
 	return strings.Join(words, " ")
 }
 
+// scaffoldNamespace 由插件 id 派生 > 命令命名空间：与 id 基本一致，
+// 保证满足 commandNamespaceRe（^[a-z0-9][a-z0-9._-]{0,31}$）且不与内置命令冲突。
+func scaffoldNamespace(id string) string {
+	var sb strings.Builder
+	for _, r := range strings.ToLower(id) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '.' || r == '_' || r == '-' {
+			sb.WriteRune(r)
+		} else {
+			sb.WriteByte('-')
+		}
+	}
+	ns := strings.TrimLeft(sb.String(), "._-")
+	if len(ns) > 28 {
+		ns = ns[:28]
+	}
+	if ns == "" {
+		ns = "demo"
+	}
+	return ns
+}
+
 // scaffoldFiles 返回插件骨架的完整文件清单。
 func scaffoldFiles(id, name string) []scaffoldFile {
+	ns := scaffoldNamespace(id)
+	nsKeywords := []string{ns}
+	if ns != id {
+		nsKeywords = append(nsKeywords, id)
+	}
+	cmdKeywords := id
+	if ns != id {
+		cmdKeywords = id + " " + ns
+	}
 	manifest := PluginManifest{
 		ID:          id,
 		Name:        name,
 		Version:     "0.1.0",
-		Description: "一个 Kite 插件示例，演示 KV 存储、插件设置与剪贴板能力。",
+		Description: "一个 Kite 插件示例，演示 > 命令结果列表、KV 存储、插件设置与剪贴板能力。",
 		Author:      "you",
-		Permissions: []string{"kv", "clipboard"},
+		Permissions: []string{"kv", "clipboard", "commands"},
 		Commands: []PluginCommand{
 			{
 				ID:       "open",
 				Title:    name,
 				Subtitle: "示例插件 · 点击打开",
-				Keywords: id,
+				Keywords: cmdKeywords,
+			},
+		},
+		RegistryCommands: []PluginRegistryCommand{
+			{
+				Namespace: ns,
+				Label:     name + " 命令",
+				Hint:      "输入关键词体验结果列表（如 >" + ns + ":hello）",
+				Keywords:  nsKeywords,
 			},
 		},
 		Settings: []PluginSetting{
@@ -106,18 +148,23 @@ func scaffoldFiles(id, name string) []scaffoldFile {
 			},
 		},
 	}
-	manifestJSON, _ := json.MarshalIndent(manifest, "", "  ")
+	// 不转义 HTML 字符（> / < / &），plugin.json 里的提示文案保持可读。
+	var mb bytes.Buffer
+	enc := json.NewEncoder(&mb)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(manifest)
 
 	return []scaffoldFile{
-		{name: "plugin.json", content: string(manifestJSON) + "\n"},
-		{name: "index.html", content: scaffoldIndexHTML(name)},
+		{name: "plugin.json", content: mb.String()},
+		{name: "index.html", content: scaffoldIndexHTML(name, ns)},
 		{name: "style.css", content: scaffoldStyleCSS},
-		{name: "app.js", content: scaffoldAppJS},
+		{name: "app.js", content: strings.ReplaceAll(scaffoldAppJS, "__NAMESPACE__", ns)},
 	}
 }
 
 // scaffoldIndexHTML 生成插件页面骨架（带 topbar + 一个示例输入/按钮 + toast）。
-func scaffoldIndexHTML(name string) string {
+func scaffoldIndexHTML(name, ns string) string {
 	return `<!doctype html>
 <html lang="zh-CN">
   <head>
@@ -141,7 +188,7 @@ func scaffoldIndexHTML(name string) string {
     <main class="main">
       <section class="card">
         <h1 id="greeting">…</h1>
-        <p class="muted">这是一个 Kite 插件骨架，演示了 <code>KV 存储</code>、<code>插件设置</code> 与 <code>剪贴板</code> 能力。</p>
+        <p class="muted">这是一个 Kite 插件骨架，演示了 <code>KV 存储</code>、<code>插件设置</code>、<code>剪贴板</code> 与启动器 <code>&gt; 命令结果列表</code>：按快捷键唤出启动器后输入 <code>&gt;` + ns + `:hello</code> 试试。</p>
 
         <div class="row">
           <input id="note" type="text" placeholder="记点什么…" />
@@ -298,6 +345,44 @@ $("#btnCopy").addEventListener("click", async () => {
     toast("已复制到剪贴板");
   } catch (e) { toast(e.message, true); }
 });
+
+// ---------- > 命令结果列表（宿主提供下拉列表与按钮，插件只需注册处理器） ----------
+// plugin.json 的 registryCommands 已声明命名空间 "__NAMESPACE__"（需要 commands 权限）。
+// 启动器输入 >__NAMESPACE__:hello（或 "__NAMESPACE__ hello"）后，宿主防抖调用这里返回列表：
+// 每项支持 icon（内置图标名或 data:image/... URL）、title、subtitle（标题下小字）、
+// defaultAction（单击列表项与按 Enter 触发的默认动作）与 buttons（右侧按钮）。
+if (window.utools && typeof window.utools.onCommand === "function") {
+  window.utools.onCommand("__NAMESPACE__", async (query) => {
+    const q = String(query == null ? "" : query).trim();
+    if (!q) return { items: [], message: "输入关键词开始演示（例如 >__NAMESPACE__:hello）" };
+    const items = [1, 2, 3].map((i) => ({
+      id: q + "-" + i,
+      icon: "spark",
+      title: q + " · 结果 " + i,
+      subtitle: "演示结果：单击或回车触发默认动作，右侧按钮触发各自动作",
+      defaultAction: "open",
+      buttons: [
+        { id: "open", label: "打开", icon: "external", primary: true },
+        { id: "copy", label: "复制标题", icon: "copy" },
+      ],
+    }));
+    return { items, message: "共 " + items.length + " 条（示例结果）" };
+  });
+
+  // 动作回调：鼠标单击列表项与 Enter 是同一个事件（action = defaultAction）；
+  // 右侧按钮点击时 action = 按钮 id。返回 { ok, error?, title?, text?, copy?, keepOpen? }：
+  //   copy     宿主写入系统剪贴板（插件无需 clipboard 权限），copied 为 true；
+  //   keepOpen 为 true 时启动器保持打开并在结果区显示 title / text，否则成功后自动收起。
+  window.utools.onCommandAction("__NAMESPACE__", async ({ query, itemId, action }) => {
+    if (action === "copy") {
+      return { ok: true, copy: itemId, keepOpen: true, text: "已复制：" + itemId };
+    }
+    if (action === "open" || action === "default") {
+      return { ok: true, keepOpen: true, title: "已打开", text: "打开 " + itemId + "（query=" + query + "）" };
+    }
+    return { ok: false, error: "不支持的操作：" + action };
+  });
+}
 
 loadGreeting();
 loadKV();

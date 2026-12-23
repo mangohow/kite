@@ -461,16 +461,27 @@ async function main() {
     // 越权兜底：插件 token 不能访问宿主管理接口
     const forbidden = await httpJSON(`${hostBase}/api/plugins/settings?id=demo-a`, { token: pluginTokenA });
     check(forbidden.status === 403, "插件 token 访问管理接口被拒绝", `HTTP ${forbidden.status}`);
-    // 新子系统权限裁剪：脚手架插件未声明 storage / schedule / commands → 403
+    // 新子系统权限裁剪：脚手架插件未声明 storage / schedule → 403
     const newScopeDenied = [];
-    for (const path of ["/api/storage/kv?key=x", "/api/schedule/register", "/api/commands/register"]) {
+    for (const path of ["/api/storage/kv?key=x", "/api/schedule/register"]) {
       const r = await httpJSON(`${hostBase}${path}`, { token: pluginTokenA });
       newScopeDenied.push({ path, status: r.status });
     }
     check(
       newScopeDenied.every((x) => x.status === 403),
-      "未声明 storage / schedule / commands 权限的插件被拒绝",
+      "未声明 storage / schedule 权限的插件被拒绝",
       JSON.stringify(newScopeDenied),
+    );
+    // 脚手架默认声明 commands：新插件无需改 Go 代码即可运行时注册 > 命令
+    const regCmd = await httpJSON(`${hostBase}/api/commands/register`, {
+      method: "POST",
+      token: pluginTokenA,
+      body: { namespace: "e2e-demo", label: "E2E 演示", hint: "输入关键词" },
+    });
+    check(
+      regCmd.status === 200 && regCmd.data && regCmd.data.namespace === "e2e-demo",
+      "脚手架插件声明 commands 后可运行时注册 > 命令",
+      `HTTP ${regCmd.status} ${JSON.stringify(regCmd.data)}`,
     );
 
     // ---- 8. 两个插件 localStorage 隔离 ----

@@ -25,7 +25,8 @@ kite plugin new my-plugin
 - token 鉴权与 `api()` 调用助手；
 - 一个示例设置项 `greeting` 与读取它的代码；
 - KV 读写示例、独立 origin 说明；
-- 一条可在启动器里搜索到的 `open` 命令。
+- 一条可在启动器里搜索到的 `open` 命令；
+- **开箱可用的 `>` 命令结果列表**：`permissions` 含 `commands`，`registryCommands` 声明命名空间 `<id>`，`app.js` 已写好 `utools.onCommand`（返回带图标 / 标题 / 小字 / 按钮的 items）与 `utools.onCommandAction`（处理默认动作与 `copy` / `keepOpen`）；调用快捷键唤出启动器输入 `><id>:hello` 即可看到效果——**新增插件全程不需要修改 Go 代码**。
 
 id 只能是小写字母 / 数字 / `.` `_` `-`；目标目录已存在且非空时会拒绝覆盖。生成后在「插件管理 → 本地开发绑定」把它指向该目录即可边改边调（也可以用 `kite --serve` 直接在浏览器里打开）。
 
@@ -414,7 +415,30 @@ utools.onCommandAction("notes", async ({ query, itemId, action }) => {
   - 内容感知：`MatchRule`（`regex` / `over` / `img` / `files` / `window`）命中当前输入时把命令作为候选推出（内置 `file` / `dir` 对已存在的文件/目录路径生效），与普通搜索结果并集展示。
 - 补全排序：常用档（`usage_count >= 3` 或最近 7 天内使用过）在前，档内按 `usage_count` 降序再按 `AlphaKey`；其余为全部档按 `AlphaKey` 升序。阈值可在 `config.json` 用 `commandCommonThreshold` / `commandCommonDays` 配置。筛选层级：前缀 → 子序列 → 拼音（AlphaKey / 拼音全拼前缀）→ Label 匹配。中文 `AlphaKey` 取拼音首字母（如「搜索文件」→ `sswj`）。
 - 频率：`command_usage` 表只在**命令执行成功后**累加 `usage_count` 并写 `last_used_at`；插件卸载 / 禁用时清理该插件命令与其使用记录。
-- 执行路由：插件命令由宿主优先投递到活跃插件页；无活跃页时拉起隐藏窗口（同样 `Untrusted` + `ThrottlingOff` + PreloadScript，等待 `onCommand` 注册）执行后销毁。返回字符串或 `{ title, text }`；插件命令失败 / 超时不累加频率。
+- 执行路由：插件命令由宿主优先投递到活跃插件页；无活跃页时拉起隐藏窗口（同样 `Untrusted` + `ThrottlingOff` + PreloadScript，等待 `onCommand` 注册）执行后销毁。handler 返回 `{ items, message }` 时渲染结果列表并按 `onCommandAction` 回调执行动作；返回字符串或 `{ title, text }` 时按旧协议显示文本块；插件命令失败 / 超时不累加频率。
+
+#### 新增插件接入命令结果列表：零 Go 改动清单
+
+宿主对插件命令完全通用：只读取插件目录里的 `plugin.json` 与页面脚本，**不需要修改 `cmd/kite/` 下的任何 Go 代码，也不需要重新编译 Kite**。新插件（第三方 zip / 手工放进 `%APPDATA%\kite\plugins\<id>\` / 本地开发绑定）按这四步即可：
+
+1. **清单声明**（`plugin.json`）：`permissions` 含 `"commands"`；`registryCommands` 声明命令。`namespace` 只能用小写字母 / 数字 / `.` `_` `-`（首字符为字母或数字，最长 32），不要与内置 `file` / `dir` 或其它插件冲突；`keywords` 可选（支持关键词 + 空格直达，如 `notes hello`）。
+   ```json
+   {
+     "id": "notes",
+     "permissions": ["commands"],
+     "registryCommands": [
+       { "namespace": "notes", "label": "笔记搜索", "hint": "输入笔记关键词（如 >notes:会议）", "keywords": ["notes"] }
+     ]
+   }
+   ```
+2. **页面脚本注册处理器**（必须由 `index.html` 在加载时就执行，例如直接 `<script src="app.js"></script>`；隐藏页会等待 `onCommand` 注册完成）：
+   ```js
+   utools.onCommand("notes", async (query) => ({ items: [...], message: "共 N 条" }));
+   utools.onCommandAction("notes", async ({ namespace, query, itemId, action }) => ({ ok: true, /* text/copy/keepOpen/error */ }));
+   ```
+   每项字段：`id`、`icon`（内置图标名或 `data:image/...` URL）、`title`、`subtitle`（标题下一行小字）、`defaultAction`、`buttons:[{id,label,icon?,primary?,danger?}]`。单次最多 200 项、每项最多 8 个按钮。可用图标名：`file` `folder` `doc` `image` `code` `archive` `app` `run` `copy` `external` `gitlab` `terminal` `spark` `clock` `info` `puzzle` `db` `zap` `calc` `globe` `settings` `docker` `llm`。items 为空时 `message` 作为空状态提示。
+3. **授权**：首次加载或权限变更后，在授权确认页允许 `commands`（及插件声明的其它 scope）；未授权时命令不会进入注册表。本地开发时可在管理页「本地开发绑定」指向插件源码目录，保存即热加载。
+4. **交互语义**：鼠标单击列表项与按 Enter 是同一个事件，触发 `defaultAction`（缺省 `default`）；点击右侧按钮触发对应按钮 `id`；`Tab` / `Shift+Tab` 可在默认动作与右侧按钮间切换焦点后回车。`onCommandAction` 返回 `{ ok:true, title?, text?, copy?, keepOpen? }`：`copy` 由宿主写入系统剪贴板（插件无需 `clipboard` 权限）；`keepOpen` 为 true 时保持启动器打开并在结果区显示文案，否则成功后自动收起；失败返回 `{ ok:false, error }` 并保持打开。隐藏页每次调用都是新页面，动作回调需按 `query + itemId` 自行还原数据（可参考 `cmd/kite/plugins/gitlab/app.js` 或脚手架生成物）。
 
 ### 4. 文件搜索与 GitLab 插件
 
