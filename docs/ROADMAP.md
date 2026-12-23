@@ -1,6 +1,6 @@
 # Kite 路线图
 
-> 状态基线：**0.14.0** — 启动器（首页图标网格 + `>` 命令补全 + 不透明度/壁纸）+ 五页签设置页（快捷键 / 外观 / 文件搜索 / 后台任务 / 大模型）+ 热加载插件系统 + 插件市场 + 宿主多模型管理 + **插件宿主核心子系统**（每插件独立 SQLite 存储、Preload `window.utools` 桥接、后台定时任务与隐藏页执行、`>` 命令 / FileIndex）+ **GitLab 出厂插件**（OAuth 授权、项目搜索、`glb` 清单命令）+ **内置绿色版 Everything + ES**（免安装文件搜索）+ MySQL 全面升级 + Docker（实时日志/事件、容器文件、镜像工作流、扩展运行参数、批量清理、连接安全）+ **Redis 深度能力（0.4.0：单机/哨兵/集群、扫描增强、五类结构化编辑与 TTL、String 分段、Stream 消费组、INFO / 慢查询）**；CI 含前端 e2e 冒烟（`--serve` + 无头 Chrome/CDP）。
+> 状态基线：**0.15.0** — 启动器（首页图标网格 + `>` 命令补全 + **命令结果列表**（图标 / 标题 / 小字 / 右侧按钮，鼠标单击与 Enter 同一事件、按钮回调插件动作，内置 file 打开·运行·在文件夹中打开·复制路径 / dir 打开文件夹）+ 不透明度/壁纸）+ 五页签设置页（快捷键 / 外观 / 文件搜索 / 后台任务 / 大模型）+ 热加载插件系统 + 插件市场 + 宿主多模型管理 + **插件宿主核心子系统**（每插件独立 SQLite 存储、Preload `window.utools` 桥接、后台定时任务与隐藏页执行、`>` 命令 / FileIndex）+ **GitLab 出厂插件**（OAuth 授权、项目搜索、`glb` 列表命令）+ **内置绿色版 Everything + ES**（免安装文件搜索）+ MySQL 全面升级 + Docker（实时日志/事件、容器文件、镜像工作流、扩展运行参数、批量清理、连接安全）+ Redis 深度能力（0.4.0）；CI 含前端 e2e 冒烟（`--serve` + 无头 Chrome/CDP）。
 > 下表按「不补就会挡路」到「锦上添花」排序。
 
 ## P0 — 正确性 / 安全 / 可交付
@@ -18,11 +18,22 @@
 - [x] 应用搜索支持拼音 / 首字母（`wx` → 微信），按使用频率排序（frecency）与「最近使用」。
 - [x] 内置能力（部分）：计算器、网页搜索、文件搜索（`>file:` / `>dir:` + 内置绿色版 Everything，0.12.0）；待做：剪贴板历史、窗口切换。
 - [x] **首页图标网格**：空查询显示 最近使用 / 已固定 / 工具与插件 三个分区的圆角大图标网格，鼠标悬停即选中、`↑↓↵` 键盘操作；右键图标固定 / 取消固定（`config.pinned`）；输入关键词后切回列表检索与分组结果。
-- [ ] 结果面板：右侧详情/快捷动作（打开所在目录、管理员运行）；首屏展示常用而非固定命令。
+- [x] **命令结果列表（0.15.0）**：输入 `>` 进入命令模式 → `>ns:query` / `ns query` 后 140ms 防抖调用 `Launcher.ListCommand`；下拉逐项渲染图标 / 标题 / 小字 / 右侧按钮，鼠标单击项与 Enter 同一事件触发默认动作、按钮触发各自动作（`Launcher.RunCommandAction`）；内置 `file`（打开 / 运行、在文件夹中打开、复制路径）与 `dir`（打开、在文件夹中打开、复制路径）；插件 `onCommand` 返回 items、`onCommandAction` 处理动作（`copy` 由宿主写剪贴板，`keepOpen` 保留启动器）；旧协议文本结果降级显示；GitLab `glb` 升级为项目列表 + 打开 / 复制地址。
+- [ ] 结果面板后续：管理员运行；首屏展示常用而非固定命令。
 - [x] **快捷键自定义界面**：设置页录制 / 手动输入 / 保存生效 / 恢复自动选择。
 - [x] **启动器外观**：窗口不透明度（30%–100%，原生 `SetOpacity`）与壁纸（6 款预设渐变 + 自定义图片上传压缩保存；有壁纸自动切换玻璃拟态浅色主题）；设置页改为左侧「快捷键 / 外观 / 大模型」精简三栏与实时预览。
 - [ ] 主题细化（手动跟随系统 / 浅 / 深，壁纸模糊度 / 压暗强度调节）；多语言（`zh-CN` / `en`）。
 - [ ] 内存占用与启动速度基线测试（首屏 < 100ms、空闲 CPU 0%）。
+
+## P1 — 启动器命令结果列表（0.15.0）
+
+- [x] **`>` 命令参数模式异步列表**：`>` 进入命令模式 → `>fi` 收窄 → `>file:` 进入参数模式后，启动器在 40ms 解析防抖之外再做 **140ms 列表防抖**，调用新绑定 `Launcher.ListCommand(namespace, query)`（`commandList`，超时 12s，按请求序号丢弃过期响应）；关键词 + 空格形态同样走列表；未授权 / 授权过期时不请求插件列表，沿用授权候选，授权成功后自动加载。
+- [x] **结果列表项协议**：`CommandItem{id, icon, title, subtitle, defaultAction, buttons:[{id,label,icon,primary,danger}]}`；启动器逐项渲染图标（内置图标名白名单或 `data:image/` URL）、标题、标题下方小字、右侧按钮；空结果显示 `message` 提示，旧协议 `{title,text}` / 字符串降级为文本块（`legacy:true`）且 Enter 仍走 `ExecuteCommand`。
+- [x] **单击与 Enter 同一事件 / 按钮动作**：鼠标单击列表项与按 Enter 都触发 `defaultAction`（缺省 `default`）；点击右侧按钮触发对应按钮 `id`；`Tab / Shift+Tab` 可在默认动作与按钮间切换焦点后回车；动作经 `Launcher.RunCommandAction(namespace, query, itemID, action)` → `commandAct` 分发（超时 30s，成功才累加使用频率）。
+- [x] **内置 `file` / `dir` 动作**：`file` 列出匹配文件（图标按扩展名归类：doc / image / code / archive / app / file；小字为路径 · 大小；按钮「打开（可执行文件为运行）/ 在文件夹中打开 / 复制路径」，单击 / Enter 直接打开文件）；`dir` 单击 / Enter 打开文件夹，按钮「打开 / 在文件夹中打开 / 复制路径」；系统打开、文件管理器定位与复制路径均按 Windows / macOS / Linux 平台实现（系统调用封装为可替换桩便于测试）。
+- [x] **插件命令列表与动作回调**：桥接层新增 `utools.onCommandAction(namespace, handler)` 与 `window.__utools_dispatchCommandAction`；`onCommand` 可返回 `{items, message}`（最多 200 项 / 8 按钮），`onCommandAction({namespace,query,itemId,action})` 返回 `{ok, error, title, text, copy, keepOpen}`；`copy` 由宿主写剪贴板并置 `copied`（不回传前端、插件无需 `clipboard` 权限），`keepOpen` 保持启动器打开并显示反馈，否则成功后自动收起；`authRequired` 转为授权提示；无 `onCommandAction` 时返回明确错误。
+- [x] **GitLab 插件 0.2.0**：`glb` 返回项目列表（图标 `gitlab`、标题 `pathWithNamespace`、小字为简介 · ★ · 地址，按钮「打开 / 复制地址」，默认 `open`）；动作 `open` 调 `/api/shell/open-external`，`copy` 返回 `copy` 文本；隐藏页缓存为空时按 query 重新搜索匹配 `itemId`。
+- [x] **测试与验证**：`plugin_command_list_test.go`（内置 file/dir 列表与动作、系统打开 / 定位 / 剪贴板桩、插件新协议 items / 旧协议文本 / 授权 / 非法 items / 失败归一化、copy 不回传前端、上限截断）；无头 Chrome + `mygo` stub 走查 16 项（`>` 补全、140ms 防抖只发一次请求、列表渲染、Enter 与单击等价、按钮动作、复制保持打开、Tab 聚焦按钮、方向键切换、GitLab 列表、旧协议降级、空结果、授权后自动加载、关键词形态、内容感知回归）；截图 `cmd-list-file.png` / `cmd-list-glb.png`。
 
 ## P1 — 插件平台
 
@@ -119,6 +130,6 @@
 ## 建议的下一步（顺序）
 
 1. 宿主核心子系统后续：更多 OAuth 服务插件、后台任务编辑 / 新建入口；Docker Compose / 多主机视图 / Windows npipe / Docker Context / Swarm / 终端审计；MySQL 外键页签、ER 图、手动事务按钮、大表后台导出。
-2. 启动器：剪贴板历史、文件搜索、窗口切换、主题细化（浅 / 深 / 壁纸模糊度）与多语言。
+2. 启动器：剪贴板历史、窗口切换、管理员运行 / 常用优先展示、主题细化（浅 / 深 / 壁纸模糊度）与多语言。
 3. 插件生态：市场分类、SDK 模板、启动器本体窗口 e2e 冒烟。
 4. 工程化：应用图标 / 代码签名、自动更新（mygo updater）与发布流程。

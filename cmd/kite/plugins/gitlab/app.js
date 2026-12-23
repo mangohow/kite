@@ -321,11 +321,38 @@ async function openUrl(url) {
   }
 }
 
-/* ---------- 启动器 > 命令（隐藏页 / 活跃页投递） ---------- */
+/* ---------- 启动器 > 命令（活跃页 / 隐藏页投递；0.2.0 起返回结果列表 + 动作回调） ---------- */
+
+let cmdProjects = new Map();
+
+function glbProjectID(p) {
+  return String(p.id != null ? p.id : p.webUrl || p.pathWithNamespace || "");
+}
+
+function glbProjectItem(p) {
+  const id = glbProjectID(p);
+  cmdProjects.set(id, p);
+  const parts = [];
+  if (p.description) parts.push(String(p.description).replace(/\s+/g, " ").trim().slice(0, 80));
+  if (p.starCount > 0) parts.push(`★ ${p.starCount}`);
+  if (p.webUrl) parts.push(String(p.webUrl).replace(/^https?:\/\//, ""));
+  return {
+    id,
+    icon: "gitlab",
+    title: p.pathWithNamespace || p.name || id,
+    subtitle: parts.join(" · "),
+    defaultAction: "open",
+    buttons: [
+      { id: "open", label: "打开", icon: "external", primary: true },
+      { id: "copy", label: "复制地址", icon: "copy" },
+    ],
+  };
+}
 
 async function glbCommand(query) {
   const q = String(query == null ? "" : query).trim();
-  if (!q) return { title: "GitLab", text: "请输入要搜索的 GitLab 项目关键词（例如 >glb:项目）" };
+  cmdProjects = new Map();
+  if (!q) return { items: [], message: "输入要搜索的 GitLab 项目关键词（例如 >glb:项目）" };
   let data;
   try {
     data = await api("/api/gitlab/projects?q=" + encodeURIComponent(q));
@@ -340,15 +367,46 @@ async function glbCommand(query) {
     throw e;
   }
   const projects = data.projects || [];
-  if (!projects.length) return { title: "GitLab 项目", text: `没有找到与 "${q}" 匹配的项目` };
-  const lines = projects.map((p) => {
-    let line = p.pathWithNamespace || "";
-    if (p.starCount > 0) line += `  ★${p.starCount}`;
-    if (p.description) line += "  — " + String(p.description).replace(/\s+/g, " ").slice(0, 80);
-    if (p.webUrl) line += "\n    " + p.webUrl;
-    return line;
-  });
-  return { title: `GitLab 项目（${projects.length}）`, text: lines.join("\n") };
+  if (!projects.length) return { items: [], message: `没有找到与 "${q}" 匹配的项目` };
+  const items = projects.map(glbProjectItem);
+  return { items, message: `共 ${items.length} 个项目` };
+}
+
+// 隐藏页每次调用都是新页面：找不到缓存项目时按 query 重新搜索并匹配 itemId。
+async function glbCommandAction({ query, itemId, action }) {
+  const id = String(itemId == null ? "" : itemId);
+  const act = String(action || "open");
+  let p = cmdProjects.get(id);
+  if (!p && query) {
+    try {
+      const data = await api("/api/gitlab/projects?q=" + encodeURIComponent(String(query).trim()));
+      for (const it of data.projects || []) {
+        if (glbProjectID(it) === id) {
+          p = it;
+          break;
+        }
+      }
+    } catch (e) {
+      if (e.authRequired) return { ok: false, error: e.message || "授权已过期，请重新授权 GitLab" };
+      return { ok: false, error: "重新获取项目失败：" + (e.message || e) };
+    }
+  }
+  if (!p) return { ok: false, error: "项目结果已过期，请重新输入关键词搜索" };
+  if (act === "copy") {
+    const url = p.webUrl || "";
+    if (!url) return { ok: false, error: "该项目没有可复制的地址" };
+    return { ok: true, copy: url, keepOpen: true, text: "已复制项目地址：" + url };
+  }
+  if (act === "open" || act === "default") {
+    if (!p.webUrl) return { ok: false, error: "该项目缺少 Web 地址" };
+    try {
+      await api("/api/shell/open-external", { method: "POST", body: { url: p.webUrl } });
+    } catch (e) {
+      return { ok: false, error: "打开项目失败：" + (e.message || e) };
+    }
+    return { ok: true };
+  }
+  return { ok: false, error: "不支持的操作：" + act };
 }
 
 /* ---------- 初始化 ---------- */
@@ -401,5 +459,8 @@ async function init() {
 
 if (window.utools && typeof window.utools.onCommand === "function") {
   window.utools.onCommand("glb", glbCommand);
+}
+if (window.utools && typeof window.utools.onCommandAction === "function") {
+  window.utools.onCommandAction("glb", glbCommandAction);
 }
 void init();

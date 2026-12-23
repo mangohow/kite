@@ -1675,10 +1675,10 @@ func TestBridgeScriptContainsContract(t *testing.T) {
 	js := hostBridgeScript("demo")
 	for _, want := range []string{
 		"window.utools", "requestSchedule", "removeSchedule", "onScheduleTrigger",
-		"registerCommand", "onCommand", "getItem", "setItem", "removeItem",
+		"registerCommand", "onCommand", "onCommandAction", "getItem", "setItem", "removeItem",
 		"/api/storage/doc/put", "/api/storage/fs/read", "getTmpPath", "getCachePath",
 		"getStatus", "startOAuth", "logout", "showNotification", "getClipboard",
-		"__utools_dispatchSchedule", "__utools_dispatchCommand", "__scheduleHandlerReady",
+		"__utools_dispatchSchedule", "__utools_dispatchCommand", "__utools_dispatchCommandAction", "__scheduleHandlerReady",
 		`"pluginId":"demo"`, "tmpBase",
 	} {
 		if !strings.Contains(js, want) {

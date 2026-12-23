@@ -300,7 +300,8 @@ utools.removeSchedule(code)
 utools.onScheduleTrigger(async ({ code, payload }) => { /* return 或 throw */ })
 
 utools.registerCommand(namespace, label, hint)   // 向 > 命令系统注册，需要 commands 权限
-utools.onCommand(namespace, async (query) => { /* return string | {title,text} */ })
+utools.onCommand(namespace, async (query) => { /* return {items,message} | {title,text} | string */ })
+utools.onCommandAction(namespace, async ({ query, itemId, action }) => { /* return {ok,error?,text?,title?,copy?,keepOpen?} */ })
 
 utools.storage.setItem(key, value) / getItem(key) / removeItem(key)   // JSON 值
 utools.db.put(doc) / get(docId) / remove({ _id, _rev })               // 乐观并发文档
@@ -367,13 +368,43 @@ plugin-data/<id>/
 ```
 
 ```js
-// 页面内只需提供执行处理器（静态声明见上；运行时注册还可传 namespace/label/hint）
+// 页面内只需提供列表处理器与动作处理器（静态声明见上；运行时注册还可传 namespace/label/hint）
 await utools.registerCommand("notes", "笔记搜索", "输入笔记关键词");
+
+// 列表：输入 >notes:关键词 后防抖 140ms 调用，返回下拉列表（旧协议 {title,text} / 字符串仍兼容）
 utools.onCommand("notes", async (query) => {
-  return { title: "笔记搜索", text: "匹配 " + query + " 的笔记列表…" };
+  const items = await searchNotes(query);
+  return {
+    message: items.length ? `共 ${items.length} 条` : "没有找到匹配的笔记",
+    items: items.map((n) => ({
+      id: n.id,
+      icon: "doc",             // 内置图标名（见下）或 data:image/... URL
+      title: n.title,
+      subtitle: n.snippet,     // 标题下方一行小字
+      defaultAction: "open",   // 鼠标单击列表项与 Enter 触发的动作（缺省 "default"）
+      buttons: [
+        { id: "open", label: "打开", icon: "external", primary: true },
+        { id: "copy", label: "复制内容", icon: "copy" },
+      ],
+    })),
+  };
+});
+
+// 动作：鼠标单击项 / Enter → defaultAction；右侧按钮 → 各自按钮 id（Tab 可聚焦按钮后 Enter）
+utools.onCommandAction("notes", async ({ query, itemId, action }) => {
+  if (action === "copy") return { ok: true, copy: "要写入剪贴板的内容", keepOpen: true, text: "已复制" };
+  if (action === "open" || action === "default") {
+    await openNote(itemId);
+    return { ok: true };
+  }
+  return { ok: false, error: "不支持的操作：" + action };
 });
 ```
 
+- **结果列表协议（0.15.0）**：`onCommand(namespace, handler)` 在参数模式下（`>ns:关键词` 或 `ns 关键词`）被宿主调用，`query` 为 `:` 之后（或关键词之后）的文本。handler 可返回 `{ items, message?, title?, text? }`；每项字段：`id`（动作回调里回传，缺省 `item-N`）、`icon`（内置图标名或 `data:image/...` URL）、`title`、`subtitle`（标题下方小字）、`defaultAction`（默认动作 id）、`buttons: [{id,label,icon?,primary?,danger?}]`（最多 8 个；`id` 缺省 `btn-N`）。最多渲染 200 项；`items` 为空时 `message` 作为空状态提示。可用图标名：`file` `folder` `doc` `image` `code` `archive` `app` `run` `copy` `external` `gitlab` `terminal` `spark` `clock` `info` `puzzle` `db` `zap` `calc` `globe` `settings` `docker` `llm`；未知名称回退为 `spark`。
+- **动作回调**：`onCommandAction(namespace, ({ namespace, query, itemId, action }) => result)`。鼠标单击列表项与按 Enter 是**同一个事件**：`action = item.defaultAction || "default"`；点击右侧按钮时 `action = 按钮 id`。`result` 可返回 `{ ok:true, text?, title?, copy?, keepOpen? }`：`copy` 由宿主写入系统剪贴板并置 `copied:true`（插件无需 `clipboard` 权限）；`keepOpen:true` 时启动器保持打开并把 `text` 显示在结果区（适合「复制路径 / 复制地址」），否则成功动作后自动收起启动器；失败返回 `{ ok:false, error }`，启动器保持打开并显示错误。动作成功（`ok:true`）才累加命令使用频率。
+- **旧协议兼容**：`onCommand` 返回字符串或 `{ title, text }` 时，启动器以下拉文本块展示（`legacy:true`），回车仍调用 `ExecuteCommand`；未注册 `onCommandAction` 时点击动作会得到 `no action handler for command: <ns>` 错误。隐藏页每次调用都是新页面，动作回调需要按 `query + itemId` 自行还原数据（参考 GitLab 插件在缓存为空时重新搜索）。
+- **内置 `file` / `dir`**：`>file:关键词` 列表项默认动作 `run`（打开文件，可执行文件按钮文案为「运行」），右侧按钮 `reveal`（在文件夹中打开）/ `copy`（复制路径，`keepOpen`）；`>dir:关键词` 默认动作 `open`（打开文件夹），按钮 `open` / `reveal` / `copy`。
 - `authService`：命令依赖宿主已注册的 OAuth 服务（如 `gitlab`，由 GitLab 插件后端注册）时，未授权 / 授权过期状态下解析结果会把候选项标记为 `kind: "auth"` 并返回 `authRequired` / `authExpired`，启动器展示「授权 XX」候选；执行后若需重新授权，插件处理器返回 `{ authRequired: "gitlab", authExpired: true, text: "授权已过期…" }`，宿主转换为 `ok:false` 授权失败且**不累加**使用频率。
 
 - `namespace` 与 `label` / `hint` 注册后持久化；`namespace` 与内置命令及其他插件的命名标识（namespace / keywords）共享命名空间，冲突会被拒绝（`已被 plugin:<id> 占用` / `标识符与 … 冲突`）。同插件重复注册表示更新（省略的 `label` / `hint` 保留旧值）。

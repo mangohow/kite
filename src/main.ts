@@ -33,10 +33,69 @@ type ResolvedInput = {
   candidates: CmdCandidate[];
 };
 type CmdState = { mode: string; res: ResolvedInput; items: CmdCandidate[]; index: number; raw: string };
+
+type CmdItemButton = { id: string; label: string; icon?: string; primary?: boolean; danger?: boolean };
+type CmdListItem = {
+  id: string;
+  icon?: string;
+  title: string;
+  subtitle?: string;
+  defaultAction?: string;
+  buttons?: CmdItemButton[];
+};
+type CmdListResult = {
+  ok?: boolean;
+  error?: string;
+  namespace?: string;
+  query?: string;
+  hint?: string;
+  message?: string;
+  authRequired?: string;
+  authExpired?: boolean;
+  legacy?: boolean;
+  title?: string;
+  text?: string;
+  items?: CmdListItem[];
+};
+type CmdActionResult = {
+  ok?: boolean;
+  error?: string;
+  authRequired?: string;
+  authExpired?: boolean;
+  title?: string;
+  text?: string;
+  copied?: boolean;
+  keepOpen?: boolean;
+};
+// >namespace:query 的异步结果列表：防抖 140ms 后请求宿主，过期响应按序号丢弃。
+type CmdListState = {
+  raw: string;
+  namespace: string;
+  query: string;
+  loading: boolean;
+  loaded: boolean;
+  ok: boolean;
+  error: string;
+  message: string;
+  authRequired: string;
+  authExpired: boolean;
+  legacy: boolean;
+  title: string;
+  text: string;
+  items: CmdListItem[];
+  index: number;
+};
+
 let cmdState: CmdState | null = null;
 let refreshSeq = 0;
 let refreshTimer: number | undefined;
 let pendingAuth = "";
+let cmdList: CmdListState | null = null;
+let cmdListTimer: number | undefined;
+let cmdListSeq = 0;
+let cmdListPending: Promise<void> | null = null;
+let btnFocus = 0; // 0 = 列表项默认动作（单击 / Enter）；1..n = 当前项第 n 个右侧按钮（Tab 切换）
+const CMD_LIST_DEBOUNCE = 140;
 
 type LauncherAppearance = { opacity?: number; wallpaper?: string; customUrl?: string };
 
@@ -90,6 +149,29 @@ const ICONS: Record<string, string> = {
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   docker:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="10.5" width="4" height="4" rx="0.6"/><rect x="8" y="10.5" width="4" height="4" rx="0.6"/><rect x="13" y="10.5" width="4" height="4" rx="0.6"/><rect x="8" y="5.8" width="4" height="4" rx="0.6"/><path d="M2 15.5c2.2 2.6 6 3.6 10.2 3.3 4.3-.3 7-2.2 8.8-5.2-1.3-.7-2.7-.7-3.8-.3-.3-1.4-1.1-2.4-2.1-3.1"/></svg>',
+  // 命令结果列表项可用的图标（宿主的 file / dir 与插件 items[].icon 都按名字引用）
+  folder:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h4l1.8 2.2h7.2a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>',
+  file:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h7l4 4V19a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19V5a1.5 1.5 0 0 1 1-1.5z"/><path d="M14 3.5V8h4"/></svg>',
+  doc:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h7l4 4V19a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19V5a1.5 1.5 0 0 1 1-1.5z"/><path d="M9 12h6M9 15.5h6M9 8.5h2.5"/></svg>',
+  image:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.5"/><path d="M4.5 17l4.8-4.5 3.4 3.2 2.6-2.4 4.2 3.9"/></svg>',
+  code:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 8l-4 4 4 4M15.5 8l4 4-4 4M13.5 5.5l-3 13"/></svg>',
+  archive:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="4.5" rx="1.2"/><path d="M5 9v9a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V9"/><path d="M10 13h4"/></svg>',
+  run:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
+  copy:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></svg>',
+  external:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 4.5h6v6"/><path d="M19.5 4.5l-8 8"/><path d="M17 13.5V18a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18V8.5A1.5 1.5 0 0 1 6 7h4.5"/></svg>',
+  gitlab:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="5.5" r="2"/><circle cx="7" cy="18.5" r="2"/><circle cx="17" cy="8.5" r="2"/><path d="M7 7.5v9M17 10.5c0 3.2-4.2 3.7-7.2 3.8"/></svg>',
+  terminal:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M7.5 10l3 2.5-3 2.5M12.5 15h4"/></svg>',
 };
 
 const esc = (s: string) =>
@@ -215,6 +297,7 @@ async function refresh(q: string) {
   pendingAuth = "";
   if (q.trim() === "") {
     cmdState = null;
+    clearCmdList();
     paintCmd();
     const list = await Launcher.search("");
     if (seq !== refreshSeq) return;
@@ -232,6 +315,7 @@ async function refresh(q: string) {
   if (seq !== refreshSeq) return;
   if (resolved && resolved.mode !== "normal") {
     if (resolved.mode === "content") {
+      clearCmdList();
       // 内容感知候选与普通搜索结果并集展示
       const list = await Launcher.search(q);
       if (seq !== refreshSeq) return;
@@ -247,10 +331,13 @@ async function refresh(q: string) {
     selected = 0;
     home.hidden = true;
     resultsWrap.hidden = true;
+    if (resolved.mode === "args") startCmdList(q, resolved);
+    else clearCmdList();
     paintCmd();
     return;
   }
   cmdState = null;
+  clearCmdList();
   paintCmd();
   const list = await Launcher.search(q);
   if (seq !== refreshSeq) return;
@@ -285,6 +372,128 @@ function candidateListHTML(items: CmdCandidate[], index: number): string {
   return html;
 }
 
+/* ---------- > 命令结果列表：防抖加载 / 渲染 / 动作分发 ---------- */
+
+function clearCmdList() {
+  if (cmdListTimer !== undefined) {
+    clearTimeout(cmdListTimer);
+    cmdListTimer = undefined;
+  }
+  cmdListSeq++;
+  cmdListPending = null;
+  cmdList = null;
+  btnFocus = 0;
+}
+
+function startCmdList(raw: string, res: ResolvedInput) {
+  clearCmdList();
+  // 未授权（或授权过期）时不请求命令列表，沿用 resolve 给出的授权候选；授权成功后 refresh 会重新进入这里
+  if (res.authRequired) return;
+  cmdList = {
+    raw,
+    namespace: res.namespace || "",
+    query: res.query || "",
+    loading: true,
+    loaded: false,
+    ok: true,
+    error: "",
+    message: "",
+    authRequired: "",
+    authExpired: false,
+    legacy: false,
+    title: "",
+    text: "",
+    items: [],
+    index: 0,
+  };
+  const at = raw;
+  cmdListTimer = window.setTimeout(() => {
+    cmdListTimer = undefined;
+    if (!cmdState || cmdState.mode !== "args" || cmdState.raw !== at) return;
+    cmdListPending = fetchCmdList();
+  }, CMD_LIST_DEBOUNCE);
+}
+
+async function fetchCmdList(): Promise<void> {
+  const cur = cmdList;
+  if (!cur) return;
+  const seq = ++cmdListSeq;
+  cur.loading = true;
+  paintCmd();
+  let out: CmdListResult;
+  try {
+    out = JSON.parse(await Launcher.listCommand(cur.namespace, cur.query)) as CmdListResult;
+  } catch (e) {
+    out = { ok: false, error: String(e) };
+  }
+  // 丢弃过期响应：序号变化、列表被重建，或输入已切到别的命令 / 模式
+  if (seq !== cmdListSeq || cmdList !== cur) return;
+  if (!cmdState || cmdState.mode !== "args") return;
+  cmdList = {
+    raw: cur.raw,
+    namespace: cur.namespace,
+    query: cur.query,
+    loading: false,
+    loaded: true,
+    ok: out.ok !== false,
+    error: out.error || "",
+    message: out.message || "",
+    authRequired: out.authRequired || "",
+    authExpired: !!out.authExpired,
+    legacy: !!out.legacy,
+    title: out.title || "",
+    text: out.text || "",
+    items: Array.isArray(out.items) ? out.items : [],
+    index: 0,
+  };
+  btnFocus = 0;
+  paintCmd();
+}
+
+// 回车时若防抖计时器还没到点（或请求还在路上），先立即取回结果再决定动作。
+async function ensureCmdListReady(): Promise<void> {
+  if (cmdListTimer !== undefined) {
+    clearTimeout(cmdListTimer);
+    cmdListTimer = undefined;
+    cmdListPending = fetchCmdList();
+  }
+  if (cmdListPending) {
+    try {
+      await cmdListPending;
+    } catch {
+      /* fetchCmdList 内部已把错误写进状态 */
+    }
+    cmdListPending = null;
+  }
+}
+
+function cmdIconHTML(icon?: string): string {
+  const name = (icon || "").trim();
+  if (name.startsWith("data:image/")) {
+    return `<img class="cmd-ic-img" src="${esc(name)}" alt="" draggable="false" />`;
+  }
+  return ICONS[name] ?? ICONS.spark ?? "";
+}
+
+function cmdResultItemHTML(item: CmdListItem, i: number, active: boolean, focus: number): string {
+  const btns = (item.buttons || [])
+    .map((b, bi) => {
+      const cls = `cmd-btn${b.primary ? " primary" : ""}${b.danger ? " danger" : ""}${focus === bi + 1 ? " kb-focus" : ""}`;
+      return `<button type="button" class="${cls}" data-bi="${bi}" title="${esc(b.label)}">${
+        b.icon ? `<span class="cmd-btn-ic">${cmdIconHTML(b.icon)}</span>` : ""
+      }<span>${esc(b.label)}</span></button>`;
+    })
+    .join("");
+  return `<div class="cmd-result-item${active ? " active" : ""}" data-i="${i}" role="option" aria-selected="${active}">
+    <span class="cmd-ic">${cmdIconHTML(item.icon)}</span>
+    <span class="cmd-item-text">
+      <span class="cmd-item-title">${esc(item.title)}</span>
+      ${item.subtitle ? `<span class="cmd-item-sub">${esc(item.subtitle)}</span>` : ""}
+    </span>
+    <span class="cmd-item-actions">${btns}</span>
+  </div>`;
+}
+
 function paintCmd() {
   if (!cmdState) {
     cmdPanel.hidden = true;
@@ -298,9 +507,37 @@ function paintCmd() {
   cmdPanel.classList.toggle("compact", st.mode === "content");
   let html = "";
   if (st.mode === "args") {
-    html += `<div class="cmd-args-head"><span class="cmd-ns">&gt;${esc(res.namespace || "")}:</span><span class="cmd-hint">${esc(res.hint || "")}</span></div>`;
-    if (res.message) html += `<div class="cmd-msg warn">${esc(res.message)}</div>`;
-    html += candidateListHTML(st.items, st.index);
+    const list = cmdList && cmdList.namespace === (res.namespace || "") && cmdList.query === (res.query || "") ? cmdList : null;
+    const loading = !!(list && list.loading);
+    html += `<div class="cmd-args-head"><span class="cmd-ns">&gt;${esc(res.namespace || "")}:</span><span class="cmd-hint">${esc(
+      res.hint || "",
+    )}</span>${loading ? `<span class="cmd-loading" title="正在搜索">…</span>` : ""}</div>`;
+    if (res.authRequired) {
+      if (res.message) html += `<div class="cmd-msg warn">${esc(res.message)}</div>`;
+      html += candidateListHTML(st.items, st.index);
+    } else if (!list) {
+      html += `<div class="cmd-msg">正在准备…</div>`;
+    } else if (!list.ok) {
+      html += `<div class="cmd-msg warn">${esc(list.error || "命令执行失败")}</div>`;
+    } else if (list.authRequired) {
+      html += `<div class="cmd-msg warn">${esc(list.message || "需要授权")}</div>`;
+      html += `<button type="button" class="cmd-item is-auth" data-auth="1">
+        <span class="cmd-item-label">${list.authExpired ? "重新授权" : "授权"}</span>
+        <span class="cmd-item-hint">${esc(list.message || "按回车打开浏览器授权")}</span>
+        <span class="cmd-item-ns">授权</span>
+      </button>`;
+    } else if (list.items.length) {
+      html += `<div class="cmd-result-list" role="listbox">${list.items
+        .map((it, i) => cmdResultItemHTML(it, i, i === list.index, i === list.index ? btnFocus : 0))
+        .join("")}</div>`;
+      if (list.message) html += `<div class="cmd-count">${esc(list.message)}</div>`;
+    } else if (list.legacy) {
+      html += `<pre class="cmd-legacy">${esc((list.title ? list.title + "\n\n" : "") + (list.text || "（无输出）"))}</pre>`;
+    } else if (list.loading) {
+      html += `<div class="cmd-msg">正在搜索…</div>`;
+    } else {
+      html += `<div class="cmd-msg">${esc(list.message || (res.query ? "没有匹配的结果" : res.hint || "输入关键词开始搜索"))}</div>`;
+    }
   } else if (st.mode === "complete") {
     if (res.message) html += `<div class="cmd-msg">${esc(res.message)}</div>`;
     html += candidateListHTML(st.items, st.index);
@@ -309,12 +546,20 @@ function paintCmd() {
     html += candidateListHTML(st.items, st.index);
   }
   cmdPanel.innerHTML = html;
-  const active = cmdPanel.querySelector<HTMLElement>(".cmd-item.active");
+  const active = cmdPanel.querySelector<HTMLElement>(".cmd-item.active, .cmd-result-item.active");
   if (active) active.scrollIntoView({ block: "nearest" });
 }
 
 function moveCmd(delta: number) {
-  if (!cmdState || !cmdState.items.length) return;
+  if (!cmdState) return;
+  if (cmdState.mode === "args" && !cmdState.res.authRequired && cmdList && cmdList.items.length) {
+    const n = cmdList.items.length;
+    cmdList.index = (cmdList.index + delta + n) % n;
+    btnFocus = 0;
+    paintCmd();
+    return;
+  }
+  if (!cmdState.items.length) return;
   const n = cmdState.items.length;
   cmdState.index = (cmdState.index + delta + n) % n;
   paintCmd();
@@ -352,6 +597,47 @@ async function executeCommand(namespace: string, query: string) {
       }
     }
   } catch (e) {
+    result.textContent = "执行失败：" + String(e);
+  }
+}
+
+// runCmdItemAction 触发列表项动作：action 为按钮 id；鼠标单击项 / 按 Enter 传 defaultAction。
+async function runCmdItemAction(item: CmdListItem, action: string) {
+  if (!cmdState || cmdState.mode !== "args" || !cmdList) return;
+  const ns = cmdList.namespace;
+  const q = cmdList.query;
+  const btn = (item.buttons || []).find((b) => b.id === action);
+  const isDefault = !btn || action === item.defaultAction || action === "default";
+  pendingAuth = "";
+  result.hidden = false;
+  result.textContent = isDefault ? `正在执行 ${item.title}…` : `正在执行「${btn.label}」…`;
+  try {
+    const raw = await Launcher.runCommandAction(ns, q, item.id, action);
+    const out = JSON.parse(raw) as CmdActionResult;
+    if (out.ok === false) {
+      result.hidden = false;
+      result.textContent = "执行失败：" + (out.error || "未知错误");
+      if (out.authRequired) {
+        pendingAuth = out.authRequired;
+        result.textContent += `\n\n点击此处或按 Enter 打开浏览器重新授权 ${out.authRequired}`;
+      }
+      return;
+    }
+    const msg = [out.title, out.text || (out.copied ? "已复制到剪贴板" : "")].filter(Boolean).join("\n");
+    if (out.keepOpen) {
+      if (msg) {
+        result.hidden = false;
+        result.textContent = msg;
+      } else {
+        result.hidden = true;
+      }
+    } else {
+      result.hidden = true;
+      result.textContent = "";
+      await Launcher.hide();
+    }
+  } catch (e) {
+    result.hidden = false;
     result.textContent = "执行失败：" + String(e);
   }
 }
@@ -403,6 +689,25 @@ async function activateCommandItem() {
       await authorize(st.res.authRequired);
       return;
     }
+    await ensureCmdListReady();
+    if (!cmdState || cmdState.mode !== "args") return;
+    const list = cmdList;
+    if (!list) return;
+    if (list.authRequired) {
+      await authorize(list.authRequired);
+      return;
+    }
+    if (!list.ok) return; // 错误已显示在下拉面板里
+    if (list.loaded && !list.legacy) {
+      if (!list.items.length) return; // 空结果：不执行旧命令
+      const item = list.items[list.index] ?? list.items[0];
+      if (!item) return;
+      const btn = btnFocus > 0 ? (item.buttons || [])[btnFocus - 1] : undefined;
+      // 鼠标单击项与 Enter 是同一个事件：默认触发 defaultAction（右侧按钮聚焦时触发该按钮）
+      await runCmdItemAction(item, btn ? btn.id : item.defaultAction || "default");
+      return;
+    }
+    // 旧协议文本命令（插件只返回 {title,text} / 字符串）：回车仍走 ExecuteCommand，显示结果并计频
     await executeCommand(st.res.namespace || "", st.res.query || "");
   }
 }
@@ -455,7 +760,20 @@ input.addEventListener("input", () => {
 });
 
 cmdPanel.addEventListener("mousemove", (e) => {
-  const item = (e.target as HTMLElement).closest<HTMLElement>(".cmd-item");
+  const target = e.target as HTMLElement;
+  if (cmdState && cmdState.mode === "args" && cmdList && cmdList.items.length) {
+    const row = target.closest<HTMLElement>(".cmd-result-item");
+    if (row) {
+      const i = Number(row.dataset.i);
+      if (!Number.isNaN(i) && (i !== cmdList.index || btnFocus !== 0)) {
+        cmdList.index = i;
+        btnFocus = 0;
+        paintCmd();
+      }
+    }
+    return;
+  }
+  const item = target.closest<HTMLElement>(".cmd-item");
   if (!item || !cmdState) return;
   const i = Number(item.dataset.i);
   if (!Number.isNaN(i) && i !== cmdState.index) {
@@ -465,7 +783,41 @@ cmdPanel.addEventListener("mousemove", (e) => {
 });
 
 cmdPanel.addEventListener("click", (e) => {
-  const item = (e.target as HTMLElement).closest<HTMLElement>(".cmd-item");
+  const target = e.target as HTMLElement;
+  if (cmdState && cmdState.mode === "args" && cmdList && cmdList.items.length) {
+    const btnEl = target.closest<HTMLElement>(".cmd-btn");
+    if (btnEl) {
+      const row = btnEl.closest<HTMLElement>(".cmd-result-item");
+      const i = row ? Number(row.dataset.i) : -1;
+      const item = cmdList.items[i];
+      const b = item && item.buttons ? item.buttons[Number(btnEl.dataset.bi)] : undefined;
+      if (item && b) {
+        cmdList.index = i;
+        btnFocus = 0;
+        void runCmdItemAction(item, b.id);
+      }
+      return;
+    }
+    const row = target.closest<HTMLElement>(".cmd-result-item");
+    if (row) {
+      const i = Number(row.dataset.i);
+      const item = cmdList.items[i];
+      if (item) {
+        cmdList.index = i;
+        btnFocus = 0;
+        // 鼠标单击列表项与按 Enter 是同一个事件：都触发默认动作
+        void runCmdItemAction(item, item.defaultAction || "default");
+      }
+      return;
+    }
+  }
+  const authEl = target.closest<HTMLElement>("[data-auth]");
+  if (authEl) {
+    const svc = (cmdList && cmdList.authRequired) || (cmdState && cmdState.res.authRequired) || "gitlab";
+    void authorize(svc);
+    return;
+  }
+  const item = target.closest<HTMLElement>(".cmd-item");
   if (!item || !cmdState) return;
   cmdState.index = Number(item.dataset.i);
   void activateCommandItem();
@@ -480,19 +832,22 @@ result.addEventListener("click", () => {
 
 input.addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown") {
-    if (cmdState && cmdState.items.length) {
-      moveCmd(1);
-    } else {
-      move(1);
-    }
+    if (cmdState) moveCmd(1);
+    else move(1);
     e.preventDefault();
   } else if (e.key === "ArrowUp") {
-    if (cmdState && cmdState.items.length) {
-      moveCmd(-1);
-    } else {
-      move(-1);
-    }
+    if (cmdState) moveCmd(-1);
+    else move(-1);
     e.preventDefault();
+  } else if (e.key === "Tab" && cmdState?.mode === "args" && !cmdState.res.authRequired && cmdList && cmdList.items.length) {
+    // Tab / Shift+Tab 在当前项「默认动作」与右侧按钮之间循环，Enter 触发聚焦项
+    const item = cmdList.items[cmdList.index];
+    const n = item && item.buttons ? item.buttons.length : 0;
+    if (n > 0) {
+      e.preventDefault();
+      btnFocus = (btnFocus + (e.shiftKey ? n : 1)) % (n + 1);
+      paintCmd();
+    }
   } else if (e.key === "Enter") {
     e.preventDefault();
     if (pendingAuth && !result.hidden) {
@@ -520,6 +875,7 @@ events.shown.on(() => {
   input.value = "";
   result.hidden = true;
   pendingAuth = "";
+  clearCmdList();
   cmdState = null;
   paintCmd();
   void refresh("");

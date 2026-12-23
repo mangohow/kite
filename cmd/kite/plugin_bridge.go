@@ -13,12 +13,13 @@ import (
 //
 // 桥接契约：
 //
-//	utools.registerCommand / onCommand / requestSchedule / removeSchedule / onScheduleTrigger
+//	utools.registerCommand / onCommand / onCommandAction / requestSchedule / removeSchedule / onScheduleTrigger
 //	utools.storage.{setItem,getItem,removeItem} / db.{put,get,remove} / dataFs.{readFile,writeFile}
 //	utools.paths.{getTmpPath,getCachePath} / auth.{getStatus,startOAuth,logout}
 //	utools.showNotification / getClipboard
 //
-// 同时注入宿主统一调度入口：window.__utools_dispatchSchedule / window.__utools_dispatchCommand。
+// 同时注入宿主统一调度入口：window.__utools_dispatchSchedule / window.__utools_dispatchCommand /
+// window.__utools_dispatchCommandAction。
 func hostBridgeScript(pluginID string) string {
 	perms := []string{}
 	if p := findPlugin(pluginID); p != nil {
@@ -49,7 +50,7 @@ func hostBridgeScript(pluginID string) string {
 	stubPaths := `{ getTmpPath: function(){ throw new Error("插件 ` + pluginID + ` 未声明 storage 权限"); }, getCachePath: function(){ throw new Error("插件 ` + pluginID + ` 未声明 storage 权限"); } }`
 	stubSchedule := `{ requestSchedule: function(){ return Promise.reject(new Error("插件 ` + pluginID + ` 未声明 schedule 权限")); }, removeSchedule: function(){ return Promise.reject(new Error("插件 ` + pluginID + ` 未声明 schedule 权限")); }, onScheduleTrigger: function(){ throw new Error("插件 ` + pluginID + ` 未声明 schedule 权限"); } }`
 	stubAuth := `{ getStatus: function(){ return Promise.reject(new Error("插件 ` + pluginID + ` 未声明 auth 权限")); }, startOAuth: function(){ return Promise.reject(new Error("插件 ` + pluginID + ` 未声明 auth 权限")); }, logout: function(){ return Promise.reject(new Error("插件 ` + pluginID + ` 未声明 auth 权限")); } }`
-	stubCommands := `{ registerCommand: function(){ return Promise.reject(new Error("插件 ` + pluginID + ` 未声明 commands 权限")); }, onCommand: function(){ throw new Error("插件 ` + pluginID + ` 未声明 commands 权限"); } }`
+	stubCommands := `{ registerCommand: function(){ return Promise.reject(new Error("插件 ` + pluginID + ` 未声明 commands 权限")); }, onCommand: function(){ throw new Error("插件 ` + pluginID + ` 未声明 commands 权限"); }, onCommandAction: function(){ throw new Error("插件 ` + pluginID + ` 未声明 commands 权限"); } }`
 	stubNotify := `function(){ return Promise.reject(new Error("插件 ` + pluginID + ` 未声明 notification 权限")); }`
 	stubClipboard := `function(){ return Promise.reject(new Error("插件 ` + pluginID + ` 未声明 clipboard 权限")); }`
 
@@ -132,6 +133,11 @@ func hostBridgeScript(pluginID string) string {
         if (typeof handler !== "function") throw new TypeError("onCommand 需要函数");
         if (!window.__commandHandlers) window.__commandHandlers = {};
         window.__commandHandlers[String(namespace)] = handler;
+      },
+      onCommandAction: function(namespace, handler) {
+        if (typeof handler !== "function") throw new TypeError("onCommandAction 需要函数");
+        if (!window.__commandActionHandlers) window.__commandActionHandlers = {};
+        window.__commandActionHandlers[String(namespace)] = handler;
       }
     }`
 	realNotify := `async function(msg) {
@@ -152,6 +158,7 @@ func hostBridgeScript(pluginID string) string {
   if (window.utools && window.utools.__kiteBridge) return;
   const CFG = ` + string(cfgJSON) + `;
   window.__commandHandlers = window.__commandHandlers || {};
+  window.__commandActionHandlers = window.__commandActionHandlers || {};
   function enc(s) { return encodeURIComponent(s); }
   function request(path, opts) {
     opts = opts || {};
@@ -216,6 +223,7 @@ func hostBridgeScript(pluginID string) string {
     paths: Object.freeze(paths),
     registerCommand: commands.registerCommand,
     onCommand: commands.onCommand,
+    onCommandAction: commands.onCommandAction,
     requestSchedule: schedule.requestSchedule,
     removeSchedule: schedule.removeSchedule,
     onScheduleTrigger: schedule.onScheduleTrigger,
@@ -235,6 +243,11 @@ func hostBridgeScript(pluginID string) string {
     const handler = window.__commandHandlers && window.__commandHandlers[namespace];
     if (typeof handler !== "function") throw new Error("no handler for command: " + namespace);
     return await handler(query);
+  };
+  window.__utools_dispatchCommandAction = async function (namespace, query, itemId, action) {
+    const handler = window.__commandActionHandlers && window.__commandActionHandlers[namespace];
+    if (typeof handler !== "function") throw new Error("no action handler for command: " + namespace);
+    return await handler({ namespace: namespace, query: query, itemId: itemId, action: action });
   };
 })();`
 	return js

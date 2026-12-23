@@ -30,10 +30,14 @@ export const Launcher = {
   executeCommand: bind<[string, string], string>("Launcher.ExecuteCommand", (namespace: string, query: string) => [namespace, query]),
   /** Hide 让前端可以在按 Esc 时收起窗口。 */
   hide: bind<[], boolean>("Launcher.Hide", () => []),
+  /** ListCommand 加载命令在某关键词下的结果列表（JSON），供启动器下拉列表渲染。 */
+  listCommand: bind<[string, string], string>("Launcher.ListCommand", (namespace: string, query: string) => [namespace, query]),
   /** Resolve 解析命令输入并返回补全候选 / 模式（JSON 字符串）。 */
   resolve: bind<[string], string>("Launcher.Resolve", (raw: string) => [raw]),
   /** Run 执行一条命令。任何意外 panic 都转成错误结果返回给界面，避免拖垮主进程。 */
   run: bind<[string], string>("Launcher.Run", (id: string) => [id]),
+  /** RunCommandAction 执行列表项动作（鼠标单击项目 / Enter 触发默认动作，或点击右侧按钮）。 */
+  runCommandAction: bind<[string, string, string, string], string>("Launcher.RunCommandAction", (namespace: string, query: string, itemID: string, action: string) => [namespace, query, itemID, action]),
   /** Search 按关键字过滤命令、插件、本机应用，并给出计算 / 网页搜索候选。 */
   search: bind<[string], Command[]>("Launcher.Search", (query: string) => [query]),
   /** Settings 打开设置窗口（全局快捷键等），由启动器右上角的快捷键提示点击触发。 */

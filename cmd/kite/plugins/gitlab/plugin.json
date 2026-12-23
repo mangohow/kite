@@ -1,8 +1,8 @@
 {
   "id": "gitlab",
   "name": "GitLab",
-  "version": "0.1.0",
-  "description": "连接 GitLab：OAuth 授权后在启动器 > 命令或插件页搜索项目，并在浏览器中打开",
+  "version": "0.2.0",
+  "description": "连接 GitLab：OAuth 授权后在启动器 > 命令下拉列表或插件页搜索项目，点击或回车打开，亦可复制地址",
   "author": "Kite",
   "icon": "icon.svg",
   "permissions": [
