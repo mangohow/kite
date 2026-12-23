@@ -259,7 +259,11 @@ func (h fileCommandHandler) List(ctx context.Context, query string) (CommandList
 		return CommandListResult{}, err
 	}
 	if len(results) == 0 {
-		res.Message = "没有找到匹配的" + h.label + "；" + fileSearchScopeHint()
+		hint := ""
+		if h.kind == FileKindDir {
+			hint = "（dir 只检索文件夹，查找文件请用 >file:）"
+		}
+		res.Message = "没有找到匹配的" + h.label + hint + "；" + fileSearchScopeHint()
 		return res, nil
 	}
 	for _, r := range results {

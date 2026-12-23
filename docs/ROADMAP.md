@@ -1,6 +1,6 @@
 # Kite 路线图
 
-> 状态基线：**0.15.2** — 启动器（首页图标网格 + `>` 命令补全 + **命令结果列表**（图标 / 标题 / 小字 / 右侧按钮，鼠标单击与 Enter 同一事件、按钮回调插件动作，内置 file 打开·运行·在文件夹中打开·复制路径 / dir 打开文件夹）+ 不透明度/壁纸）+ 五页签设置页（快捷键 / 外观 / 文件搜索 / 后台任务 / 大模型）+ 热加载插件系统 + 插件市场 + 宿主多模型管理 + **插件宿主核心子系统**（每插件独立 SQLite 存储、Preload `window.utools` 桥接、后台定时任务与隐藏页执行、`>` 命令 / FileIndex）+ **GitLab 出厂插件**（OAuth 授权、项目搜索、`glb` 列表命令）+ **内置绿色版 Everything + ES**（免安装文件搜索）+ MySQL 全面升级 + Docker（实时日志/事件、容器文件、镜像工作流、扩展运行参数、批量清理、连接安全）+ Redis 深度能力（0.4.0）；CI 含前端 e2e 冒烟（`--serve` + 无头 Chrome/CDP）。
+> 状态基线：**0.15.3** — 启动器（首页图标网格 + `>` 命令补全 + **命令结果列表**（图标 / 标题 / 小字 / 右侧按钮，鼠标单击与 Enter 同一事件、按钮回调插件动作，内置 file 打开·运行·在文件夹中打开·复制路径 / dir 打开文件夹）+ 不透明度/壁纸）+ 五页签设置页（快捷键 / 外观 / 文件搜索 / 后台任务 / 大模型）+ 热加载插件系统 + 插件市场 + 宿主多模型管理 + **插件宿主核心子系统**（每插件独立 SQLite 存储、Preload `window.utools` 桥接、后台定时任务与隐藏页执行、`>` 命令 / FileIndex）+ **GitLab 出厂插件**（OAuth 授权、项目搜索、`glb` 列表命令）+ **内置绿色版 Everything + ES**（免安装文件搜索）+ MySQL 全面升级 + Docker（实时日志/事件、容器文件、镜像工作流、扩展运行参数、批量清理、连接安全）+ Redis 深度能力（0.4.0）；CI 含前端 e2e 冒烟（`--serve` + 无头 Chrome/CDP）。
 > 下表按「不补就会挡路」到「锦上添花」排序。
 
 ## P0 — 正确性 / 安全 / 可交付
@@ -33,6 +33,7 @@
 - [x] **内置 `file` / `dir` 动作**：`file` 列出匹配文件（图标按扩展名归类：doc / image / code / archive / app / file；小字为路径 · 大小；按钮「打开（可执行文件为运行）/ 在文件夹中打开 / 复制路径」，单击 / Enter 直接打开文件）；`dir` 单击 / Enter 打开文件夹，按钮「打开 / 在文件夹中打开 / 复制路径」；系统打开、文件管理器定位与复制路径均按 Windows / macOS / Linux 平台实现（系统调用封装为可替换桩便于测试）。
 - [x] **插件命令列表与动作回调**：桥接层新增 `utools.onCommandAction(namespace, handler)` 与 `window.__utools_dispatchCommandAction`；`onCommand` 可返回 `{items, message}`（最多 200 项 / 8 按钮），`onCommandAction({namespace,query,itemId,action})` 返回 `{ok, error, title, text, copy, keepOpen}`；`copy` 由宿主写剪贴板并置 `copied`（不回传前端、插件无需 `clipboard` 权限），`keepOpen` 保持启动器打开并显示反馈，否则成功后自动收起；`authRequired` 转为授权提示；无 `onCommandAction` 时返回明确错误。
 - [x] **GitLab 插件 0.2.0**：`glb` 返回项目列表（图标 `gitlab`、标题 `pathWithNamespace`、小字为简介 · ★ · 地址，按钮「打开 / 复制地址」，默认 `open`）；动作 `open` 调 `/api/shell/open-external`，`copy` 返回 `copy` 文本；隐藏页缓存为空时按 query 重新搜索匹配 `itemId`。
+- [x] **0.15.3 搜索通道重排提速**：`searchFilesWithSource` 改为 外部 HTTP → 内置 Everything → `es.exe`（限时 1.2 秒）→ 最小索引，消除 es 等待默认实例的 ~2 秒延迟（实测 `>file:kite` 13ms）；`dir:` 无结果提示只检索文件夹。
 - [x] **0.15.2 文件搜索默认全盘索引**：内置 Everything 默认索引所有本地固定磁盘（`fixedDriveRoots` 枚举 DRIVE_FIXED；`mergeIndexFolders` 合并并跳过被磁盘覆盖的目录），解决 `>file:kite` 在项目目录中搜不到文件的问题；首次全盘索引约 20–40 秒，之后持久化即时可用；无结果消息附带当前索引位置提示；`TestFixedDriveRootsAndMergeFolders`。
 - [x] **0.15.1 修复**：`>file:` 实时搜索启动控制台程序 `es.exe` 未隐藏窗口时，Windows 会闪现控制台并抢走前台焦点，触发启动器 `OnBlur` 自动收起（输入 `>file:k` 窗口消失）。`hideChildWindow` 在 Windows 同时设置 `HideWindow` 与 `CREATE_NO_WINDOW`（Everything 启停子进程同样处理），`guardLauncherFocus` 在 es.exe 运行期间（1.2s）忽略启动器失焦作为保险；新增 `TestLauncherFocusGuard` / `TestHideChildWindow`。
 - [x] **测试与验证**：`plugin_command_list_test.go`（内置 file/dir 列表与动作、系统打开 / 定位 / 剪贴板桩、插件新协议 items / 旧协议文本 / 授权 / 非法 items / 失败归一化、copy 不回传前端、上限截断）；无头 Chrome + `mygo` stub 走查 16 项（`>` 补全、140ms 防抖只发一次请求、列表渲染、Enter 与单击等价、按钮动作、复制保持打开、Tab 聚焦按钮、方向键切换、GitLab 列表、旧协议降级、空结果、授权后自动加载、关键词形态、内容感知回归）；截图 `cmd-list-file.png` / `cmd-list-glb.png`。

@@ -56,7 +56,12 @@ func searchFiles(ctx context.Context, query string, kind FileKind, limit int) ([
 }
 
 // searchFilesWithSource 与 searchFiles 相同，另返回命中的通道来源：
-// everything（外部 HTTP）/ es / bundled（内置 Everything）/ minimal（宿主最小索引）。
+// everything（外部 HTTP）/ bundled（内置 Everything）/ es / minimal（宿主最小索引）。
+//
+// 顺序：外部 Everything HTTP → 内置 Everything HTTP → es.exe → 最小索引。
+// 内置 Everything 已索引全部本地固定磁盘且走本机回环 HTTP（通常 10ms 量级），
+// 因此优先于 es.exe；es.exe 每次都要启动控制台进程并等待系统默认 Everything 实例响应，
+// 默认实例未运行或忙时单次可达 2 秒以上，只在内部 HTTP 不可用时才回退到它。
 func searchFilesWithSource(ctx context.Context, query string, kind FileKind, limit int) ([]FileResult, string, error) {
 	s := &fileSearchService{}
 	// 1. 外部 Everything HTTP（用户配置 / 常见端口）
@@ -67,15 +72,20 @@ func searchFilesWithSource(ctx context.Context, query string, kind FileKind, lim
 	} else if err != nil {
 		_ = err
 	}
-	// 2. Everything 命令行（用户配置 / PATH / 内置 es.exe）：若本机已运行 Everything（通常带服务），可复用其完整索引。
-	// 只有真正命中结果才采信 es（它默认连接系统里的默认 Everything 实例，该实例可能未运行 / 索引不完整，
-	// 空输出时继续回退到内置 Everything，避免把「本机有 es.exe」误当成「没有匹配文件」）。
-	if results, available, _ := s.searchEs(ctx, query, kind, limit); available && len(results) > 0 {
+	// 2. 内置 Everything（本机回环 HTTP，覆盖全部本地固定磁盘；不可用或尚未就绪时继续回退）
+	if results, available, err := s.searchBundledEverything(ctx, query, kind, limit); available {
+		return results, "bundled", nil
+	} else if ctx.Err() != nil {
+		return nil, "", ctx.Err()
+	} else if err != nil {
+		_ = err
+	}
+	// 3. es.exe：内置 Everything 不可用时回退；默认实例可能未运行 / 响应慢，加短超时兜底。
+	if results, available, _ := searchEsWithTimeout(ctx, query, kind, limit, 1200*time.Millisecond); available && len(results) > 0 {
 		return results, "es", nil
 	}
-	// 3. 内置绿色版 Everything（无需安装；索引用户常用目录与 fileSearchRoots）
-	if results, available, _ := s.searchBundledEverything(ctx, query, kind, limit); available {
-		return results, "bundled", nil
+	if ctx.Err() != nil {
+		return nil, "", ctx.Err()
 	}
 	// 4. 宿主最小索引
 	results, err := s.searchMinimal(ctx, query, kind, limit)
@@ -83,6 +93,14 @@ func searchFilesWithSource(ctx context.Context, query string, kind FileKind, lim
 		return nil, "", err
 	}
 	return results, "minimal", nil
+}
+
+// searchEsWithTimeout 给 es.exe 回退设置单次超时，避免默认 Everything 无响应时拖慢搜索。
+func searchEsWithTimeout(ctx context.Context, query string, kind FileKind, limit int, timeout time.Duration) ([]FileResult, bool, error) {
+	esCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	s := &fileSearchService{}
+	return s.searchEs(esCtx, query, kind, limit)
 }
 
 func (s *fileSearchService) everythingEndpointList() []string {

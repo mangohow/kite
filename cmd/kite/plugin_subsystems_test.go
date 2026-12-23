@@ -1441,7 +1441,7 @@ func TestFixedDriveRootsAndMergeFolders(t *testing.T) {
 	}
 }
 
-func TestFileSearchEsEmptyFallsBackToBundled(t *testing.T) {
+func TestFileSearchBundledPreferredOverEs(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("es.exe 空输出回退用例复用 Windows 自带 hostname.exe 作为无结果桩")
 	}
@@ -1496,12 +1496,19 @@ func TestFileSearchEsEmptyFallsBackToBundled(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// es 桩（hostname.exe）无结果且本机默认 Everything 可能很慢：内置 Everything 可用时必须优先走它，
+	// 不再等待 es.exe 进程（真实环境下默认实例未响应时 es 单次可达 2 秒以上）。
+	start := time.Now()
 	results, source, err := searchFilesWithSource(context.Background(), "kite", FileKindAny, 5)
+	elapsed := time.Since(start)
 	if err != nil {
 		t.Fatalf("searchFilesWithSource err = %v", err)
 	}
 	if source != "bundled" {
-		t.Fatalf("source = %q, want bundled (es empty output must fall through)", source)
+		t.Fatalf("source = %q, want bundled (bundled HTTP must be preferred over es.exe)", source)
+	}
+	if elapsed > time.Second {
+		t.Fatalf("bundled search took %v, es.exe should not have been awaited", elapsed)
 	}
 	want := filepath.Join(`E://go_projects//kite`, "kite-fallback.txt")
 	if len(results) != 1 || results[0].Path != want || results[0].Name != "kite-fallback.txt" {

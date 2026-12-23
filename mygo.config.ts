@@ -3,7 +3,7 @@ import { defineConfig } from "mygo-cli";
 export default defineConfig({
   name: "kite",
   identifier: "com.example.kite",
-  version: "0.15.2",
+  version: "0.15.3",
   // Go 主包（启动器 + 插件宿主 + 内嵌页面 / 出厂插件）位于 cmd/kite。
   main: "./cmd/kite",
   // `mygo dev` runs devCommand and loads devUrl; `mygo build` runs
