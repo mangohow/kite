@@ -5,6 +5,7 @@
   "description": "JSON 编辑与调试：自动补全、语法检测、折叠 / 展开、压缩 / 转义 / 转 XML 并复制，支持 this 表达式实时求值侧栏",
   "author": "Kite",
   "icon": "icon.svg",
+  "minAppVersion": "0.16.0",
   "permissions": [
     "storage",
     "clipboard"

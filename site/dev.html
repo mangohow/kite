@@ -102,6 +102,13 @@
             <p>宿主 SQLite <code>kite.db</code> 保存调度与命令使用记录；每个插件拥有独立 SQLite（<code>kv_store</code> + <code>documents</code>）、<code>data/</code>、<code>tmp/</code> 与 <code>cache/</code>；旧的 <code>/api/kv</code> 接口继续兼容。</p>
           </div>
         </div>
+        <h3>插件能力边界：纯插件 vs 宿主能力 scope</h3>
+        <p>插件包永远只是目录里的静态文件（<code>plugin.json</code> + HTML / JS / 资源），不需要也不包含 Go 代码。区别只在于它调用了哪些宿主 API：</p>
+        <ul class="bullets">
+          <li><strong>纯插件</strong>（如备忘录、JSON 编辑器）：只用通用能力——<code>utools.storage</code> / <code>/api/storage</code>、<code>/api/clipboard</code>、<code>commands</code>、<code>/api/plugin/open-self</code>，业务逻辑全部在前端脚本里。</li>
+          <li><strong>宿主能力 scope</strong>（<code>mysql</code> / <code>redis</code> / <code>docker</code> / <code>gitlab</code> 等）：网络协议客户端位于宿主（浏览器沙箱无法直接开 SSH / TCP 套接字），按 <code>permissions</code> 声明并由用户授权后调用；接口只按 scope 鉴权，<strong>不绑定插件 id</strong>，GitLab OAuth 配置也从声明 <code>auth + gitlab</code> 的已安装插件动态读取，因此市场安装的版本或换了 id 的社区 fork 同样可用。</li>
+          <li><strong>上架只改插件目录</strong>：发布新插件或更新已有插件不需要改 Go 代码；<code>marketbuild</code> 把目录打成 zip 并生成带 Ed25519 签名的 <code>registry.json</code>，清单用 <code>minAppVersion</code> 声明最低宿主版本。市场安装的插件不会被内置同步覆盖，回滚保留市场来源。</li>
+        </ul>
         <p>完整的实现细节（含每个后端子系统的边界条件）见仓库中的 <code>docs/PLUGIN_DEV.md</code>；本页覆盖接入插件所需的核心契约。</p>
 
         <h2 id="quickstart">30 秒上手</h2>
@@ -562,7 +569,7 @@ KITE_BIN="build/windows-amd64/kite.exe" node scripts/e2e-smoke.mjs</code></pre>
         </div>
         <div class="foot-bottom">
           <span>© <span data-year>2026</span> Kite · 使用 Go 与 MyGo 构建</span>
-          <span>当前版本 v0.16.1 · Windows x64</span>
+          <span>当前版本 v0.16.2 · Windows x64</span>
         </div>
       </div>
     </footer>

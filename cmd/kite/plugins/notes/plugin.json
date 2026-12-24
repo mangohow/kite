@@ -5,6 +5,7 @@
   "description": "轻量备忘录：自动保存、搜索、置顶、编辑区行号；启动器输入 >memo:关键词 可搜索并打开或复制笔记",
   "author": "Kite",
   "icon": "icon.svg",
+  "minAppVersion": "0.16.0",
   "permissions": [
     "storage",
     "clipboard",

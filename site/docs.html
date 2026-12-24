@@ -49,7 +49,7 @@
         <h1>使用文档</h1>
         <p class="lead">从安装到高效使用 Kite 的全部说明：启动器与 <code style="font-family: var(--mono)">&gt;</code> 命令、插件与权限、六款出厂插件、设置页与文件搜索。</p>
         <div class="hero-chips">
-          <span>版本 v0.16.1</span>
+          <span>版本 v0.16.2</span>
           <span>Windows 10 / 11 x64</span>
           <span>约 5 分钟上手</span>
         </div>
@@ -87,7 +87,7 @@
 
       <article class="prose">
         <h2 id="install">安装与首次启动</h2>
-        <p>Kite 当前提供 Windows x64 安装包，文件名形如 <code>kite-setup-0.16.1-amd64.exe</code>，约 10.2 MB。可在<a href="index.html#download">首页下载区</a>获取并校验 SHA-256。</p>
+        <p>Kite 当前提供 Windows x64 安装包，文件名形如 <code>kite-setup-0.16.2-amd64.exe</code>，约 10.2 MB。可在<a href="index.html#download">首页下载区</a>获取并校验 SHA-256。</p>
         <ol class="steps">
           <li><strong>运行安装向导</strong>：双击安装包按提示完成安装。安装器为 NSIS 向导，不需要预装任何运行时。</li>
           <li><strong>启动 Kite</strong>：首次启动会把出厂插件复制到 <code>%APPDATA%\kite\plugins\</code>，并在系统托盘创建图标（托盘菜单含「打开启动器 / 插件管理 / 快捷键设置 / 退出 Kite」）。</li>
@@ -171,6 +171,7 @@
           <li><strong>强制签名校验</strong>：条目必须同时给出 <code>sha256</code> 与 <code>signature</code>（对 <code>&lt;id&gt;\n&lt;version&gt;\n&lt;sha256&gt;</code> 的 Ed25519 签名）。签名或摘要不匹配一律拒绝安装。</li>
           <li><strong>可回滚</strong>：每次市场安装 / 更新前自动备份旧版本，每个插件保留最近 3 份。</li>
           <li><strong>安装安全</strong>：下载后校验摘要、核对 <code>plugin.json</code> 的 <code>id</code> 与市场条目一致、拒绝 zip-slip 路径，再原子替换插件目录并触发热加载。</li>
+          <li><strong>出厂插件同样可独立上架</strong>：六款出厂插件（备忘录、JSON 编辑器、MySQL、Redis、Docker、GitLab）都是自包含的插件目录，可以作为独立的市场条目发布与安装、更新、回滚。从市场安装的插件会记录来源为「市场」，启动时不会被内置版本自动覆盖；回滚后仍保留市场来源。插件清单里的 <code>minAppVersion</code> 用来声明所需的最低 Kite 版本。</li>
         </ul>
         <p>想发布自己的插件？请阅读<a href="dev.html#publish">开发者文档 · 打包与发布到市场</a>，或直接浏览<a href="market.html">插件应用市场页</a>。</p>
 
@@ -383,7 +384,7 @@ JSON.stringify(this.tags, null, 2)</code></pre></div>
         </div>
         <div class="foot-bottom">
           <span>© <span data-year>2026</span> Kite · 使用 Go 与 MyGo 构建</span>
-          <span>当前版本 v0.16.1 · Windows x64</span>
+          <span>当前版本 v0.16.2 · Windows x64</span>
         </div>
       </div>
     </footer>

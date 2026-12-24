@@ -4,6 +4,7 @@
   "version": "0.4.0",
   "description": "管理 MySQL 连接（支持 SSH 隧道），带专业 SQL 编辑器、对象与结构管理、行编辑、导入导出、服务器面板与 AI 生成/解释/优化/修复 SQL",
   "author": "Kite",
+  "minAppVersion": "0.16.0",
   "permissions": ["mysql", "llm"],
   "commands": [
     {

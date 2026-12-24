@@ -1,6 +1,6 @@
 # Kite 路线图
 
-> 状态基线：**0.16.1** — **官网**（`site/`：首页特性与安装包下载 + 插件应用市场 / 使用文档 / 开发者文档，纯静态零依赖）+ **备忘录 0.2.0 行号边栏**（逻辑行号与自动换行逐行对齐、当前行高亮）+ 0.16.0 纯插件出厂插件**备忘录与 JSON 编辑器** + 启动器（首页图标网格 + `>` 命令补全 + **命令结果列表**（图标 / 标题 / 小字 / 右侧按钮，鼠标单击与 Enter 同一事件、按钮回调插件动作，内置 file 打开·运行·在文件夹中打开·复制路径 / dir 打开文件夹）+ 不透明度/壁纸）+ 五页签设置页（快捷键 / 外观 / 文件搜索 / 后台任务 / 大模型）+ 热加载插件系统 + 插件市场 + 宿主多模型管理 + **插件宿主核心子系统**（每插件独立 SQLite 存储、Preload `window.utools` 桥接、后台定时任务与隐藏页执行、`>` 命令 / FileIndex）+ **GitLab 出厂插件**（OAuth 授权、项目搜索、`glb` 列表命令）+ **内置绿色版 Everything + ES**（免安装文件搜索）+ MySQL 全面升级 + Docker（实时日志/事件、容器文件、镜像工作流、扩展运行参数、批量清理、连接安全）+ Redis 深度能力（0.4.0）；CI 含前端 e2e 冒烟（`--serve` + 无头 Chrome/CDP）。
+> 状态基线：**0.16.2** — **插件市场独立发布**（除内置文件搜索外的六款出厂插件均可作为独立 zip 上架市场并按需安装 / 更新 / 回滚，无需修改 Go 代码；修复带 `vendor/` 目录的插件在 Windows 上市场安装 `rename Access is denied`；市场 / 上传来源不再被内置同步覆盖、回滚保留市场来源；GitLab OAuth 服务与启动器图标不再绑定插件 id；六款清单补充 `minAppVersion: "0.16.0"`）+ 0.16.1 **官网**（`site/`：首页特性与安装包下载 + 插件应用市场 / 使用文档 / 开发者文档，纯静态零依赖）+ **备忘录 0.2.0 行号边栏**（逻辑行号与自动换行逐行对齐、当前行高亮）+ 0.16.0 纯插件出厂插件**备忘录与 JSON 编辑器** + 启动器（首页图标网格 + `>` 命令补全 + **命令结果列表**（图标 / 标题 / 小字 / 右侧按钮，鼠标单击与 Enter 同一事件、按钮回调插件动作，内置 file 打开·运行·在文件夹中打开·复制路径 / dir 打开文件夹）+ 不透明度/壁纸）+ 五页签设置页（快捷键 / 外观 / 文件搜索 / 后台任务 / 大模型）+ 热加载插件系统 + 插件市场 + 宿主多模型管理 + **插件宿主核心子系统**（每插件独立 SQLite 存储、Preload `window.utools` 桥接、后台定时任务与隐藏页执行、`>` 命令 / FileIndex）+ **GitLab 出厂插件**（OAuth 授权、项目搜索、`glb` 列表命令）+ **内置绿色版 Everything + ES**（免安装文件搜索）+ MySQL 全面升级 + Docker（实时日志/事件、容器文件、镜像工作流、扩展运行参数、批量清理、连接安全）+ Redis 深度能力（0.4.0）；CI 含前端 e2e 冒烟（`--serve` + 无头 Chrome/CDP）。
 > 下表按「不补就会挡路」到「锦上添花」排序。
 
 ## P0 — 正确性 / 安全 / 可交付
@@ -24,6 +24,15 @@
 - [x] **启动器外观**：窗口不透明度（30%–100%，原生 `SetOpacity`）与壁纸（6 款预设渐变 + 自定义图片上传压缩保存；有壁纸自动切换玻璃拟态浅色主题）；设置页改为左侧「快捷键 / 外观 / 大模型」精简三栏与实时预览。
 - [ ] 主题细化（手动跟随系统 / 浅 / 深，壁纸模糊度 / 压暗强度调节）；多语言（`zh-CN` / `en`）。
 - [ ] 内存占用与启动速度基线测试（首屏 < 100ms、空闲 CPU 0%）。
+
+## P1 — 插件市场独立发布（0.16.2）
+
+- [x] **审计**：六款出厂插件均为目录自包含的静态包（`plugin.json` + 页面 / 资源，无 Go 文件）。备忘录 / JSON 编辑器只使用通用能力（storage、clipboard、commands、open-self）；MySQL / Redis / Docker / GitLab 依赖宿主以权限 scope 提供的协议客户端，但接口按 scope 通用鉴权、原先仅 GitLab 后端硬编码了插件 id `gitlab` 及其设置查找，启动器图标映射也按 id 硬编码。
+- [x] **市场安装修复（Windows）**：`installZipBytes` 的临时解压目录从 `pluginsDir/.install-*` 移到 `filepath.Clean(configDir())` 下的 `plugin-install-*`（`os.MkdirTemp` 后再 `filepath.Clean(tmp)`，修复 `KITE_DATA_DIR` 混用 `/` 与 `\` 时前缀校验误报 `压缩包内路径不合法`），替换目录改用 `moveDirWithRetry`；回滚暂存目录（`plugin-rollback-*`）同样移到插件目录外；fsnotify 的 Create 事件不再对以 `.` 开头的目录调用 `watchTree`——根因是 watcher 把正在安装的 `.install-*`（含 `vendor/` 子目录）递归 watch 占用目录句柄，导致 `os.Rename` 报 `Access is denied`（docker 0.6.0 / json-editor 0.1.0 必现）。
+- [x] **来源保护**：`syncBundledPlugins` 跳过 `market` / `upload` 来源的已安装插件（即使内置版本更高）；`rollbackPlugin` 对市场来源保留 `market` 标记并写入回滚后版本，使回滚到早先内置版本后也不会被启动同步升回去。
+- [x] **去插件 id 硬编码**：`gitlabIntegrationPlugins()` 扫描已安装且声明 `auth + gitlab` 权限的插件（优先 id `gitlab`，否则按 id 排序），`gitlabOAuthService` 从中选取已启用 / 兼容 / 已授权的插件读取设置；错误信息带具体插件 id 与原因（未安装 / 已禁用 / 待授权 / 不兼容）；`pluginIcon(p)` 按权限 scope 选择 `db` / `zap` / `docker` / `globe` / `puzzle`；`plugin_auth.go` 注释与能力描述同步。
+- [x] **清单**：六款 `plugin.json` 增加 `"minAppVersion": "0.16.0"`，市场 registry 自动携带；站点 `market.html` / `docs.html` / `dev.html` 补充「六款插件均可独立发布」「纯插件 vs 宿主能力 scope」「来源保护与回滚」说明。
+- [x] **测试**：新增 `plugin_market_ready_test.go`（`TestBundledPluginsMarketReady`、`TestBundledPluginsMarketInstallRoundTrip`、`TestBundledSyncKeepsMarketManagedVersion`、`TestGitLabIntegrationNotHardcodedToPluginID`、`TestInstallZipAcceptsMixedSeparatorDataDir`、`TestPluginIconByPermission`、`TestZipEmbeddedPluginIsValidZip`）；真实往返（`--serve` + 本地静态 zip 服务 + 签名 registry）完成「卸载六款 → 市场列表 → 逐个安装 → 授权 → 重启 → 打开六页」；更新 notes 0.2.1 / redis 0.4.1、回滚、再回滚与重启后版本 / 来源保持；另验证 GitLab `projects` 未授权返回 401 `authRequired`。
 
 ## P1 — 官网与备忘录行号（0.16.1）
 

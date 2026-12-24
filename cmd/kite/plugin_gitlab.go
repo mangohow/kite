@@ -8,16 +8,18 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 )
 
-// GitLab 插件后端：
-//   - OAuth 服务定义（gitlab / glb 别名）由内置 GitLab 插件注册，配置读取插件设置或环境变量；
+// GitLab 能力后端（GitLab 集成作为权限 scope 暴露给插件，宿主不绑定任何插件 id）：
+//   - OAuth 服务定义（gitlab / glb）：从已安装、已授权且声明 auth + gitlab 权限的插件读取设置
+//     （环境变量优先），找不到时给出明确提示；
 //   - /api/gitlab/projects：用插件专属 token + gitlab 权限查询 GitLab 项目（授权门控、过期清理）。
 //
 // 项目搜索命令 `glb` 由插件清单 registryCommands 声明，实际格式化由 GitLab 插件页面 JS 完成；
-// 宿主只提供通用命令注册/解析/授权门控与这里的 GitLab 数据接口。
+// 宿主只提供通用命令注册/解析/授权门控与这里的 GitLab 数据接口，插件可从插件市场独立安装。
 
 func init() {
 	registerOAuthService("gitlab", gitlabOAuthService)
@@ -32,20 +34,68 @@ func gitlabSettingString(settings map[string]any, key string) string {
 	return strings.TrimSpace(fmt.Sprint(v))
 }
 
-// gitlabOAuthService 读取 GitLab 插件设置（环境变量优先）构造 OAuth 服务定义。
+// gitlabIntegrationPlugins 返回已安装的 GitLab 集成插件（同时声明 auth 与 gitlab 权限），
+// 优先 id 恰为 "gitlab" 的插件，其余按 id 排序。宿主不硬编码具体插件 id：
+// 从插件市场安装的 GitLab 插件、或社区 fork（自定义 id）都可以提供配置并接入。
+func gitlabIntegrationPlugins() []PluginManifest {
+	pluginMu.RLock()
+	defer pluginMu.RUnlock()
+	var out []PluginManifest
+	has := func(p PluginManifest, scope string) bool {
+		for _, x := range p.Permissions {
+			if x == scope || x == "*" {
+				return true
+			}
+		}
+		return false
+	}
+	for _, p := range pluginList {
+		if has(p, "auth") && has(p, "gitlab") {
+			out = append(out, p)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].ID == "gitlab" {
+			return true
+		}
+		if out[j].ID == "gitlab" {
+			return false
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
+}
+
+// gitlabOAuthService 读取 GitLab 集成插件的设置（环境变量优先）构造 OAuth 服务定义。
 func gitlabOAuthService() (*oauthService, error) {
-	p := findPlugin("gitlab")
+	candidates := gitlabIntegrationPlugins()
+	if len(candidates) == 0 {
+		return nil, errors.New("未安装 GitLab 插件（需要声明 auth 与 gitlab 权限的插件）")
+	}
+	var p *PluginManifest
+	var reason string
+	for i := range candidates {
+		cand := candidates[i]
+		if pluginDisabled(cand.ID) {
+			reason = fmt.Sprintf("GitLab 插件 %s 已禁用", cand.ID)
+			continue
+		}
+		if pluginIncompatible(cand) {
+			reason = fmt.Sprintf("GitLab 插件 %s 与当前 Kite 版本不兼容", cand.ID)
+			continue
+		}
+		if pluginConsentState(cand) != "approved" {
+			reason = fmt.Sprintf("GitLab 插件 %s 尚未获得权限授权，请先打开插件授权", cand.ID)
+			continue
+		}
+		p = &cand
+		break
+	}
 	if p == nil {
-		return nil, errors.New("GitLab 插件未安装")
-	}
-	if pluginDisabled("gitlab") {
-		return nil, errors.New("GitLab 插件已禁用")
-	}
-	if pluginIncompatible(*p) {
-		return nil, errors.New("GitLab 插件与当前 Kite 版本不兼容")
-	}
-	if pluginConsentState(*p) != "approved" {
-		return nil, errors.New("GitLab 插件尚未获得权限授权，请先打开插件授权")
+		if reason == "" {
+			reason = "GitLab 插件未安装"
+		}
+		return nil, errors.New(reason)
 	}
 	settings := effectivePluginSettings(*p)
 

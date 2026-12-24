@@ -1,6 +1,6 @@
 # Kite
 
-类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.16.1**（**官网**上线：`site/` 首页特性介绍 + 安装包下载 + 插件应用市场 / 使用文档 / 开发者文档三个子页；**备忘录 0.2.0** 编辑区新增**行号边栏**——逻辑行号与自动换行逐行对齐、当前行高亮，编辑信息栏增加行数；承接 0.16.0 的两个纯插件出厂插件：**备忘录**与 **JSON 编辑器**，以及通用接口 `POST /api/plugin/open-self`）。
+类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.16.2**（**插件市场独立发布**：除内置文件搜索外，六款出厂插件——备忘录、JSON 编辑器、MySQL、Redis、Docker、GitLab——都可以作为独立 zip 上架插件市场并按需安装 / 更新 / 回滚，全程不需要改动 Go 代码；修复 Windows 上带 `vendor/` 子目录的插件从市场安装时因 fsnotify 占用目录导致 `rename … Access is denied`；市场 / 上传来源的插件不再被内置版本同步自动覆盖，回滚保留市场来源；GitLab OAuth 集成按权限 scope 动态发现插件而不绑定插件 id；启动器插件图标改按权限 scope 选择；六款清单补充 `minAppVersion: "0.16.0"`；承接 0.16.1 官网 `site/` 与备忘录 0.2.0 行号边栏）。
 
 ## 运行
 
@@ -44,7 +44,7 @@ site/
 │   ├── icon.png                # 站点图标（来自 resources/icon.png）
 │   └── screenshots/*.png       # 真实界面截图（启动器、备忘录行号、JSON 编辑器、Docker、Redis、设置等）
 └── download/
-    └── kite-setup-0.16.1-amd64.exe   # 安装包副本（首页与下载区直接下载）
+    └── kite-setup-0.16.2-amd64.exe   # 安装包副本（首页与下载区直接下载）
 ```
 
 - 发布新版本时：完成 `mygo build` 后，把 `build/windows-amd64/kite-setup-<版本>-amd64.exe` 复制到 `site/download/`，同步更新 `index.html` / `docs.html` / `dev.html` / `market.html` 里的版本号、字节数、SHA-256 与下载链接（首页下载区、导航按钮、页脚）。
@@ -155,6 +155,18 @@ go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.4.0 -sha256 
 - 本地 zip 由用户主动选择，不强制签名，但安装后同样需要权限授权。
 - 安装流程：校验清单签名与摘要格式 → 下载 zip → 校验 `sha256` → 校验 `plugin.json` 的 `id` 与市场条目一致 → 拒绝 zip-slip 路径 → 解压到 `.install-*` 临时目录 → 原子替换 `plugins/<id>/` → 触发热加载。
 - 相关 API（需宿主 token）：`GET/POST /api/market/config`、`GET /api/market/list`、`POST /api/market/install`、`POST /api/market/install-upload`、`GET /api/plugins`、`POST /api/plugins/{reload,uninstall,reset-bundled,open}`、`GET/POST /api/plugins/consent`。
+
+## 插件市场独立发布（0.16.2）
+
+除内置文件搜索（`file` / `dir` + 内置 Everything）外，六款出厂插件都作为**自包含的插件目录**（`plugin.json` + 静态页面 / 资源）发布，可单独打成 zip 进入插件市场，从市场安装 / 更新 / 回滚都不需要修改 Go 代码：
+
+- **纯插件**：备忘录、JSON 编辑器只调用通用宿主能力（`storage` / `/api/storage`、`clipboard`、`commands`、`/api/plugin/open-self`），零 Go 业务代码。
+- **宿主能力 scope**：MySQL / Redis / Docker / GitLab 的协议客户端在宿主内实现（浏览器沙箱无法直接开 SSH / TCP 套接字），按权限 scope（`mysql` / `redis` / `docker` / `gitlab`）通用鉴权，任何声明该权限并获用户授权的插件都能调用，接口不绑定插件 id。GitLab OAuth 服务从已安装、已授权且同时声明 `auth + gitlab` 的插件读取设置（优先 id 为 `gitlab`，否则按 id 排序取第一个），社区 fork 换个 id 也可用；启动器图标改为按权限 scope 选择（`pluginIcon(p)`）。
+- **清单**：六款插件均补充 `minAppVersion: "0.16.0"`，`marketbuild` 会写入 registry 的 `minAppVersion`；清单完整（id / name / version / description / author / permissions / 本地图标与入口资源）。
+- **市场安装修复**：
+  - 临时解压目录从 `plugins/.install-*` 移到配置目录下的 `plugin-install-*`（`os.MkdirTemp(filepath.Clean(configDir()), ...)` 后再 `filepath.Clean(tmp)`，兼容 `KITE_DATA_DIR` 混用 `/` 与 `\`），并用 `moveDirWithRetry` 重试；fsnotify 不再把 `.install-*` / `.rollback-*` 当新插件递归 watch——修复 Windows 上 `rename … Access is denied`（docker / json-editor 等带 `vendor/` 多级目录的插件必现）；回滚暂存目录同样移到插件目录之外。
+  - 启动时内置插件同步只自动升级来源为 `bundled`（或旧版无来源信息）的安装：`market` / `upload` 来源保持用户选择，支持回滚到比内置更旧的版本；市场来源的插件回滚后继续保持 `market` 来源标记。
+- **验证**：`plugin_market_ready_test.go` 新增 `TestBundledPluginsMarketReady`（六款清单字段 / 权限 / minAppVersion / 本地资源完整性 / 无外链 CDN）、`TestBundledPluginsMarketInstallRoundTrip`（安装 → 全部卸载 → 市场列表 → 逐个从 zip 安装含 vendor 的 docker / json-editor → 来源与资源校验）、`TestBundledSyncKeepsMarketManagedVersion`、`TestGitLabIntegrationNotHardcodedToPluginID`（`gl-fork` 换 id 后 OAuth 配置生效，未授权 / 已禁用时错误明确）、`TestInstallZipAcceptsMixedSeparatorDataDir`、`TestPluginIconByPermission`；真实市场往返（`kite --serve` + 本地静态 zip 服务 + Ed25519 签名 registry）：卸载六款后用 API 逐个安装成功、来源均为 market，授权后重启仍为 6 款且未被内置覆盖；无头 Chrome 加载六个市场安装后的插件页面：备忘录欢迎笔记（行号 7 行）、JSON 编辑器「JSON 合法」、MySQL / Redis / Docker 的 `conns` API 200、GitLab `auth/status` 200 且 `projects` 返回 401 `authRequired:"gitlab"`；另验证市场更新 notes 0.2.0→0.2.1 / redis 0.4.0→0.4.1、回滚、再回滚与重启后版本 / 来源保持。
 
 ## 插件宿主核心子系统（0.11.0 · 参考 `design.md`）
 

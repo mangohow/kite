@@ -47,7 +47,7 @@
       <div class="container">
         <div class="crumb"><a href="index.html">首页</a><span class="sep">/</span><span>插件应用市场</span></div>
         <h1>插件应用市场</h1>
-        <p class="lead">这里列出随 Kite 出厂的六款插件；它们全部以「出厂插件」的形式提供，同时也可以用同一套机制分发到自建市场源——一份静态的 <code style="font-family: var(--mono)">registry.json</code>，加上签名过的 zip 包。</p>
+        <p class="lead">这里列出随 Kite 出厂的六款插件。它们都是自包含的插件目录：既可以随安装包直接使用，也能单个打包成 zip 发布到插件市场——安装、更新、回滚都不需要修改任何 Go 代码。市场本身只是一份静态的 <code style="font-family: var(--mono)">registry.json</code> 加上签名过的 zip 包。</p>
         <div class="hero-chips">
           <span>纯静态分发</span>
           <span>Ed25519 强制签名</span>
@@ -260,7 +260,27 @@
 
         <!-- 文档部分 -->
         <div class="prose" style="margin-top: 64px">
-          <h2 id="how-to-use" style="margin-top: 0">在客户端里使用市场</h2>
+          <h2 id="why-independent" style="margin-top: 0">为什么这六款插件都能独立发布</h2>
+          <div class="feature-grid">
+            <div class="feature-item">
+              <h4><span class="dot"></span>纯插件型：备忘录、JSON 编辑器</h4>
+              <p>只使用通用宿主能力——storage 存储、/api/clipboard、/api/storage、命令注册与 /api/plugin/open-self，全部业务逻辑都在插件目录的 HTML / JS 里，零 Go 代码。</p>
+            </div>
+            <div class="feature-item">
+              <h4><span class="dot"></span>宿主能力型：MySQL、Redis、Docker、GitLab</h4>
+              <p>网络协议客户端由宿主以通用权限 scope（<code>mysql</code> / <code>redis</code> / <code>docker</code> / <code>gitlab</code>）提供；任何插件声明权限并经用户授权后都能调用。接口不绑定插件 id，GitLab OAuth 配置也会从声明 <code>auth + gitlab</code> 的已安装插件动态读取，社区 fork 换个 id 同样可用。</p>
+            </div>
+            <div class="feature-item">
+              <h4><span class="dot"></span>发布零改动：目录即安装包</h4>
+              <p><code>plugin.json</code> 声明 <code>minAppVersion</code> 标出最低宿主版本；<code>marketbuild</code> 把目录打包并生成带 <code>sha256</code> + Ed25519 签名的 registry。从市场安装的插件标记来源为 market，启动时不会被内置版本自动覆盖，回滚后也保留市场来源。</p>
+            </div>
+            <div class="feature-item">
+              <h4><span class="dot"></span>内置文件搜索不进市场</h4>
+              <p><code>&gt;file:</code> / <code>&gt;dir:</code> 与内置绿色版 Everything 属于宿主内置能力，不通过插件市场分发；其余六款插件都可以单独上架、按需安装。</p>
+            </div>
+          </div>
+
+          <h2 id="how-to-use">在客户端里使用市场</h2>
           <ol class="steps">
             <li>在启动器输入 <code>插件</code> 或 <code>plugin</code> 打开插件管理页，找到「插件市场」区块。</li>
             <li>填入 <code>registry.json</code> 地址；在「发布者签名公钥」填入一个或多个 Ed25519 公钥（逗号分隔），点击「保存设置」。没有配置公钥时市场安装会被拒绝。</li>
@@ -360,7 +380,7 @@ go run ./cmd/marketbuild -plugins cmd/kite/plugins -out dist-market \
         </div>
         <div class="foot-bottom">
           <span>© <span data-year>2026</span> Kite · 使用 Go 与 MyGo 构建</span>
-          <span>当前版本 v0.16.1 · Windows x64</span>
+          <span>当前版本 v0.16.2 · Windows x64</span>
         </div>
       </div>
     </footer>

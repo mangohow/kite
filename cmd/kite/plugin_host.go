@@ -272,6 +272,11 @@ func syncBundledPlugins(seeded map[string]bool, legacy bool) (added, upgraded []
 			// 清单损坏：用内置版本修复
 			installed.Version = "0.0.0"
 		}
+		// 市场安装 / 用户上传的版本归市场与用户管理（支持更新、回滚、固定版本）：
+		// 即使内置版本更高也不要用出厂版本覆盖，否则会破坏插件市场来源与回滚结果。
+		if src := pluginSource(name); src == "market" || src == "upload" {
+			continue
+		}
 		if !versionNewer(bundled.Version, installed.Version) {
 			continue
 		}
@@ -639,8 +644,13 @@ func watchPlugins() {
 						continue
 					}
 					if ev.Has(fsnotify.Create) {
-						if info, err := os.Stat(ev.Name); err == nil && info.IsDir() {
-							watchTree(ev.Name)
+						// 忽略以 "." 开头的临时 / 隐藏目录（.install-* / .rollback-* 等）：
+						// 递归 watch 正在被安装流程 rename 的目录，在 Windows 上会占用句柄导致安装失败。
+						base := filepath.Base(ev.Name)
+						if !strings.HasPrefix(base, ".") {
+							if info, err := os.Stat(ev.Name); err == nil && info.IsDir() {
+								watchTree(ev.Name)
+							}
 						}
 					}
 					if timer == nil {
@@ -747,7 +757,7 @@ func pluginCommands() []Command {
 				Subtitle: c.Subtitle,
 				Keyword:  strings.ToLower(c.Keywords + " " + p.Name + " " + p.ID),
 				Kind:     "plugin",
-				Icon:     pluginIcon(p.ID),
+				Icon:     pluginIcon(p),
 				IconURL:  iconURL,
 			})
 		}
@@ -755,15 +765,25 @@ func pluginCommands() []Command {
 	return out
 }
 
-func pluginIcon(id string) string {
-	switch id {
-	case "mysql":
+// pluginIcon 按插件声明的能力 scope 选择启动器里显示的图标名（不依赖插件 id）：
+// 任何插件只要声明了 mysql / redis / docker / gitlab 权限就会得到对应图标，否则用通用 puzzle。
+func pluginIcon(p PluginManifest) string {
+	has := func(scope string) bool {
+		for _, x := range p.Permissions {
+			if x == scope || x == "*" {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has("mysql"):
 		return "db"
-	case "redis":
+	case has("redis"):
 		return "zap"
-	case "docker":
+	case has("docker"):
 		return "docker"
-	case "gitlab":
+	case has("gitlab"):
 		return "globe"
 	}
 	return "puzzle"

@@ -4,6 +4,7 @@
   "version": "0.4.0",
   "description": "连接 Redis（单机 / 哨兵 / 集群），浏览与结构化编辑各类 Key，查看 INFO 与慢查询",
   "author": "Kite",
+  "minAppVersion": "0.16.0",
   "permissions": ["redis"],
   "commands": [
     {

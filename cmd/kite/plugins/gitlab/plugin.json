@@ -5,6 +5,7 @@
   "description": "连接 GitLab：OAuth 授权后在启动器 > 命令下拉列表或插件页搜索项目，点击或回车打开，亦可复制地址",
   "author": "Kite",
   "icon": "icon.svg",
+  "minAppVersion": "0.16.0",
   "permissions": [
     "auth",
     "commands",

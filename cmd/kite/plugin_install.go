@@ -244,17 +244,32 @@ func rollbackPlugin(id string) (string, error) {
 	}
 
 	dst := filepath.Join(pluginsDir, id)
-	staging := filepath.Join(pluginsDir, ".rollback-"+randomHex(4))
+	// 暂存目录放在插件目录之外（配置目录下）：既避免 fsnotify 把 .rollback-* 当作新插件，
+	// 也避免 Windows 下 watcher 占用目录句柄导致 rename 失败。
+	if err := os.MkdirAll(configDir(), 0o700); err != nil {
+		return "", err
+	}
+	staging, err := os.MkdirTemp(filepath.Clean(configDir()), "plugin-rollback-")
+	if err != nil {
+		return "", err
+	}
+	staging = filepath.Clean(staging)
+	_ = os.Remove(staging) // copyDir 需要创建目标目录
 	if err := copyDir(target.Path, staging); err != nil {
 		_ = os.RemoveAll(staging)
 		return "", err
 	}
-	// 备份里的 .install.json 记录升级前来源；回滚后追加回滚标记但保留原来源
+	// 备份里的 .install.json 记录安装来源；回滚后保留来源，但市场来源的插件回滚到
+	// 早先的内置版本时仍标记为 market，这样下次启动不会被内置同步逻辑自动升回去。
 	if meta, ok := readInstallMeta(staging); ok {
+		if pluginSource(id) == "market" && meta.Source != "market" {
+			meta.Source = "market"
+		}
+		meta.Version = target.Version
 		writeInstallMeta(staging, meta)
 	}
 	_ = os.RemoveAll(dst)
-	if err := os.Rename(staging, dst); err != nil {
+	if err := moveDirWithRetry(staging, dst); err != nil {
 		_ = os.RemoveAll(staging)
 		return "", err
 	}

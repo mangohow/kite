@@ -62,7 +62,7 @@ id 只能是小写字母 / 数字 / `.` `_` `-`；目标目录已存在且非空
 - `registryCommands`：向 `>` 命令系统声明的命令（需要 `commands` 权限）。`namespace` 需符合 `^[a-z0-9][a-z0-9._-]{0,31}$`；可选 `keywords`（关键词直达）、`hint`（参数提示）、`authService`（未授权时宿主自动把候选项装饰为「授权 X」并返回 `authRequired`）、`match`（`MatchRule` 内容感知）。宿主在启动 / 热重载 / 启用禁用时自动同步（持久化到 `plugin_commands`，`Source` 为 `plugin:<id>`），实际执行由插件页 `window.utools.onCommand(namespace, handler)` 提供（活跃页优先，无活跃页时拉起隐藏页）。
 - `icon`：插件目录内图标文件路径（svg / png / jpg / webp），显示在启动器、管理页与授权页。
 - `homepage`：插件主页 / 文档地址，管理页可一键在浏览器中打开。
-- `minAppVersion`：要求的 Kite 最低版本（如 `0.5.0`）；当前版本低于它时插件不加载、不能打开。
+- `minAppVersion`：要求的 Kite 最低版本（如 `0.5.0`）；当前版本低于它时插件不加载、不能打开。**通过插件市场发布的插件请务必声明**（六款出厂插件均为 `"0.16.0"`）：`marketbuild` 会把它写入 registry 条目，宿主版本过低时管理页会标记不兼容并禁止安装。
 - `settings[]`：声明插件配置项，管理页自动渲染设置表单（详见下文「插件设置」）。
 
 ## 页面如何调用 API
@@ -275,7 +275,15 @@ go run ./cmd/kitesign sign -key <PRIVATE_KEY> -id my-plugin -version 0.1.0 -sha2
 2. 配置了公钥的客户端下载 zip 后重新计算 `sha256` 并与清单比对，不一致直接拒绝。
 3. 解压到临时目录，拒绝任何 `..` / 绝对路径（zip-slip）。
 4. 校验 `plugin.json` 的 `id` 合法，且与市场条目的 `id` 一致。
-5. 原子替换 `plugins/<id>/`，随后触发热加载；首次打开前需经用户权限授权。
+5. 原子替换 `plugins/<id>/`（解压暂存目录位于配置目录下而非 `plugins/` 内，避免 fsnotify 占用目录句柄导致 Windows 上 rename 失败），随后触发热加载；首次打开前需经用户权限授权。
+
+### 出厂插件同样可独立发布（0.16.2）
+
+除内置文件搜索（`file` / `dir`）外，六款出厂插件（`notes` / `json-editor` / `mysql` / `redis` / `docker` / `gitlab`）都是自包含的插件目录，可单独打成 zip 发布到插件市场，安装 / 更新 / 回滚都不需要修改 Go 代码：
+
+- **纯插件**（备忘录、JSON 编辑器）：只调用 `storage`、`clipboard`、`commands`、`/api/plugin/open-self` 等通用能力。
+- **宿主能力 scope**（MySQL、Redis、Docker、GitLab）：协议客户端位于宿主，按权限 scope 通用鉴权、不绑定插件 id；GitLab OAuth 服务从已安装、已授权且声明 `auth + gitlab` 权限的插件读取设置（优先 id `gitlab`，否则按 id 排序），换 id 的社区 fork 同样可用；启动器插件图标也按权限 scope 选择。
+- **来源保护**：从市场（`market`）或上传（`upload`）安装的版本即使比内置版本旧，启动时的内置插件同步也不会覆盖它；市场来源的插件回滚后继续保持 `market` 标记，便于后续从市场更新。
 
 ## 本地开发技巧
 

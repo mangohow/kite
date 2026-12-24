@@ -406,10 +406,19 @@ func installZipBytes(data []byte, expectID string) (PluginManifest, error) {
 	if err := os.MkdirAll(pluginsDir, 0o755); err != nil {
 		return m, err
 	}
-	tmp := filepath.Join(pluginsDir, ".install-"+randomHex(4))
-	if err := os.MkdirAll(tmp, 0o755); err != nil {
+	// 临时解压目录放在插件目录之外（配置目录下，同卷）：如果放在 pluginsDir 里，
+	// fsnotify 会把新建的 .install-* 目录当成新插件目录递归 watch，目录句柄被占用后
+	// Windows 上 os.Rename 会报 Access is denied（含 vendor/ 等子目录的插件尤其明显）。
+	if err := os.MkdirAll(configDir(), 0o700); err != nil {
 		return m, err
 	}
+	tmp, err := os.MkdirTemp(filepath.Clean(configDir()), "plugin-install-")
+	if err != nil {
+		return m, err
+	}
+	// os.MkdirTemp 只是把 dir 与随机名拼接（不清洗分隔符）：若 configDir() / KITE_DATA_DIR
+	// 混用了 / 与 \，这里的路径与 filepath.Join 清洗后的路径前缀对不上，路径校验会误报。
+	tmp = filepath.Clean(tmp)
 	defer os.RemoveAll(tmp)
 
 	for _, f := range zr.File {
@@ -474,10 +483,22 @@ func installZipBytes(data []byte, expectID string) (PluginManifest, error) {
 		}
 	}
 	_ = os.RemoveAll(dst)
-	if err := os.Rename(tmp, dst); err != nil {
+	if err := moveDirWithRetry(tmp, dst); err != nil {
 		return m, err
 	}
 	return m, nil
+}
+
+// moveDirWithRetry 重命名目录，遇到 Windows 上杀毒 / 索引器短暂占用源或目标时重试几次。
+func moveDirWithRetry(src, dst string) error {
+	var err error
+	for i := 0; i < 6; i++ {
+		if err = os.Rename(src, dst); err == nil {
+			return nil
+		}
+		time.Sleep(time.Duration(40+i*30) * time.Millisecond)
+	}
+	return err
 }
 
 // oldDirExists 报告插件目录是否存在且是目录。
