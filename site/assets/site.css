@@ -1764,3 +1764,8 @@ body.home .site-head .auth-btn:hover { color: #fff; background: rgba(255, 255, 2
   .auth-card { padding: 24px 20px; }
   .review-actions .textarea { flex-basis: 100%; }
 }
+
+/* 文档页（.prose）里的按钮不要被 .prose a 的品牌色覆盖，否则主按钮白字变蓝与渐变背景融为一体 */
+.prose a.btn-primary { color: #fff; font-weight: 600; }
+.prose a.btn-primary:hover { color: #fff; }
+.prose a.btn-ghost { color: var(--text-2); font-weight: 600; }

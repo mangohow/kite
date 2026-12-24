@@ -69,6 +69,8 @@ type CommandActionResult struct {
 	Text         string `json:"text,omitempty"`
 	Copied       bool   `json:"copied,omitempty"`
 	KeepOpen     bool   `json:"keepOpen,omitempty"`
+	// RefreshList 为 true 时启动器在动作完成后重新拉取当前命令列表（如删除剪贴板记录）。
+	RefreshList bool `json:"refreshList,omitempty"`
 	// Copy 是动作要求宿主写入剪贴板的内容，由宿主执行后清空，不回传前端。
 	Copy string `json:"-"`
 }
@@ -89,6 +91,7 @@ var (
 
 	systemOpenPathFunc   = openPathWithSystem
 	systemRevealPathFunc = revealPathInFileManager
+	systemRunAsAdminFunc = defaultRunAsAdmin
 )
 
 func emptyCommandListResult() CommandListResult {
@@ -312,6 +315,14 @@ func (h fileCommandHandler) Act(ctx context.Context, query, itemID, action strin
 			return CommandActionResult{}, fmt.Errorf("无法在文件管理器中显示：%w", err)
 		}
 		return CommandActionResult{OK: true}, nil
+	case "runas":
+		if info.IsDir() || !isExecutableFile(path) {
+			return CommandActionResult{}, errors.New("只有可执行文件可以以管理员身份运行")
+		}
+		if err := systemRunAsAdminFunc(path); err != nil {
+			return CommandActionResult{}, err
+		}
+		return CommandActionResult{OK: true}, nil
 	case "", "default", "run", "open":
 		if err := systemOpenPathFunc(path, info.IsDir()); err != nil {
 			return CommandActionResult{}, fmt.Errorf("无法打开：%w", err)
@@ -343,13 +354,19 @@ func buildFileCommandItem(r FileResult) CommandItem {
 	if r.Size > 0 {
 		subtitle += " · " + formatFileSize(r.Size)
 	}
+	buttons := []CommandItemButton{
+		{ID: "run", Label: label, Icon: btnIcon, Primary: true},
+	}
+	if runtime.GOOS == "windows" && isExecutableFile(r.Path) {
+		buttons = append(buttons, CommandItemButton{ID: "runas", Label: "以管理员身份运行", Icon: "shield"})
+	}
+	buttons = append(buttons,
+		CommandItemButton{ID: "reveal", Label: "在文件夹中打开", Icon: "external"},
+		CommandItemButton{ID: "copy", Label: "复制路径", Icon: "copy"},
+	)
 	return CommandItem{
 		ID: r.Path, Icon: fileCommandIcon(r.Path), Title: r.Name, Subtitle: subtitle, DefaultAction: "run",
-		Buttons: []CommandItemButton{
-			{ID: "run", Label: label, Icon: btnIcon, Primary: true},
-			{ID: "reveal", Label: "在文件夹中打开", Icon: "external"},
-			{ID: "copy", Label: "复制路径", Icon: "copy"},
-		},
+		Buttons: buttons,
 	}
 }
 

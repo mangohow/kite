@@ -1,0 +1,51 @@
+{
+  "coldStartMs": 923,
+  "idleMemoryMB": 404.9,
+  "idleCpuPct": 1.79,
+  "processCount": 7,
+  "processes": [
+    {
+      "pid": 196,
+      "name": "kite-perf-under-test.exe",
+      "ws": 58376192,
+      "cpu": 2968750
+    },
+    {
+      "pid": 33220,
+      "name": "msedgewebview2.exe",
+      "ws": 128749568,
+      "cpu": 7656250
+    },
+    {
+      "pid": 34228,
+      "name": "msedgewebview2.exe",
+      "ws": 12595200,
+      "cpu": 156250
+    },
+    {
+      "pid": 14392,
+      "name": "msedgewebview2.exe",
+      "ws": 84561920,
+      "cpu": 11718750
+    },
+    {
+      "pid": 2624,
+      "name": "msedgewebview2.exe",
+      "ws": 44175360,
+      "cpu": 1093750
+    },
+    {
+      "pid": 19080,
+      "name": "msedgewebview2.exe",
+      "ws": 24207360,
+      "cpu": 312500
+    },
+    {
+      "pid": 19936,
+      "name": "msedgewebview2.exe",
+      "ws": 71909376,
+      "cpu": 1093750
+    }
+  ],
+  "wallSec": 4.4
+}

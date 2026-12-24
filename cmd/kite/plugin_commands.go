@@ -184,7 +184,17 @@ func registerBuiltinCommandsLocked() {
 		Match:   &MatchRule{Type: "files", FileType: []string{"dir"}},
 		handler: fileCommandHandler{kind: FileKindDir, label: "文件夹"},
 	}
-	for _, c := range []*RegistryCommand{fileCmd, dirCmd} {
+	clipCmd := &RegistryCommand{
+		Namespace: "clip", Keywords: []string{"clip", "clipboard", "剪贴板", "历史"}, Label: "剪贴板历史", Hint: "输入关键词筛选（如 >clip:会议），回车复制到剪贴板",
+		AlphaKey: commandAlphaKey("剪贴板历史"), Source: "builtin",
+		handler: clipboardCommandHandler{},
+	}
+	winCmd := &RegistryCommand{
+		Namespace: "win", Keywords: []string{"win", "window", "窗口", "切换"}, Label: "切换窗口", Hint: "输入标题或进程筛选（如 >win:浏览器），回车切换窗口",
+		AlphaKey: commandAlphaKey("切换窗口"), Source: "builtin",
+		handler: windowCommandHandler{},
+	}
+	for _, c := range []*RegistryCommand{fileCmd, dirCmd, clipCmd, winCmd} {
 		cmdSys.byNS[c.Namespace] = c
 		upsertCommandUsageRow(c.Namespace, c.AlphaKey)
 	}

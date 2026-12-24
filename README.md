@@ -1,6 +1,16 @@
 # Kite
 
-类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.16.2**（**官网后端 `cmd/site`（服务 v1.0.0）**：账号注册登录、管理员 / 普通用户角色、安装包上传下载、插件上传 → 管理员审核 → Ed25519 签名发布、语义化版本管理、官方 `registry.json` 与账号中心 / 管理后台 / 打包规范页面；**插件市场独立发布**：除内置文件搜索外，六款出厂插件——备忘录、JSON 编辑器、MySQL、Redis、Docker、GitLab——都可以作为独立 zip 上架插件市场并按需安装 / 更新 / 回滚，全程不需要改动 Go 代码；修复 Windows 上带 `vendor/` 子目录的插件从市场安装时因 fsnotify 占用目录导致 `rename … Access is denied`；市场 / 上传来源的插件不再被内置版本同步自动覆盖，回滚保留市场来源；GitLab OAuth 集成按权限 scope 动态发现插件而不绑定插件 id；启动器插件图标改按权限 scope 选择；六款清单补充 `minAppVersion: "0.16.0"`；承接 0.16.1 官网 `site/` 与备忘录 0.2.0 行号边栏）。
+类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.17.0**：启动器体验升级（`>file:` 管理员运行、首页 frecency「常用」、`>clip:` 剪贴板历史、`>win:` 窗口切换、主题/壁纸模糊压暗、zh-CN/en 双语）、工程化（MyGo 签名自动更新、Windows 签名脚本、GitHub Release 发布流程、原生启动器窗口 e2e、性能基线）、官网后端迁移 **MySQL** 存储 + 全新「AI 辅助插件开发」文档与下载资源（`kite-plugin-dev` SKILL、`pluginpack` 工具）、以及三份面向 AI 协作的项目 SKILL（`skills/`）；承接 0.16.2 的官网后端 `cmd/site`、六款出厂插件独立上架市场、备忘录行号与 JSON 编辑器。
+类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.17.0**：启动器体验升级（`>file:` 管理员运行、首页 frecency「常用」、`>clip:` 剪贴板历史、`>win:` 窗口切换、主题/壁纸模糊压暗、zh-CN/en 双语）、工程化（MyGo 签名自动更新、Windows 签名脚本、GitHub Release 发布流程、原生启动器窗口 e2e、性能基线）、官网后端迁移 **MySQL** 存储 + 全新「AI 辅助插件开发」文档与下载资源（`kite-plugin-dev` SKILL、`pluginpack` 工具）、以及三份面向 AI 协作的项目 SKILL（`skills/`）；承接 0.16.2 的官网后端 `cmd/site`、六款出厂插件独立上架市场、备忘录行号与 JSON 编辑器。
+
+## 0.17.0 亮点
+
+- **启动器体验**：`>file:` 可执行文件新增「以管理员身份运行」（ShellExecuteW `runas` / UAC）；首页首屏按 frecency 展示「常用」而非固定顺序；`>clip:` 剪贴板历史（自动监听系统剪贴板，最多 100 条，回车复制 / 删除并刷新列表）；`>win:` 窗口切换（EnumWindows 列出可见窗口，回车还原置前 / 最小化）；外观新增主题（跟随系统 / 浅 / 深）、壁纸模糊度（0–24px）与压暗（0–80%）；界面语言支持简体中文 / English（启动器 + 设置页 + 设置页动态文案）。
+- **工程化**：`mygo build` 配合 `KITE_BUILD_UPDATES=1` 产出 Ed25519 签名更新（`update-windows-amd64.json` + `kite-<ver>-windows-amd64.tar.gz`）；设置页「软件更新」检查 / 下载安装并重启；`scripts/publish-updates.sh` / `scripts/sign-windows.ps1` / `.github/workflows/release.yml`；`scripts/e2e-launcher.mjs`（真实 WebView2 启动器窗口 e2e，CI windows-latest）；`scripts/perf-baseline.mjs` 与 `docs/PERF.md`；`docs/API.md`、`CONTRIBUTING.md`、`AGENTS.md`。
+- **官网**：`cmd/site` 数据层改为 MySQL（`-mysql-dsn` / `KITE_SITE_MYSQL_DSN`，表结构 `internal/siteschema`，`cmd/site-migrate` 从 SQLite 迁移）；新增官网更新文件托管 `/api/updates/{name}` 与管理员上传 `/api/admin/updates`；新增「AI 辅助插件开发」文档页 `site/ai.html`，并提供 `site/download/kite-plugin-dev-skill.zip` 与 `pluginpack-windows-amd64.exe`；`scripts/build-site-assets.mjs`、`scripts/sync-site-release.mjs` 自动生成 / 同步版本与 SHA-256。
+- **项目 SKILL**：`skills/kite-plugin-dev/`（编写 / 打包 / 发布插件，可下载给用户）、`skills/kite-dev/`（主程序开发交接）、`skills/kite-release/`（构建 / 签名 / 更新 / 官网 Docker + MySQL 部署）；同时安装到 `~/.workbuddy/skills/`。
+- **文档索引**：`AGENTS.md`、`CONTRIBUTING.md`、`docs/API.md`、`docs/PERF.md`、`docs/PLUGIN_DEV.md`、`docs/ROADMAP.md`、官网 `site/ai.html`。
+
 
 ## 运行
 
@@ -15,7 +25,8 @@ bun run dev
 打包（生成 `build/windows-amd64/kite.exe` 与 NSIS 安装包 `kite-setup-<version>-amd64.exe`）：
 
 ```sh
-./node_modules/.bin/mygo build                    # 完整构建（含安装包）
+./node_modules/.bin/mygo build                    # 完整构建（含安装包；不启用自动更新）
+KITE_BUILD_UPDATES=1 ./node_modules/.bin/mygo build   # 发布构建：用 update-keys/mygo-update.key 签名更新
 ./node_modules/.bin/mygo build -skip-installer    # 只出可执行文件
 ```
 
@@ -44,38 +55,42 @@ site/
 │   ├── icon.png                # 站点图标（来自 resources/icon.png）
 │   └── screenshots/*.png       # 真实界面截图（启动器、备忘录行号、JSON 编辑器、Docker、Redis、设置等）
 └── download/
-    └── kite-setup-0.16.2-amd64.exe   # 安装包副本（首页与下载区直接下载）
+    ├── kite-setup-0.17.0-amd64.exe   # 安装包副本（首页与下载区直接下载）
+    ├── pluginpack-windows-amd64.exe  # 插件打包工具（AI 辅助插件开发页下载）
+    └── kite-plugin-dev-skill.zip     # 给用户 / AI 的插件开发 SKILL（解压得到 kite-plugin-dev/）
 ```
 
-- 发布新版本时：完成 `mygo build` 后，把 `build/windows-amd64/kite-setup-<版本>-amd64.exe` 复制到 `site/download/`，同步更新 `index.html` / `docs.html` / `dev.html` / `market.html` 里的版本号、字节数、SHA-256 与下载链接（首页下载区、导航按钮、页脚）。
+- 发布新版本时：完成 `mygo build` 后运行 `node scripts/sync-site-release.mjs`，它会复制安装包到 `site/download/`、生成 `pluginpack` 与 SKILL zip、并自动更新所有页面里的版本号 / 文件名 / 大小 / SHA-256。
 - 本地预览：直接打开 `site/index.html`；或在仓库根目录执行 `python -m http.server 8080 -d site` 后访问 `http://127.0.0.1:8080/`。
 - 各页面之间的链接与锚点（如 `docs.html#notes`、`dev.html#command-list`、`market.html#plugin-notes`）均由静态检查验证。
 
 ## 官网后端（`cmd/site`，服务版本 1.0.0）
 
-官网不再是纯静态页：`cmd/site` 是一个纯 Go 服务（标准库 + 已有的 `modernc.org/sqlite` 与 `golang.org/x/crypto/bcrypt`），同时托管 `site/` 并提供账号、安装包上传下载、插件提交审核与官方插件市场：
+官网不再是纯静态页：`cmd/site` 是一个纯 Go 服务（标准库 + `github.com/go-sql-driver/mysql` + `golang.org/x/crypto/bcrypt`；数据存储使用 MySQL，`internal/siteschema` 维护表结构），同时托管 `site/` 并提供账号、安装包上传下载、插件提交审核、官方插件市场与自动更新文件托管。旧版 SQLite 数据可用 `cmd/site-migrate` 一次性迁入 MySQL（`files` 仍在 `-data` 目录）：
 
 ```sh
 # 本地启动（首次启动自动生成市场签名私钥并创建管理员）
 KITE_SITE_ADMIN_USER=admin KITE_SITE_ADMIN_PASSWORD='<至少 8 位密码>' \
+  KITE_SITE_MYSQL_DSN='kite_site:<密码>@tcp(127.0.0.1:3306)/kite_site?charset=utf8mb4' \
   go run ./cmd/site -addr 127.0.0.1:8080 -data site-data -site site -public-url http://127.0.0.1:8080
 # 或先构建：go build -o kite-site ./cmd/site
 ```
 
-- **参数 / 环境变量**：`-addr`（`KITE_SITE_ADDR`，默认 `127.0.0.1:8080`）、`-data`（`KITE_SITE_DATA`，默认 `site-data`，已加入 `.gitignore`）、`-site`（`KITE_SITE_DIR`，默认 `site`）、`-public-url`（`KITE_SITE_PUBLIC_URL`，用于生成官方 registry 的绝对下载地址；生产置为 `https://域名`）、`-admin-user` / `-admin-password`（`KITE_SITE_ADMIN_USER` / `KITE_SITE_ADMIN_PASSWORD`，启动时创建管理员或把已有用户提为管理员，不覆盖已有密码）。
+- **参数 / 环境变量**：`-addr`（`KITE_SITE_ADDR`，默认 `127.0.0.1:8080`）、`-data`（`KITE_SITE_DATA`，默认 `site-data`，已加入 `.gitignore`）、`-site`（`KITE_SITE_DIR`，默认 `site`）、`-public-url`（`KITE_SITE_PUBLIC_URL`，用于生成官方 registry 的绝对下载地址；生产置为 `https://域名`）、`-admin-user` / `-admin-password`（`KITE_SITE_ADMIN_USER` / `KITE_SITE_ADMIN_PASSWORD`，启动时创建管理员或把已有用户提为管理员，不覆盖已有密码）、`-mysql-dsn`（`KITE_SITE_MYSQL_DSN`，必填；启动时自动 `CREATE TABLE IF NOT EXISTS`，不自动建库建账号；例如 `kite_site:<密码>@tcp(127.0.0.1:3306)/kite_site?charset=utf8mb4&collation=utf8mb4_unicode_ci`）。
 - **新增 / 增强的页面**：
   - `account.html`：登录 / 注册、个人资料与改密、拖拽或点选上传插件 zip、我的插件版本列表（状态、拒绝原因、下载次数）、删除待审 / 被拒版本，以及管理员入口与退出。
   - `admin.html`：仅管理员可访问；概览统计、审核队列（下载 zip、查看 `plugin.json` 清单、填写原因拒绝、通过并签名发布）、插件与版本（撤回 / 恢复）、安装包管理（上传、设为当前、删除）、用户管理（设为管理员 / 普通用户、停用 / 启用、重置密码）、市场配置与操作审计。
   - `packaging.html`：插件打包规范（zip 结构、`plugin.json` 字段、校验限制与阈值、`pluginpack` 命令、语义化版本与状态机、提交审核流程、签名与 registry.json、在 Kite 中接入官方市场、安全边界）。
   - `market.html`：新增「社区已发布插件」区，实时读取后端已审核插件（支持图标、版本历史、权限、下载量与搜索 / 分类筛选，与出厂内置卡片统一筛选计数）。
   - `index.html`：Hero 与下载区自动同步后端当前安装包（版本、文件名、大小、SHA-256 与 `/api/installers/latest/download` 链接），无后端时保留静态回退。
-  - 全部页面顶栏增加账号区（登录 / 注册、用户名、管理后台、退出）与导航「打包规范」入口。
+  - `ai.html`（0.17.0）：**AI 辅助插件开发**文档，提供 `kite-plugin-dev` SKILL 与 `pluginpack-windows-amd64.exe` 下载、五步工作流、提示词模板与待办清单插件示例。
+  - 全部页面顶栏增加账号区（登录 / 注册、用户名、管理后台、退出）与导航「打包规范 / AI 辅助开发」入口。
 - **角色与流程**：普通用户注册后上传插件 → 版本状态 `pending`（待审核）→ 管理员通过（生成 Ed25519 签名并立即公开）或拒绝（必填原因，作者可见）→ 已发布版本可被管理员「撤回」（`yanked`，公开接口不再可见）与「恢复」；`plugin id` 首次上传归上传者所有；同一插件 `(id, version)` 唯一，修改后需递增版本号；公开版本 = 已通过审核版本中语义化版本最高者；管理员不能停用 / 降级自己，且至少保留一个可用管理员。
 - **安装包**：仅管理员可上传（`.exe` / `.msi` / `.zip`，≤ 600 MB，版本号唯一），首个自动成为当前版本；公开接口 `GET /api/installers`、`GET /api/installers/latest/download`、`GET /api/installers/{id}/download`；下载走 `http.ServeContent`（支持 Range / HEAD）并记录下载次数；删除当前版本自动切到剩余最新版本。
 - **官方插件市场**：`GET /api/market/registry.json` 输出与 Kite 客户端「插件市场」完全兼容的签名 registry（`sha256`、Ed25519 `signature` 对 `id\nversion\nsha256` 签名、`minAppVersion`、绝对 `downloadUrl`）；`GET /api/market/public-key` 返回公钥与 registry 地址；公开接口还有 `/api/market/plugins`、`/api/market/plugins/{id}`、`/api/market/plugins/{id}/download`、`/api/market/plugins/{id}/versions/{version}/download`、`/api/market/plugins/{id}/icon`。把 registry 地址与公钥填进 Kite 管理页即可刷新、安装、更新与回滚官方市场插件。
-- **数据与安全**：SQLite `site-data/site.db`（`users` / `sessions` / `installers` / `plugins` / `plugin_versions` / `audit_logs`），文件在 `installers/`、`plugins/<id>/<随机名>.zip`、`icons/`；Ed25519 私钥 `site-data/market-signing.key`（0600，首次自动生成，部署请备份）。bcrypt 密码哈希；会话令牌仅存于 HttpOnly + SameSite=Lax Cookie，数据库只存令牌 SHA-256；非 GET `/api/*` 必须带 `X-Kite-Site: 1` 请求头（配合 SameSite 防 CSRF）；页面带严格 CSP，脚本全部外置，动态内容按文本转义；上传流式写入临时文件并计算摘要，校验通过后再原子移动；图标与 zip 使用随机文件名，不使用原始文件名作为磁盘路径。
-- **API 一览**：`GET /api/health`；`POST /api/auth/register|login|logout|password`、`GET/PATCH /api/auth/me`；公开安装包与市场接口同上；`POST /api/plugins/upload`、`GET /api/me/plugins`、`GET /api/me/plugins/{id}/versions/{version}/download`、`DELETE /api/me/plugins/{id}/versions/{version}`；管理员 `/api/admin/stats`、`/api/admin/plugins`、`/api/admin/versions/{id}/approve|reject|yank|restore|download`、`/api/admin/installers`（`POST`）与 `/{id}/current`、`DELETE /{id}`、`/api/admin/users` 与 `/{id}`、`/{id}/reset-password`、`/api/admin/audit`。
-- **测试**：`cmd/site/server_test.go` 覆盖注册登录与角色、CSRF 头、改密吊销其它会话、安装包上传 / 切换 / 删除 / 下载计数、插件上传校验（zip-slip、缺 index、非法清单、重复版本、他人占用 id）、审核 / 拒绝原因 / 撤回 / 恢复 / 语义化版本、Ed25519 签名验证、来源审计、删除版本后元数据回滚、重启后密钥与数据保持；另用无头 Chrome 对真实运行的服务走查首页下载同步、市场社区卡片筛选、账号中心登录 / 改资料 / 文件上传 1.0.1 / 拒绝原因 / 删除 / 注册、管理后台拒绝与通过、撤回恢复、安装包 / 用户 / 审计页签，并用真实 Kite `--serve` 客户端从官方 `registry.json` 校验签名并安装社区插件 `hello-kite`。
+- **数据与安全**：MySQL（`users` / `sessions` / `installers` / `plugins` / `plugin_versions` / `audit_logs`，表结构见 `internal/siteschema/schema.go`），文件在 `-data` 目录的 `installers/`、`plugins/<id>/<随机名>.zip`、`icons/`、`updates/`；Ed25519 私钥 `market-signing.key`（0600，首次自动生成，部署请备份）；迁移旧数据：`go run ./cmd/site-migrate -sqlite site-data/site.db -mysql-dsn '...'`。bcrypt 密码哈希；会话令牌仅存于 HttpOnly + SameSite=Lax Cookie，数据库只存令牌 SHA-256；非 GET `/api/*` 必须带 `X-Kite-Site: 1` 请求头（配合 SameSite 防 CSRF）；页面带严格 CSP，脚本全部外置，动态内容按文本转义；上传流式写入临时文件并计算摘要，校验通过后再原子移动；图标与 zip 使用随机文件名，不使用原始文件名作为磁盘路径。
+- **API 一览**：`GET /api/health`；`POST /api/auth/register|login|logout|password`、`GET/PATCH /api/auth/me`；公开安装包与市场接口同上；`POST /api/plugins/upload`、`GET /api/me/plugins`、`GET /api/me/plugins/{id}/versions/{version}/download`、`DELETE /api/me/plugins/{id}/versions/{version}`；管理员 `/api/admin/stats`、`/api/admin/plugins`、`/api/admin/versions/{id}/approve|reject|yank|restore|download`、`/api/admin/installers`（`POST`）与 `/{id}/current`、`DELETE /{id}`、`/api/admin/users` 与 `/{id}`、`/{id}/reset-password`、`/api/admin/audit`；自动更新文件：`GET /api/updates/{name}`（公开）与 `GET/POST /api/admin/updates`（管理员上传 `update-*.json` / 更新归档，单文件 ≤ 300MB）。
+- **测试**：`cmd/site/server_test.go`（需设置 `KITE_SITE_TEST_DSN` 指向可建库的 MySQL；每个测试创建并删除独立测试库，CI 已配置 MySQL service）覆盖注册登录与角色、CSRF 头、改密吊销其它会话、安装包上传 / 切换 / 删除 / 下载计数、插件上传校验（zip-slip、缺 index、非法清单、重复版本、他人占用 id）、审核 / 拒绝原因 / 撤回 / 恢复 / 语义化版本、Ed25519 签名验证、来源审计、删除版本后元数据回滚、重启后密钥与数据保持；另用无头 Chrome 对真实运行的服务走查首页下载同步、市场社区卡片筛选、账号中心登录 / 改资料 / 文件上传 1.0.1 / 拒绝原因 / 删除 / 注册、管理后台拒绝与通过、撤回恢复、安装包 / 用户 / 审计页签，并用真实 Kite `--serve` 客户端从官方 `registry.json` 校验签名并安装社区插件 `hello-kite`。
 
 ## 插件打包（`cmd/pluginpack` 与 `internal/pluginpkg`）
 

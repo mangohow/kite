@@ -131,6 +131,16 @@ type AppConfig struct {
 	LauncherOpacity float64 `json:"launcherOpacity,omitempty"`
 	// LauncherWallpaper 是启动器壁纸：空串为默认，或预设 id / "custom"。
 	LauncherWallpaper string `json:"launcherWallpaper,omitempty"`
+	// LauncherTheme 是启动器主题：空串 / "auto" 跟随系统，"light" / "dark" 强制浅色 / 深色。
+	LauncherTheme string `json:"launcherTheme,omitempty"`
+	// LauncherWallpaperBlur 是壁纸模糊半径（像素，0–24，缺省 0 不模糊）。
+	LauncherWallpaperBlur float64 `json:"launcherWallpaperBlur,omitempty"`
+	// LauncherWallpaperDim 是壁纸压暗强度（0–0.8，缺省 0.44）；指针用于区分「未设置」与显式 0。
+	LauncherWallpaperDim *float64 `json:"launcherWallpaperDim,omitempty"`
+	// LauncherLanguage 是界面语言："zh-CN"（缺省）或 "en"。
+	LauncherLanguage string `json:"launcherLanguage,omitempty"`
+	// UpdateFeed 是自定义更新源地址（如 http://host:8090/api/updates）；空则使用发布构建内置的更新源。
+	UpdateFeed string `json:"updateFeed,omitempty"`
 	// ScheduleMaxConcurrent 是每个插件同时执行的后台任务上限（缺省 1，范围 1–32）。
 	ScheduleMaxConcurrent int `json:"scheduleMaxConcurrent,omitempty"`
 	// CommandCommonThreshold / CommandCommonDays 是补全列表「常用档」的阈值与最近使用窗口。

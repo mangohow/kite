@@ -1,5 +1,6 @@
 import { events, Launcher } from "./mygo";
 import type { Command } from "./mygo";
+import { applyStaticI18n, setLang, t } from "./i18n";
 
 const input = document.querySelector<HTMLInputElement>("#q")!;
 const home = document.querySelector<HTMLElement>("#home")!;
@@ -66,6 +67,7 @@ type CmdActionResult = {
   text?: string;
   copied?: boolean;
   keepOpen?: boolean;
+  refreshList?: boolean;
 };
 // >namespace:query 的异步结果列表：防抖 140ms 后请求宿主，过期响应按序号丢弃。
 type CmdListState = {
@@ -97,7 +99,17 @@ let cmdListPending: Promise<void> | null = null;
 let btnFocus = 0; // 0 = 列表项默认动作（单击 / Enter）；1..n = 当前项第 n 个右侧按钮（Tab 切换）
 const CMD_LIST_DEBOUNCE = 140;
 
-type LauncherAppearance = { opacity?: number; wallpaper?: string; customUrl?: string };
+type LauncherAppearance = {
+  opacity?: number;
+  wallpaper?: string;
+  customUrl?: string;
+  theme?: string;
+  blur?: number;
+  dim?: number;
+  language?: string;
+};
+
+let currentLang = "";
 
 function applyAppearance(a: LauncherAppearance | null | undefined) {
   if (!a) return;
@@ -112,6 +124,24 @@ function applyAppearance(a: LauncherAppearance | null | undefined) {
   } else {
     delete bgLayer.dataset.wp;
     bgLayer.style.removeProperty("--wp-custom");
+  }
+  // 主题：auto 跟随系统（不写 data 属性），light / dark 强制
+  const theme = typeof a.theme === "string" ? a.theme : "auto";
+  if (theme === "light" || theme === "dark") document.documentElement.dataset.kiteTheme = theme;
+  else delete document.documentElement.dataset.kiteTheme;
+  // 壁纸模糊半径（px）与压暗强度（0–0.8）
+  const blur = typeof a.blur === "number" && Number.isFinite(a.blur) ? Math.min(24, Math.max(0, a.blur)) : 0;
+  const dim = typeof a.dim === "number" && Number.isFinite(a.dim) ? Math.min(0.8, Math.max(0, a.dim)) : 0.44;
+  bgLayer.style.setProperty("--wp-blur", `${blur}px`);
+  bgLayer.style.setProperty("--wp-dim", String(dim));
+  // 界面语言
+  const lang = a.language === "en" ? "en" : "zh-CN";
+  if (lang !== currentLang) {
+    currentLang = lang;
+    setLang(lang);
+    applyStaticI18n();
+    if (commands.length || input.value.trim() !== "") paint();
+    paintCmd();
   }
 }
 (window as unknown as { __kiteApplyAppearance?: (a: LauncherAppearance) => void }).__kiteApplyAppearance = applyAppearance;
@@ -172,7 +202,18 @@ const ICONS: Record<string, string> = {
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="5.5" r="2"/><circle cx="7" cy="18.5" r="2"/><circle cx="17" cy="8.5" r="2"/><path d="M7 7.5v9M17 10.5c0 3.2-4.2 3.7-7.2 3.8"/></svg>',
   terminal:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M7.5 10l3 2.5-3 2.5M12.5 15h4"/></svg>',
+  shield:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l7 2.7v5.4c0 4.2-2.8 7.4-7 8.9-4.2-1.5-7-4.7-7-8.9V6.2z"/><path d="M9 12l2.1 2.1L15.2 10"/></svg>',
+  window:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 8.5h17"/><path d="M6.2 6.5h.01M8.6 6.5h.01"/></svg>',
+  minimize:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M7.5 15.5h9"/></svg>',
+  delete:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.8 7l.8 12.2a1.5 1.5 0 0 0 1.5 1.3h5.8a1.5 1.5 0 0 0 1.5-1.3L17.2 7"/><path d="M10 11v5.5M14 11v5.5"/></svg>',
 };
+
+// 初始化静态界面翻译
+applyStaticI18n();
 
 const esc = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -221,10 +262,10 @@ function paintHome() {
   home.hidden = false;
   resultsWrap.hidden = true;
   const indexed: Indexed[] = commands.map((c, i) => ({ c, i }));
-  const recent = indexed.filter((x) => x.c.kind === "recent");
+  const frequent = indexed.filter((x) => x.c.kind === "frequent");
   const pinned = indexed.filter((x) => x.c.kind === "pinned");
-  const tools = indexed.filter((x) => x.c.kind !== "recent" && x.c.kind !== "pinned");
-  fillSection("secRecent", "tilesRecent", recent);
+  const tools = indexed.filter((x) => x.c.kind !== "frequent" && x.c.kind !== "pinned");
+  fillSection("secFrequent", "tilesFrequent", frequent);
   fillSection("secPinned", "tilesPinned", pinned);
   fillSection("secTools", "tilesTools", tools);
   updateSelection();
@@ -259,7 +300,8 @@ function paintList(rawQ: string) {
 }
 
 const KIND_LABEL: Record<string, string> = {
-  recent: "最近使用",
+  frequent: "常用",
+  recent: "常用",
   cmd: "命令",
   plugin: "插件",
   app: "本机应用",
@@ -359,7 +401,7 @@ function candidateListHTML(items: CmdCandidate[], index: number): string {
   items.forEach((c, i) => {
     if (c.group && c.group !== lastGroup) {
       lastGroup = c.group;
-      html += `<div class="cmd-group">${c.group === "common" ? "常用" : "全部"}</div>`;
+      html += `<div class="cmd-group">${c.group === "common" ? t("常用") : t("全部")}</div>`;
     }
     const isAuth = c.kind === "auth";
     const nsLabel = isAuth ? "授权" : ">" + esc(c.namespace);
@@ -516,15 +558,15 @@ function paintCmd() {
       if (res.message) html += `<div class="cmd-msg warn">${esc(res.message)}</div>`;
       html += candidateListHTML(st.items, st.index);
     } else if (!list) {
-      html += `<div class="cmd-msg">正在准备…</div>`;
+      html += `<div class="cmd-msg">${esc(t("正在准备…"))}</div>`;
     } else if (!list.ok) {
-      html += `<div class="cmd-msg warn">${esc(list.error || "命令执行失败")}</div>`;
+      html += `<div class="cmd-msg warn">${esc(list.error || t("命令执行失败"))}</div>`;
     } else if (list.authRequired) {
-      html += `<div class="cmd-msg warn">${esc(list.message || "需要授权")}</div>`;
+      html += `<div class="cmd-msg warn">${esc(list.message || t("需要授权"))}</div>`;
       html += `<button type="button" class="cmd-item is-auth" data-auth="1">
-        <span class="cmd-item-label">${list.authExpired ? "重新授权" : "授权"}</span>
-        <span class="cmd-item-hint">${esc(list.message || "按回车打开浏览器授权")}</span>
-        <span class="cmd-item-ns">授权</span>
+        <span class="cmd-item-label">${list.authExpired ? t("重新授权") : t("授权")}</span>
+        <span class="cmd-item-hint">${esc(list.message || t("按回车打开浏览器授权"))}</span>
+        <span class="cmd-item-ns">${esc(t("授权"))}</span>
       </button>`;
     } else if (list.items.length) {
       html += `<div class="cmd-result-list" role="listbox">${list.items
@@ -534,15 +576,15 @@ function paintCmd() {
     } else if (list.legacy) {
       html += `<pre class="cmd-legacy">${esc((list.title ? list.title + "\n\n" : "") + (list.text || "（无输出）"))}</pre>`;
     } else if (list.loading) {
-      html += `<div class="cmd-msg">正在搜索…</div>`;
+      html += `<div class="cmd-msg">${esc(t("正在搜索…"))}</div>`;
     } else {
-      html += `<div class="cmd-msg">${esc(list.message || (res.query ? "没有匹配的结果" : res.hint || "输入关键词开始搜索"))}</div>`;
+      html += `<div class="cmd-msg">${esc(list.message || (res.query ? t("没有匹配的结果") : res.hint || t("输入关键词开始搜索")))}</div>`;
     }
   } else if (st.mode === "complete") {
     if (res.message) html += `<div class="cmd-msg">${esc(res.message)}</div>`;
     html += candidateListHTML(st.items, st.index);
   } else {
-    html += `<div class="cmd-msg">检测到内容，按 ↵ 用命令处理 · ${esc(st.raw.trim().slice(0, 60))}</div>`;
+    html += `<div class="cmd-msg">${esc(t("检测到内容，按 ↵ 用命令处理 · {0}", st.raw.trim().slice(0, 60)))}</div>`;
     html += candidateListHTML(st.items, st.index);
   }
   cmdPanel.innerHTML = html;
@@ -576,7 +618,7 @@ function completeNamespace(ns: string) {
 async function executeCommand(namespace: string, query: string) {
   result.hidden = false;
   pendingAuth = "";
-  result.textContent = `正在执行 >${namespace}:${query}…`;
+  result.textContent = t("正在执行 {0}…", `>${namespace}:${query}`);
   try {
     const raw = await Launcher.executeCommand(namespace, query);
     const out = JSON.parse(raw) as {
@@ -588,16 +630,16 @@ async function executeCommand(namespace: string, query: string) {
     };
     if (out.ok) {
       const r = out.result || {};
-      result.textContent = (r.title ? r.title + "\n\n" : "") + (r.text || "（无输出）");
+      result.textContent = (r.title ? r.title + "\n\n" : "") + (r.text || t("（无输出）"));
     } else {
-      result.textContent = "执行失败：" + (out.error || "未知错误");
+      result.textContent = t("执行失败：{0}", out.error || t("未知错误"));
       if (out.authRequired) {
         pendingAuth = out.authRequired;
-        result.textContent += `\n\n点击此处或按 Enter 打开浏览器重新授权 ${out.authRequired}`;
+        result.textContent += "\n\n" + t("点击此处或按 Enter 打开浏览器重新授权 {0}", out.authRequired);
       }
     }
   } catch (e) {
-    result.textContent = "执行失败：" + String(e);
+    result.textContent = t("执行失败：{0}", String(e));
   }
 }
 
@@ -610,21 +652,22 @@ async function runCmdItemAction(item: CmdListItem, action: string) {
   const isDefault = !btn || action === item.defaultAction || action === "default";
   pendingAuth = "";
   result.hidden = false;
-  result.textContent = isDefault ? `正在执行 ${item.title}…` : `正在执行「${btn.label}」…`;
+  result.textContent = isDefault ? t("正在执行 {0}…", item.title) : t("正在执行「{1}」…", item.title, btn.label);
   try {
     const raw = await Launcher.runCommandAction(ns, q, item.id, action);
     const out = JSON.parse(raw) as CmdActionResult;
     if (out.ok === false) {
       result.hidden = false;
-      result.textContent = "执行失败：" + (out.error || "未知错误");
+      result.textContent = t("执行失败：{0}", out.error || t("未知错误"));
       if (out.authRequired) {
         pendingAuth = out.authRequired;
-        result.textContent += `\n\n点击此处或按 Enter 打开浏览器重新授权 ${out.authRequired}`;
+        result.textContent += "\n\n" + t("点击此处或按 Enter 打开浏览器重新授权 {0}", out.authRequired);
       }
       return;
     }
-    const msg = [out.title, out.text || (out.copied ? "已复制到剪贴板" : "")].filter(Boolean).join("\n");
+    const msg = [out.title, out.text || (out.copied ? t("已复制到剪贴板") : "")].filter(Boolean).join("\n");
     if (out.keepOpen) {
+      if (out.refreshList && cmdList && cmdList.namespace === ns) await fetchCmdList();
       if (msg) {
         result.hidden = false;
         result.textContent = msg;
@@ -638,25 +681,25 @@ async function runCmdItemAction(item: CmdListItem, action: string) {
     }
   } catch (e) {
     result.hidden = false;
-    result.textContent = "执行失败：" + String(e);
+    result.textContent = t("执行失败：{0}", String(e));
   }
 }
 
 async function authorize(service: string) {
   result.hidden = false;
   pendingAuth = "";
-  result.textContent = `正在打开浏览器授权 ${service}…`;
+  result.textContent = t("正在打开浏览器授权 {0}…", service);
   try {
     const raw = await Launcher.startAuth(service);
     const out = JSON.parse(raw) as { ok?: boolean; error?: string };
     if (!out.ok) {
-      result.textContent = "授权失败：" + (out.error || "未知错误");
+      result.textContent = t("授权失败：{0}", out.error || t("未知错误"));
       return;
     }
     result.hidden = true;
     await refresh(input.value);
   } catch (e) {
-    result.textContent = "授权失败：" + String(e);
+    result.textContent = t("授权失败：{0}", String(e));
   }
 }
 
@@ -883,7 +926,7 @@ events.shown.on(() => {
   input.select();
 });
 
-hotkey.title = "点击打开设置，自定义全局快捷键";
+hotkey.title = t("点击打开设置，自定义全局快捷键");
 hotkey.style.cursor = "pointer";
 hotkey.addEventListener("click", () => {
   void Launcher.settings();
@@ -892,7 +935,7 @@ hotkey.addEventListener("click", () => {
 Launcher.shortcut()
   .then((s) => {
     if (!s) {
-      hotkey.innerHTML = `<span style="font-size:11px;color:var(--muted)">未注册</span>`;
+      hotkey.innerHTML = `<span style="font-size:11px;color:var(--muted)">${esc(t("未注册"))}</span>`;
       return;
     }
     hotkey.innerHTML = s

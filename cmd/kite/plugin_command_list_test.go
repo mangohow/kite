@@ -109,8 +109,10 @@ func TestCommandListBuiltinFileAndDir(t *testing.T) {
 
 func TestCommandActBuiltinFile(t *testing.T) {
 	_, docs, report := commandListFixture(t)
-	oldOpen, oldReveal, oldClip := systemOpenPathFunc, systemRevealPathFunc, clipboardWriteFunc
-	t.Cleanup(func() { systemOpenPathFunc, systemRevealPathFunc, clipboardWriteFunc = oldOpen, oldReveal, oldClip })
+	oldOpen, oldReveal, oldClip, oldRunAs := systemOpenPathFunc, systemRevealPathFunc, clipboardWriteFunc, systemRunAsAdminFunc
+	t.Cleanup(func() {
+		systemOpenPathFunc, systemRevealPathFunc, clipboardWriteFunc, systemRunAsAdminFunc = oldOpen, oldReveal, oldClip, oldRunAs
+	})
 
 	var opened []string
 	var openedDir []bool
@@ -156,6 +158,21 @@ func TestCommandActBuiltinFile(t *testing.T) {
 		t.Fatalf("copy json = %s", rawJSON)
 	}
 
+	// 可执行文件（Windows 额外按钮）：以管理员身份运行
+	var runAs []string
+	systemRunAsAdminFunc = func(path string) error { runAs = append(runAs, path); return nil }
+	bat := filepath.Join(filepath.Dir(report), "run.bat")
+	if res := commandAct("file", "run.bat", bat, "runas"); !res.OK || len(runAs) != 1 || runAs[0] != bat {
+		t.Fatalf("runas act = %+v runAs=%v", res, runAs)
+	}
+	if res := commandAct("file", "report", report, "runas"); res.OK || !strings.Contains(res.Error, "可执行文件") {
+		t.Fatalf("runas on non-exe should fail: %+v", res)
+	}
+	systemRunAsAdminFunc = func(path string) error { return errors.New("uac denied") }
+	if res := commandAct("file", "run.bat", bat, "runas"); res.OK || !strings.Contains(res.Error, "uac denied") {
+		t.Fatalf("runas failure = %+v", res)
+	}
+
 	// 文件夹默认动作 → 以目录方式打开
 	res = commandAct("dir", "docs", docs, "default")
 	if !res.OK || opened[len(opened)-1] != docs || !openedDir[len(opened)-1] {
@@ -178,9 +195,9 @@ func TestCommandActBuiltinFile(t *testing.T) {
 		t.Fatalf("open failure = %+v", res)
 	}
 
-	// 成功动作累加使用频率（4 次打开 + 1 reveal + 1 copy + 1 dir = 7）
-	if got := loadCommandUsage()["file"].count - usageBefore; got != 6 {
-		t.Fatalf("file usage delta = %d, want 6", got)
+	// 成功动作累加使用频率（3 次打开 + 1 reveal + 1 copy + 1 runas + 1 dir = 7；失败动作不计数）
+	if got := loadCommandUsage()["file"].count - usageBefore; got != 7 {
+		t.Fatalf("file usage delta = %d, want 7", got)
 	}
 }
 

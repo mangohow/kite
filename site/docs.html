@@ -34,6 +34,7 @@
           <a href="docs.html" class="active">使用文档</a>
           <a href="dev.html">开发者文档</a>
           <a href="packaging.html">打包规范</a>
+          <a href="ai.html">AI 辅助开发</a>
         </nav>
         <div class="head-actions">
           <div class="auth-slot" id="authSlot"></div>
@@ -51,7 +52,7 @@
         <h1>使用文档</h1>
         <p class="lead">从安装到高效使用 Kite 的全部说明：启动器与 <code style="font-family: var(--mono)">&gt;</code> 命令、插件与权限、六款出厂插件、设置页与文件搜索。</p>
         <div class="hero-chips">
-          <span>版本 v0.16.2</span>
+          <span>版本 v0.17.0</span>
           <span>Windows 10 / 11 x64</span>
           <span>约 5 分钟上手</span>
         </div>
@@ -88,8 +89,13 @@
       </aside>
 
       <article class="prose">
+        <div class="callout">
+          <svg class="co-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8h.01M11 12h1v4h1" /></svg>
+          <p><strong>用 AI 写插件：</strong>下载 <a href="ai.html">AI 辅助插件开发</a> 页的 <code>kite-plugin-dev</code> SKILL 与 <code>pluginpack</code> 打包工具，按提示词模板让 AI 生成插件、打包并上传官网审核。</p>
+        </div>
+
         <h2 id="install">安装与首次启动</h2>
-        <p>Kite 当前提供 Windows x64 安装包，文件名形如 <code>kite-setup-0.16.2-amd64.exe</code>，约 10.2 MB。可在<a href="index.html#download">首页下载区</a>获取并校验 SHA-256。</p>
+        <p>Kite 当前提供 Windows x64 安装包，文件名形如 <code>kite-setup-0.17.0-amd64.exe</code>，约 10.3 MB。可在<a href="index.html#download">首页下载区</a>获取并校验 SHA-256。</p>
         <ol class="steps">
           <li><strong>运行安装向导</strong>：双击安装包按提示完成安装。安装器为 NSIS 向导，不需要预装任何运行时。</li>
           <li><strong>启动 Kite</strong>：首次启动会把出厂插件复制到 <code>%APPDATA%\kite\plugins\</code>，并在系统托盘创建图标（托盘菜单含「打开启动器 / 插件管理 / 快捷键设置 / 退出 Kite」）。</li>
@@ -374,6 +380,7 @@ JSON.stringify(this.tags, null, 2)</code></pre></div>
               <li><a href="docs.html">使用文档</a></li>
               <li><a href="dev.html">开发者文档</a></li>
               <li><a href="packaging.html">插件打包规范</a></li>
+              <li><a href="ai.html">AI 辅助插件开发</a></li>
               <li><a href="dev.html#command-list">命令结果列表协议</a></li>
               <li><a href="dev.html#publish">发布插件到市场</a></li>
             </ul>
@@ -392,7 +399,7 @@ JSON.stringify(this.tags, null, 2)</code></pre></div>
         </div>
         <div class="foot-bottom">
           <span>© <span data-year>2026</span> Kite · 使用 Go 与 MyGo 构建</span>
-          <span>当前版本 v0.16.2 · Windows x64</span>
+          <span>当前版本 v0.17.0 · Windows x64</span>
         </div>
       </div>
     </footer>

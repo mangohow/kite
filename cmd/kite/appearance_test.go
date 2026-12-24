@@ -146,3 +146,64 @@ func TestAppearanceAPIAndPersistence(t *testing.T) {
 	}
 	_ = httptest.NewRecorder()
 }
+
+func TestAppearanceThemeBlurDimLanguage(t *testing.T) {
+	setupPluginTestEnv(t)
+	oldWin := launcherWindow
+	launcherWindow = nil
+	t.Cleanup(func() { launcherWindow = oldWin })
+	mux := http.NewServeMux()
+	registerAppearanceRoutes(mux)
+
+	code, out := doJSON(t, mux, http.MethodGet, "/api/appearance", "", nil)
+	if code != 200 || out["theme"] != "auto" || out["blur"] != float64(0) || out["dim"] != 0.44 || out["language"] != "zh-CN" {
+		t.Fatalf("defaults = %d %v", code, out)
+	}
+
+	// 设置主题 / 模糊 / 压暗（显式 0）/ 语言
+	code, out = doJSON(t, mux, http.MethodPost, "/api/appearance", "", map[string]any{
+		"theme": "dark", "blur": 14, "dim": 0.0, "language": "en",
+	})
+	if code != 200 || out["theme"] != "dark" || out["blur"] != float64(14) || out["dim"] != float64(0) || out["language"] != "en" {
+		t.Fatalf("set extended appearance = %d %v", code, out)
+	}
+	cfg := loadConfig()
+	if cfg.LauncherTheme != "dark" || cfg.LauncherWallpaperBlur != 14 || cfg.LauncherWallpaperDim == nil || *cfg.LauncherWallpaperDim != 0 || cfg.LauncherLanguage != "en" {
+		t.Fatalf("extended appearance not persisted: %+v", cfg)
+	}
+
+	// 部分更新不影响其它字段；显式 0 能保存（不会被默认值覆盖）
+	code, out = doJSON(t, mux, http.MethodPost, "/api/appearance", "", map[string]any{"theme": "light", "blur": 0})
+	if code != 200 || out["theme"] != "light" || out["blur"] != float64(0) || out["dim"] != float64(0) || out["language"] != "en" {
+		t.Fatalf("partial extended update = %d %v", code, out)
+	}
+	// 重新加载后仍保留
+	code, out = doJSON(t, mux, http.MethodGet, "/api/appearance", "", nil)
+	if code != 200 || out["theme"] != "light" || out["language"] != "en" || out["dim"] != float64(0) {
+		t.Fatalf("reload extended = %d %v", code, out)
+	}
+	// auto 归一化
+	code, out = doJSON(t, mux, http.MethodPost, "/api/appearance", "", map[string]any{"theme": "auto"})
+	if code != 200 || out["theme"] != "auto" || loadConfig().LauncherTheme != "" {
+		t.Fatalf("theme auto = %d %v cfg=%+v", code, out, loadConfig())
+	}
+
+	// 非法值：400 且不修改配置
+	bad := []map[string]any{
+		{"theme": "neon"},
+		{"blur": -1},
+		{"blur": 25},
+		{"dim": -0.01},
+		{"dim": 0.81},
+		{"language": "fr-FR"},
+		{"language": ""},
+	}
+	for _, body := range bad {
+		if code, _ := doJSON(t, mux, http.MethodPost, "/api/appearance", "", body); code != 400 {
+			t.Errorf("body %v: code=%d, want 400", body, code)
+		}
+	}
+	if cfg := loadConfig(); cfg.LauncherTheme != "" || cfg.LauncherLanguage != "en" {
+		t.Fatalf("invalid requests mutated config: %+v", cfg)
+	}
+}

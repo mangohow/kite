@@ -1,0 +1,69 @@
+# plugin.json 字段参考
+
+`plugin.json` 必须在插件目录 / zip 的根目录，UTF-8 JSON 对象，不超过 1 MB。未知字段会被保留；官网市场只读取下列公开字段，其余交给 Kite 客户端。
+
+## 顶层字段
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `id` | 是 | 插件唯一 id：`^[a-z0-9][a-z0-9._-]{0,63}$`。同时是目录名、市场 id、数据隔离与授权键。首次通过官网审核后归上传账号所有。 |
+| `name` | 是 | 展示名称，1–100 字符。 |
+| `version` | 是 | 语义化版本 `x.y.z`（可带 `-beta.1` / `+build`）。同一插件下版本号唯一，发布后不能复用；改代码重新发布必须提升版本。 |
+| `description` | 否 | 简介，≤ 2000 字符。市场卡片与审核队列展示。 |
+| `author` | 否 | 作者名，≤ 100 字符；留空时市场显示上传者显示名。 |
+| `homepage` | 否 | 主页 / 文档地址，必须是 `http://` 或 `https://` 完整 URL，≤ 500 字符。 |
+| `icon` | 否 | 包内相对路径（如 `assets/icon.png`），只允许 `svg / png / jpg / jpeg / webp`；文件必须存在且 ≤ 128 KB。PNG/JPEG/WebP 会校验文件头并作为市场卡片图标；SVG 仅客户端使用。 |
+| `category` | 否 | 官网市场分类：`dev` / `efficiency` / `integration` / `other`（小写字母数字 `_ -`，≤ 25）。 |
+| `minAppVersion` | 强烈建议 | 最低 Kite 版本 `x.y.z`（新插件填当前版本如 `0.17.0`）。市场 registry 携带该字段，低版本客户端提示不兼容。 |
+| `permissions` | 否 | 需要访问的 API scope 数组（≤ 32 项，自动去重）。见下方 scope 表。 |
+| `commands` | 否 | 启动器普通搜索命中的命令：`{id,title,subtitle,keywords}`。 |
+| `registryCommands` | 否 | `>` 命令：`{namespace,label,hint,keywords?,authService?,match?}`；需要 `commands` 权限。`namespace` 规则 `^[a-z0-9][a-z0-9._-]{0,31}$`。 |
+| `settings` | 否 | 管理页「设置」弹窗表单字段，见下。 |
+
+## permissions scope（宿主能力）
+
+| scope | 能做什么 |
+|---|---|
+| `storage` | 插件私有 SQLite：`window.utools.storage` / `utools.db` / `utools.dataFs` 与 `/api/storage/*` |
+| `kv` | `/api/kv/*`（默认授予，可不声明；新插件建议改用 `storage`） |
+| `clipboard` | 读写系统剪贴板：`GET/POST /api/clipboard`、`utools.getClipboard()` |
+| `notification` | 系统通知：`POST /api/notification`、`utools.showNotification` |
+| `shell` | 用默认程序打开链接：`POST /api/shell/open-external {url}` |
+| `dialog` | 选择文件 / 文件夹：`POST /api/dialog/open {title,directory,multiple,filters}` → `{paths}` |
+| `schedule` | 后台定时任务：`utools.requestSchedule` / `removeSchedule` / `onScheduleTrigger` |
+| `commands` | `>` 命令：`registryCommands`、`utools.registerCommand` / `onCommand` / `onCommandAction` |
+| `auth` | 第三方 OAuth 状态与流程：`/api/auth/status`、`utools.auth.*` |
+| `llm` | 调用宿主配置的大模型：`GET /api/llm/models`、`POST /api/llm/chat`（拿不到 Key / Base URL） |
+| `files` | `/api/files/test` 文件搜索通道自检 |
+| `mysql` / `redis` / `docker` / `gitlab` | 使用宿主提供的对应协议客户端 API（一般出厂插件才需要） |
+
+> 宿主页面专属接口 `/api/plugins/*`、`/api/market/*`、`/api/appearance`、`/api/update/*` 对插件 token 一律 403。`/api/plugin/open-self` 与 `/api/plugin/settings` 不需要额外 scope，只对插件自身 token 开放。
+
+## settings[] 字段
+
+```json
+{
+  "settings": [
+    { "key": "greeting", "label": "问候语", "type": "string", "default": "你好" },
+    { "key": "apiKey", "label": "API Key", "type": "password", "description": "加密保存，不回显" },
+    { "key": "mode", "label": "模式", "type": "select", "default": "fast",
+      "options": [{ "label": "快速", "value": "fast" }, { "label": "精确", "value": "exact" }] }
+  ]
+}
+```
+
+支持 `type`：`string`、`text`（多行）、`number`、`boolean`、`select`（`options: [{label, value}]`）、`password`。
+
+- `key` 在插件内唯一；`default` 用于未保存时的有效值。
+- `password` 值经 DPAPI / AES-256-GCM 加密保存；`GET /api/plugin/settings` 返回 `secretsSet` 而不回显；`POST` 时留空表示保持原值。
+- 读取 / 保存：
+  ```js
+  const { settings } = await api("/api/plugin/settings");
+  await api("/api/plugin/settings", { values: { greeting: "晚上好" } });
+  ```
+
+## 命名与保留项
+
+- `id`、`namespace` 不要与内置 `file`、`dir`、`clip`、`win` 或其它插件冲突；冲突时注册会失败。
+- 包内不能有 `.install.json`、以 `.` 开头的隐藏文件 / 目录、`node_modules`（打包时跳过）。
+- 不允许符号链接、加密 zip 条目、`..`、绝对路径、反斜杠。

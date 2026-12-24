@@ -36,6 +36,42 @@
   }
 }
 
+/* 显式主题：设置页选择「浅色 / 深色」时覆盖系统配色（优先级高于 :root 与媒体查询） */
+html[data-kite-theme="light"] {
+  color-scheme: light;
+  --bg: #f7f8fb;
+  --fg: #14161c;
+  --muted: #6f7787;
+  --faint: #9aa1ae;
+  --card: #ffffff;
+  --hover: #eceef3;
+  --border: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.14);
+  --accent: #4f6bfe;
+  --accent-2: #7c5cff;
+  --accent-soft: rgba(79, 107, 254, 0.1);
+  --shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+  --kbd-bg: #ffffff;
+  --kbd-shadow: 0 1px 0 rgba(15, 23, 42, 0.12);
+}
+html[data-kite-theme="dark"] {
+  color-scheme: dark;
+  --bg: #101217;
+  --fg: #eef1f6;
+  --muted: #8e96a5;
+  --faint: #6a7282;
+  --card: #171a21;
+  --hover: #1e222c;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --accent: #6e86ff;
+  --accent-2: #9b7dff;
+  --accent-soft: rgba(110, 134, 255, 0.14);
+  --shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+  --kbd-bg: #1b1f27;
+  --kbd-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+}
+
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; }
@@ -341,6 +377,7 @@ kbd {
 }
 .hints { display: flex; gap: 14px; }
 .hints span { display: inline-flex; align-items: center; gap: 4px; }
+.hints b.hint-tx { font-weight: 500; }
 .hints kbd { font-size: 10px; padding: 2px 4px; }
 .brandline { letter-spacing: 0.14em; font-size: 10.5px; color: var(--faint); }
 .brandline em { font-style: normal; opacity: 0.7; margin-left: 4px; }
@@ -358,16 +395,19 @@ kbd {
 #kite-bg[data-wp]::before {
   content: "";
   position: absolute;
-  inset: -2px;
+  inset: calc(-24px - var(--wp-blur, 0px));
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
+  filter: blur(var(--wp-blur, 0px));
+  transform: translateZ(0);
 }
 #kite-bg[data-wp]::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(155deg, rgba(7, 11, 20, 0.32) 0%, rgba(7, 11, 20, 0.46) 48%, rgba(7, 11, 20, 0.58) 100%);
+  /* 压暗强度 0–0.8，由外观设置 --wp-dim 控制（默认 0.44） */
+  background: rgba(7, 11, 20, var(--wp-dim, 0.44));
 }
 #kite-bg[data-wp="aurora"]::before {
   background-image: radial-gradient(85% 80% at 12% 16%, rgba(52, 211, 153, 0.92) 0%, transparent 54%),

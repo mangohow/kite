@@ -963,7 +963,7 @@ func authorizeAPI(r *http.Request) error {
 
 	scope := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/"), "/")[0]
 	// 插件系统、市场与启动器外观（窗口不透明度/壁纸）只允许宿主页面访问
-	if scope == "plugins" || scope == "market" || scope == "appearance" {
+	if scope == "plugins" || scope == "market" || scope == "appearance" || scope == "update" {
 		return fmt.Errorf("插件 %s 没有权限访问 /api/%s", owner, scope)
 	}
 	pluginMu.RLock()
@@ -1036,6 +1036,7 @@ func startPluginServer() {
 	registerFileSettingsRoutes(mux)
 	registerScheduleAdminRoutes(mux)
 	registerAppearanceRoutes(mux)
+	registerUpdaterRoutes(mux)
 	registerPluginSettingsRoutes(mux)
 	registerGenericRoutes(mux)
 	registerDevLinkRoutes(mux)

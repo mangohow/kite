@@ -16,7 +16,7 @@
             <path d="M4.4 9.6h15.2M12 2.8v18.6" />
           </svg>
         </span>
-        <input id="q" placeholder="搜索命令、插件和应用…（输入 > 进入命令补全）" autocomplete="off" autocorrect="off" spellcheck="false" autofocus />
+        <input id="q" placeholder="搜索命令、插件和应用…（输入 > 进入命令补全）" data-i18n-ph="搜索命令、插件和应用…（输入 > 进入命令补全）" autocomplete="off" autocorrect="off" spellcheck="false" autofocus />
         <div class="hotkey" id="hotkey"></div>
       </header>
       <div class="search-line"></div>
@@ -24,16 +24,16 @@
       <div id="cmdPanel" class="cmd-panel" hidden></div>
 
       <main class="home" id="home">
-        <section class="home-sec" id="secRecent" hidden>
-          <div class="sec-head"><h3>最近使用</h3></div>
-          <div class="tiles" id="tilesRecent"></div>
+        <section class="home-sec" id="secFrequent" hidden>
+          <div class="sec-head"><h3 data-i18n="常用">常用</h3></div>
+          <div class="tiles" id="tilesFrequent"></div>
         </section>
         <section class="home-sec" id="secPinned" hidden>
-          <div class="sec-head"><h3>已固定</h3><span class="sec-tip">右键图标可取消固定</span></div>
+          <div class="sec-head"><h3 data-i18n="已固定">已固定</h3><span class="sec-tip" data-i18n="右键图标可取消固定">右键图标可取消固定</span></div>
           <div class="tiles" id="tilesPinned"></div>
         </section>
         <section class="home-sec" id="secTools" hidden>
-          <div class="sec-head"><h3>工具与插件</h3><span class="sec-tip">右键图标可固定到首页</span></div>
+          <div class="sec-head"><h3 data-i18n="工具与插件">工具与插件</h3><span class="sec-tip" data-i18n="右键图标可固定到首页">右键图标可固定到首页</span></div>
           <div class="tiles" id="tilesTools"></div>
         </section>
       </main>
@@ -45,8 +45,8 @@
             <circle cx="11" cy="11" r="6.5" />
             <path d="M16 16l4.5 4.5" />
           </svg>
-          <b>没有找到匹配的结果</b>
-          <span>换个关键词试试，或搜索「插件」管理已安装的扩展</span>
+          <b data-i18n="没有找到匹配的结果">没有找到匹配的结果</b>
+          <span data-i18n="换个关键词试试，或搜索「插件」管理已安装的扩展">换个关键词试试，或搜索「插件」管理已安装的扩展</span>
         </div>
       </main>
 
@@ -54,13 +54,13 @@
 
       <footer class="footer">
         <div class="hints">
-          <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
-          <span><kbd>↵</kbd> 执行 / 运行</span>
-          <span><kbd>Tab</kbd> 切换按钮</span>
-          <span><kbd>右键</kbd> 固定</span>
-          <span><kbd>esc</kbd> 收起</span>
+          <span><kbd>↑</kbd><kbd>↓</kbd> <b class="hint-tx" data-i18n="选择">选择</b></span>
+          <span><kbd>↵</kbd> <b class="hint-tx" data-i18n="执行 / 运行">执行 / 运行</b></span>
+          <span><kbd>Tab</kbd> <b class="hint-tx" data-i18n="切换按钮">切换按钮</b></span>
+          <span><kbd>右键</kbd> <b class="hint-tx" data-i18n="固定">固定</b></span>
+          <span><kbd>esc</kbd> <b class="hint-tx" data-i18n="收起">收起</b></span>
         </div>
-        <span class="brandline">KITE <em>0.16.2</em></span>
+        <span class="brandline">KITE <em>0.17.0</em></span>
       </footer>
     </div>
     <script type="module" src="./src/main.ts"></script>

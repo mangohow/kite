@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -15,11 +17,65 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/go-sql-driver/mysql"
 	"golang.org/x/crypto/bcrypt"
 	"kite/internal/pluginpkg"
 )
+
+var testDBSeq atomic.Int64
+
+// testMySQLDSN 为单个测试创建独立的 MySQL 测试库（测试结束自动 DROP）。
+// 通过环境变量 KITE_SITE_TEST_DSN 提供有建库权限的 MySQL DSN（可带或不带库名）：
+//
+//	KITE_SITE_TEST_DSN='root:kite-test-pass@tcp(192.0.2.10:3306)/' go test ./cmd/site
+//
+// 未配置时跳过需要 MySQL 的集成测试（CI 的 test job 会配置 MySQL service 并设置该变量）。
+func testMySQLDSN(t *testing.T) string {
+	t.Helper()
+	base := strings.TrimSpace(os.Getenv("KITE_SITE_TEST_DSN"))
+	if base == "" {
+		t.Skip("未设置 KITE_SITE_TEST_DSN，跳过官网后端 MySQL 集成测试（示例：root:pass@tcp(127.0.0.1:3306)/）")
+	}
+	cfg, err := mysql.ParseDSN(base)
+	if err != nil {
+		t.Fatalf("KITE_SITE_TEST_DSN 无效：%v", err)
+	}
+	adminCfg := *cfg
+	adminCfg.DBName = ""
+	adminCfg.ParseTime = false
+	adminCfg.InterpolateParams = true
+	admin, err := sql.Open("mysql", adminCfg.FormatDSN())
+	if err != nil {
+		t.Fatalf("打开 MySQL（管理连接）：%v", err)
+	}
+	dbName := fmt.Sprintf("kite_site_test_%d_%d_%d", os.Getpid(), time.Now().UnixNano()%1_000_000_000, testDBSeq.Add(1))
+	if _, err := admin.Exec("CREATE DATABASE " + dbName + " CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"); err != nil {
+		admin.Close()
+		t.Fatalf("创建测试库失败（请确认 KITE_SITE_TEST_DSN 有建库权限）：%v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = admin.Exec("DROP DATABASE IF EXISTS " + dbName)
+		_ = admin.Close()
+	})
+	testCfg := *cfg
+	testCfg.DBName = dbName
+	if testCfg.Params == nil {
+		testCfg.Params = map[string]string{}
+	}
+	if _, ok := testCfg.Params["charset"]; !ok {
+		testCfg.Params["charset"] = "utf8mb4"
+	}
+	if _, ok := testCfg.Params["collation"]; !ok {
+		testCfg.Params["collation"] = "utf8mb4_unicode_ci"
+	}
+	testCfg.ParseTime = false
+	testCfg.InterpolateParams = true
+	return testCfg.FormatDSN()
+}
 
 const testAdminPass = "admin-pass-123"
 
@@ -35,7 +91,7 @@ func newTestServer(t *testing.T) (*Server, *httptest.Server) {
 	}
 	srv, err := NewServer(Config{
 		Addr: "127.0.0.1:0", DataDir: filepath.Join(dir, "data"), SiteDir: siteDir,
-		AdminUser: "admin", AdminPassword: testAdminPass,
+		AdminUser: "admin", AdminPassword: testAdminPass, MySQLDSN: testMySQLDSN(t),
 	})
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
@@ -756,5 +812,107 @@ func TestDeleteVersionRestoresPluginMetadata(t *testing.T) {
 	r := alice.request("GET", "/api/me/plugins", nil)
 	if !strings.Contains(string(r.raw), "第一版简介") || strings.Contains(string(r.raw), "未发布") {
 		t.Fatalf("metadata not restored after delete: %s", r.raw)
+	}
+}
+
+// TestUpdateFileUploadAndServe 验证官网托管 MyGo 自动更新文件：管理员上传、公开读取与权限/文件名校验。
+func TestUpdateFileUploadAndServe(t *testing.T) {
+	_, ts := newTestServer(t)
+	admin := newClient(t, ts)
+	admin.mustLogin("admin", testAdminPass)
+	user := newClient(t, ts)
+	user.mustRegister("dave", "dave@example.com", "dave-password-1")
+
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	for name, content := range map[string]string{
+		"update-windows-amd64.json":        `{"version":"0.17.0","url":"https://kite.example.com/updates/kite-0.17.0-windows-amd64.tar.gz"}`,
+		"kite-0.17.0-windows-amd64.tar.gz": "fake-update-archive-bytes",
+	} {
+		fw, err := mw.CreateFormFile("files", name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = fw.Write([]byte(content))
+	}
+	_ = mw.Close()
+	// 普通用户不能上传
+	fd := buf.Bytes()
+	req, _ := http.NewRequest("POST", ts.URL+"/api/admin/updates", bytes.NewReader(fd))
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("X-Kite-Site", "1")
+	// 无管理员 cookie → 401
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 401 {
+		t.Fatalf("anon upload updates = %d, want 401", res.StatusCode)
+	}
+	// 管理员上传多个文件
+	req, _ = http.NewRequest("POST", ts.URL+"/api/admin/updates", bytes.NewReader(fd))
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("X-Kite-Site", "1")
+	for _, c := range admin.http.Jar.Cookies(req.URL) {
+		req.AddCookie(c)
+	}
+	res, err = admin.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusCreated || !strings.Contains(string(raw), "update-windows-amd64.json") || !strings.Contains(string(raw), "kite-0.17.0-windows-amd64.tar.gz") {
+		t.Fatalf("upload updates = %d %s", res.StatusCode, raw)
+	}
+
+	// 公开读取
+	got := user.do("GET", "/api/updates/update-windows-amd64.json", nil, "", false)
+	if got.status != 200 || !strings.Contains(string(got.raw), `"version":"0.17.0"`) || !strings.Contains(got.header.Get("Content-Type"), "application/json") {
+		t.Fatalf("get update manifest = %d %q %s", got.status, got.header.Get("Content-Type"), got.raw)
+	}
+	arc := user.do("GET", "/api/updates/kite-0.17.0-windows-amd64.tar.gz", nil, "", false)
+	if arc.status != 200 || string(arc.raw) != "fake-update-archive-bytes" {
+		t.Fatalf("get update archive = %d %q", arc.status, arc.raw)
+	}
+	// 不存在 / 非法名字
+	if r := user.do("GET", "/api/updates/nope.json", nil, "", false); r.status != 404 {
+		t.Fatalf("missing update = %d", r.status)
+	}
+	if r := user.do("GET", "/api/updates/evil.exe", nil, "", false); r.status != 400 {
+		t.Fatalf("invalid update suffix = %d", r.status)
+	}
+	if r := user.do("GET", "/api/updates/..%2Fsecret.json", nil, "", false); r.status != 400 && r.status != 404 {
+		t.Fatalf("traversal update = %d", r.status)
+	}
+	// 管理员列表
+	list := admin.request("GET", "/api/admin/updates", nil)
+	if list.status != 200 || !strings.Contains(string(list.raw), "update-windows-amd64.json") || !strings.Contains(string(list.raw), "isManifest\":true") {
+		t.Fatalf("admin list updates = %d %s", list.status, list.raw)
+	}
+	// 普通用户不能访问管理列表
+	if r := user.request("GET", "/api/admin/updates", nil); r.status != 403 {
+		t.Fatalf("non-admin list updates = %d", r.status)
+	}
+	// 上传非法文件名被拒绝
+	var bad bytes.Buffer
+	bm := multipart.NewWriter(&bad)
+	fw, _ := bm.CreateFormFile("files", "evil.exe")
+	_, _ = fw.Write([]byte("x"))
+	_ = bm.Close()
+	req, _ = http.NewRequest("POST", ts.URL+"/api/admin/updates", &bad)
+	req.Header.Set("Content-Type", bm.FormDataContentType())
+	req.Header.Set("X-Kite-Site", "1")
+	for _, c := range admin.http.Jar.Cookies(req.URL) {
+		req.AddCookie(c)
+	}
+	res, err = admin.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 400 {
+		t.Fatalf("bad update filename = %d, want 400", res.StatusCode)
 	}
 }

@@ -44,8 +44,8 @@ func TestLauncherHomeSections(t *testing.T) {
 		t.Fatal("home search returned nothing")
 	}
 	for _, c := range home {
-		if c.Kind == "recent" || c.Kind == "pinned" {
-			t.Fatalf("fresh home should have no recent/pinned: %+v", c)
+		if c.Kind == "frequent" || c.Kind == "pinned" {
+			t.Fatalf("fresh home should have no frequent/pinned: %+v", c)
 		}
 	}
 	if findCommand(home, "plugin:demo:open") == nil {
@@ -60,26 +60,26 @@ func TestLauncherHomeSections(t *testing.T) {
 	recordAppUse("plugins")
 	home = (Launcher{}).Search("")
 
-	// 最近使用排在最前，且保留原命令 id 与类型为 recent
-	var recent []Command
+	// 常用（frecency）排在最前，且保留原命令 id 与类型为 frequent
+	var frequent []Command
 	for _, c := range home {
-		if c.Kind == "recent" {
-			recent = append(recent, c)
+		if c.Kind == "frequent" {
+			frequent = append(frequent, c)
 		}
 	}
-	if len(recent) != 2 {
-		t.Fatalf("recent count = %d, want 2 (%+v)", len(recent), home)
+	if len(frequent) != 2 {
+		t.Fatalf("frequent count = %d, want 2 (%+v)", len(frequent), home)
 	}
-	if home[0].Kind != "recent" || home[1].Kind != "recent" {
-		t.Fatalf("recent should lead the home list: %+v", home[:2])
+	if home[0].Kind != "frequent" || home[1].Kind != "frequent" {
+		t.Fatalf("frequent should lead the home list: %+v", home[:2])
 	}
 	rp := findCommand(home, "plugin:demo:open")
-	if rp == nil || rp.Kind != "recent" || rp.Subtitle != "打开演示" {
-		t.Fatalf("recent plugin command wrong: %+v", rp)
+	if rp == nil || rp.Kind != "frequent" || rp.Subtitle != "打开演示" {
+		t.Fatalf("frequent plugin command wrong: %+v", rp)
 	}
 	rb := findCommand(home, "plugins")
-	if rb == nil || rb.Kind != "recent" {
-		t.Fatalf("recent builtin wrong: %+v", rb)
+	if rb == nil || rb.Kind != "frequent" {
+		t.Fatalf("frequent builtin wrong: %+v", rb)
 	}
 
 	// 固定插件命令：出现 kind=pinned 的项，且写入配置
@@ -91,7 +91,7 @@ func TestLauncherHomeSections(t *testing.T) {
 	}
 	home = (Launcher{}).Search("")
 	pinned := findCommand(home, "plugin:demo:open")
-	// 搜索列表里同一 id 可能同时出现在 recent 与 pinned；取 pinned 的那条
+	// 搜索列表里同一 id 可能同时出现在 frequent 与 pinned；取 pinned 的那条
 	var pinItem *Command
 	for i := range home {
 		if home[i].ID == "plugin:demo:open" && home[i].Kind == "pinned" {

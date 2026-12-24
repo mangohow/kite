@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI 辅助插件开发 — Kite</title>
+    <meta name="description" content="用 AI 编写 Kite 插件：下载 kite-plugin-dev SKILL 与 pluginpack 打包工具，复制提示词让 AI 生成可直接发布的插件目录，本地测试、打包 zip，并上传官网审核上架。" />
+    <meta name="theme-color" content="#080b14" />
+    <link rel="icon" type="image/png" href="assets/icon.png" />
+    <link rel="stylesheet" href="assets/site.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="kiteLogo" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#5b8cff" />
+          <stop offset="1" stop-color="#8a5cff" />
+        </linearGradient>
+      </defs>
+    </svg>
+
+    <header class="site-head">
+      <div class="container head-in">
+        <a class="brand" href="index.html" aria-label="Kite 首页">
+          <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="url(#kiteLogo)" /><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="7" /></svg>
+          Kite <small>Windows</small>
+        </a>
+        <button class="nav-toggle" type="button" aria-label="打开导航菜单" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+        </button>
+        <nav class="nav" aria-label="主导航">
+          <a href="index.html">首页</a>
+          <a href="market.html">插件应用市场</a>
+          <a href="docs.html">使用文档</a>
+          <a href="dev.html">开发者文档</a>
+          <a href="packaging.html">打包规范</a>
+          <a href="ai.html" class="active">AI 辅助开发</a>
+        </nav>
+        <div class="head-actions">
+          <div class="auth-slot" id="authSlot"></div>
+          <a class="btn btn-primary btn-sm" href="index.html#download">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" /></svg>
+            下载
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <section class="page-hero">
+      <div class="container">
+        <div class="crumb"><a href="index.html">首页</a><span class="sep">/</span><a href="docs.html">文档</a><span class="sep">/</span><span>AI 辅助插件开发</span></div>
+        <h1>AI 辅助插件开发</h1>
+        <p class="lead">把 <code style="font-family: var(--mono)">kite-plugin-dev</code> SKILL 交给 AI 助手，它就能按 Kite 的插件规范编写页面、注册 <code style="font-family: var(--mono)">&gt;</code> 命令结果列表、用 <code style="font-family: var(--mono)">pluginpack</code> 打包成 zip，并引导你在官网账号中心提交审核。</p>
+        <div class="hero-chips">
+          <span>纯插件零 Go 代码</span>
+          <span>SKILL 下载即用</span>
+          <span>Windows 打包工具</span>
+          <span>上传 → 管理员审核 → 签名发布</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="container doc-layout">
+      <aside class="toc" aria-label="文档目录">
+        <h4>目录</h4>
+        <ul>
+          <li><a href="#overview">为什么用 AI + SKILL</a></li>
+          <li><a href="#downloads">下载资源</a></li>
+          <li><a href="#workflow">五步工作流</a></li>
+          <li><a href="#install-skill">安装 SKILL</a></li>
+          <li><a href="#prompts">提示词模板</a></li>
+          <li><a href="#example">示例：待办清单插件</a></li>
+          <li><a href="#boundaries">边界与安全</a></li>
+          <li><a href="#faq">常见问题</a></li>
+        </ul>
+        <div class="toc-group">
+          <div class="toc-links">
+            <a href="packaging.html">插件打包规范 →</a>
+            <a href="dev.html">开发者文档 →</a>
+            <a href="account.html">账号中心 · 上传插件 →</a>
+          </div>
+        </div>
+      </aside>
+
+      <article class="prose">
+        <h2 id="overview">为什么用 AI + SKILL</h2>
+        <p>Kite 插件是纯静态目录（<code>plugin.json</code> + <code>index.html</code> + 本地 JS/CSS），新增插件<strong>不需要修改 Go 代码，也不需要重新编译 Kite</strong>。难点不在写界面，而在掌握宿主协议：清单字段、权限 scope、<code>window.utools</code> 桥、<code>&gt;</code> 命令结果列表的 items / action 协议、CSP 约束以及官网发布流程。</p>
+        <p><code>kite-plugin-dev</code> SKILL 把上述规则整理成 AI 可直接加载的指南与参考文件。配合本页提供的 <code>pluginpack</code> 打包工具，AI 可以端到端完成：</p>
+        <div class="pack-steps">
+          <div class="pack-step"><b class="num">1</b><h4>写插件</h4><p>AI 生成 <code>plugin.json</code>、页面、样式与脚本，遵守 CSP 与 <code>utools</code> 桥。</p></div>
+          <div class="pack-step"><b class="num">2</b><h4>本地验收</h4><p>用 <code>kite --serve</code> 或插件管理「本地开发绑定」实时调试。</p></div>
+          <div class="pack-step"><b class="num">3</b><h4>打包 zip</h4><p>运行 <code>pluginpack</code>，输出大小、SHA-256 与包内文件清单。</p></div>
+          <div class="pack-step"><b class="num">4</b><h4>上传审核</h4><p>账号中心上传 zip → 管理员审核 → 通过后签名发布到插件市场。</p></div>
+        </div>
+        <div class="callout">
+          <svg class="co-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8h.01M11 12h1v4h1" /></svg>
+          <p>SKILL 只指导 AI 使用<strong>宿主已提供的能力</strong>。需要新的系统能力时，应回到 Kite 主程序新增通用 API 与权限 scope，而不是让插件绕过 CSP 直接联网或访问文件系统。</p>
+        </div>
+
+        <h2 id="downloads">下载资源</h2>
+        <div class="feature-grid" style="margin-top: 14px">
+          <div class="feature-item">
+            <h4>kite-plugin-dev SKILL</h4>
+            <p>解压得到 <code>kite-plugin-dev/</code>（<code>SKILL.md</code> + 4 份参考文件），放到 AI 工具的 skills 目录或直接把它作为上下文提供给 AI。</p>
+            <p style="margin-top: 12px"><a class="btn btn-primary btn-sm" href="download/kite-plugin-dev-skill.zip" download>下载 SKILL zip</a></p>
+          </div>
+          <div class="feature-item">
+            <h4>pluginpack（Windows x64）</h4>
+            <p>独立打包工具，与官网后端上传使用同一套校验规则；无需安装 Go 即可把插件目录打成 <code>&lt;id&gt;-&lt;version&gt;.zip</code>。</p>
+            <p style="margin-top: 12px"><a class="btn btn-primary btn-sm" href="download/pluginpack-windows-amd64.exe" download>下载 pluginpack.exe</a></p>
+          </div>
+          <div class="feature-item">
+            <h4>插件打包规范</h4>
+            <p>zip 结构、<code>plugin.json</code> 字段、大小限制、隐藏文件与路径安全规则的完整说明。</p>
+            <p style="margin-top: 12px"><a class="btn btn-ghost btn-sm" href="packaging.html">阅读打包规范 →</a></p>
+          </div>
+        </div>
+        <p>命令行使用 <code>pluginpack</code>：</p>
+        <div class="code-block">
+          <div class="code-bar"><span>终端（PowerShell / cmd）</span></div>
+          <pre><code>pluginpack-windows-amd64.exe -dir .\my-plugin -out .\dist
+# 输出：
+# 已生成插件包：...\dist\my-plugin-0.1.0.zip
+# 插件：我的插件（my-plugin）v0.1.0  作者：你的名字
+# 大小：... 字节  SHA-256：...
+# 包内文件（N 个，根目录即插件目录）：...</code></pre>
+        </div>
+
+        <h2 id="workflow">五步工作流</h2>
+        <ol class="steps">
+          <li><strong>告诉 AI 你的想法</strong>：说明插件要解决的问题、入口（首页命令 / <code>&gt;</code> 命令 / 仅窗口）、需要的权限。把 SKILL 中的 <code>SKILL.md</code> 交给 AI（或安装到 skills 目录）。</li>
+          <li><strong>AI 生成插件目录</strong>：得到 <code>plugin.json</code>、<code>index.html</code>、<code>app.js</code>、<code>style.css</code>，并说明权限用途与本地测试方式。</li>
+          <li><strong>本地测试</strong>：<code>kite.exe --serve</code> 打印带 token 的页面地址；或在 Kite 插件管理里把插件 id 绑定到源码目录，保存即热加载。检查授权页、空状态、错误提示与 <code>&gt;ns:关键词</code> 列表。</li>
+          <li><strong>打包</strong>：用上面的 <code>pluginpack</code> 命令生成 zip；确认包根目录有 <code>plugin.json</code> 与 <code>index.html</code>，无隐藏文件、无 <code>node_modules</code>。</li>
+          <li><strong>上传官网等待审核</strong>：登录<a href="account.html">账号中心</a> → 选择 zip 与更新说明 → 提交。管理员审核通过后生成 Ed25519 签名并公开到<a href="market.html">插件市场</a>；被拒绝时会给出原因，提升 <code>version</code> 后重新打包提交。</li>
+        </ol>
+
+        <h2 id="install-skill">安装 SKILL</h2>
+        <p>不同 AI 工具加载技能的方式不同，核心都是让 AI 能读到 <code>SKILL.md</code> 及其 <code>references/</code> 目录：</p>
+        <ul class="bullets">
+          <li><strong>WorkBuddy / 支持 skills 目录的工具</strong>：解压到 <code>~/.workbuddy/skills/kite-plugin-dev/</code>（或项目的 <code>.workbuddy/skills/</code>），新会话即可自动发现技能。</li>
+          <li><strong>其他 AI 编程助手</strong>：把 <code>kite-plugin-dev/</code> 整个目录放进项目（例如 <code>.ai/skills/</code>），在提示词里要求 AI 先阅读 <code>SKILL.md</code>，按需读取 <code>references/*.md</code>。</li>
+          <li><strong>纯对话式 AI</strong>：直接上传 zip 解压后的 <code>SKILL.md</code>（及需要的参考文件）作为附件，再发送下方的提示词模板。</li>
+        </ul>
+        <div class="callout">
+          <svg class="co-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8h.01M11 12h1v4h1" /></svg>
+          <p>让 AI <strong>先输出文件清单与权限说明，再写代码</strong>；改完 <code>plugin.json</code> 后提醒你运行 <code>pluginpack</code> 并核对输出的 SHA-256。</p>
+        </div>
+
+        <h2 id="prompts">提示词模板</h2>
+        <p>复制下面模板并替换方括号内容即可开始：</p>
+        <div class="code-block">
+          <div class="code-bar"><span>从零新建插件</span></div>
+          <pre><code>请先阅读 kite-plugin-dev 的 SKILL.md 及 references/ 中相关文件，然后为我创建一个 Kite 插件：
+- 插件名：[待办清单]；id：[todo-kite]；作者：[你的名字]
+- 功能：一个窗口内管理待办事项（添加、完成、删除、搜索），数据保存在插件私有存储
+- 启动器集成：输入 >todo:关键词 返回匹配的待办列表，右侧按钮「完成 / 删除」
+- 需要：本地测试步骤、plugin.json 说明、必要的权限（只声明真正用到的）
+- 生成完整目录（plugin.json / index.html / app.js / style.css / 图标资源说明），不要依赖 CDN 或内联脚本
+完成后告诉我如何用 pluginpack 打包，以及上传官网审核的步骤。</code></pre>
+        </div>
+        <div class="code-block">
+          <div class="code-bar"><span>给已有插件加功能 / 修问题</span></div>
+          <pre><code>按 kite-plugin-dev SKILL 的规范检查并修改当前插件目录：
+- 问题 / 需求：[例如 >todo: 结果列表按钮点击后没有反应 / 想要支持导出 JSON]
+- 请先说明涉及的 plugin.json 字段与宿主 API，再修改代码
+- 不要引入新的权限，除非确实需要并说明理由
+- 修改后提醒我提升 version 并重新用 pluginpack 打包</code></pre>
+        </div>
+        <div class="code-block">
+          <div class="code-bar"><span>打包与上架</span></div>
+          <pre><code>请帮我检查当前插件目录是否符合 Kite 官网市场发布要求（根目录 plugin.json / index.html、无隐藏文件、图标存在、minAppVersion 等），然后给出 pluginpack 命令；打包成功后说明如何在官网账号中心上传以及等待审核的流程。</code></pre>
+        </div>
+
+        <h2 id="example">示例：待办清单插件</h2>
+        <p>一个可运行的最小 <code>&gt;todo:</code> 命令插件（单文件逻辑示例，实际目录还需 <code>plugin.json</code>、<code>index.html</code> 与样式）：</p>
+        <div class="code-block">
+          <div class="code-bar"><span>app.js（命令结果列表示例）</span></div>
+          <pre><code>const TOKEN = new URLSearchParams(location.hash.slice(1)).get("token") || "";
+async function api(path, body) {
+  const res = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: { "X-Kite-Token": TOKEN, ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return res.json();
+}
+async function loadTodos() {
+  return (await window.utools.storage.getItem("todos")) || [];
+}
+if (window.utools?.onCommand) {
+  utools.onCommand("todo", async (query) => {
+    const todos = await loadTodos();
+    const items = todos
+      .filter((t) => !query || t.text.includes(query))
+      .map((t) => ({
+        id: String(t.id), icon: t.done ? "doc" : "spark", title: t.text,
+        subtitle: t.done ? "已完成" : "未完成", defaultAction: "toggle",
+        buttons: [
+          { id: "toggle", label: t.done ? "恢复" : "完成", icon: "external", primary: true },
+          { id: "delete", label: "删除", icon: "delete", danger: true },
+        ],
+      }));
+    return { items, message: items.length ? `共 ${items.length} 条待办` : "没有匹配的待办" };
+  });
+  utools.onCommandAction("todo", async ({ itemId, action }) => {
+    const todos = await loadTodos();
+    if (action === "delete") {
+      await window.utools.storage.setItem("todos", todos.filter((t) => String(t.id) !== itemId));
+      return { ok: true, text: "已删除", keepOpen: true };
+    }
+    const next = todos.map((t) => (String(t.id) === itemId ? { ...t, done: !t.done } : t));
+    await window.utools.storage.setItem("todos", next);
+    return { ok: true, text: "已更新", keepOpen: true, refreshList: true };
+  });
+}</code></pre>
+        </div>
+
+        <h2 id="boundaries">边界与安全</h2>
+        <ul class="bullets">
+          <li><strong>不改 Go 代码</strong>：纯插件只使用 <code>window.utools</code> 与 <code>/api/*</code> 通用能力；新增缓存、待办、笔记、JSON 工具等都不需要动主程序。</li>
+          <li><strong>权限最小化</strong>：只声明实际用到的 scope；宿主会在首次打开时逐项征求用户同意，未授权调用一律 403。</li>
+          <li><strong>CSP 约束</strong>：脚本必须是本地文件，禁止内联脚本、<code>onclick</code>、CDN 外链与直接访问第三方网络。</li>
+          <li><strong>发布审核</strong>：普通用户上传后为待审核状态，管理员通过才会生成 Ed25519 签名并公开；<code>id</code> 首次提交归上传账号所有，版本号不可复用。</li>
+          <li><strong>隐私</strong>：插件数据保存在本机 <code>plugin-data/&lt;id&gt;/</code>；不要在包内放置密钥、测试账号或隐藏文件。</li>
+        </ul>
+
+        <h2 id="faq">常见问题</h2>
+        <div class="feature-grid">
+          <div class="feature-item">
+            <h4><span class="dot"></span>AI 写的插件能直接上架吗？</h4>
+            <p>可以，只要满足打包规范并通过管理员审核即可；建议先在本地授权页与真实启动器里测试 <code>&gt;</code> 命令、按钮动作与空状态。</p>
+          </div>
+          <div class="feature-item">
+            <h4><span class="dot"></span>没有 Go 环境怎么打包？</h4>
+            <p>下载本页的 <code>pluginpack-windows-amd64.exe</code> 直接运行；也可以手工 zip，但需保证 zip 根目录直接是 <code>plugin.json</code>，不含隐藏文件。</p>
+          </div>
+          <div class="feature-item">
+            <h4><span class="dot"></span>为什么上传后市场里看不到？</h4>
+            <p>上传后状态是「待审核」，需要管理员在管理后台审核队列通过并签名后才会公开；被拒绝时会显示原因。</p>
+          </div>
+          <div class="feature-item">
+            <h4><span class="dot"></span>SKILL 会不会包含我的密钥？</h4>
+            <p>不会。SKILL 仅包含开发规范、接口说明与发布步骤；不要把个人凭据写入插件或聊天附件。</p>
+          </div>
+        </div>
+
+        <div class="doc-next">
+          <div>
+            <b>准备好让 AI 帮你写第一个插件了？</b>
+            <span>下载 SKILL 与 pluginpack；打包后到账号中心提交审核，普通用户也能发布插件。</span>
+          </div>
+          <a class="btn btn-primary" href="download/kite-plugin-dev-skill.zip" download>下载 SKILL
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" /></svg>
+          </a>
+        </div>
+      </article>
+    </div>
+
+    <footer class="site-foot">
+      <div class="container">
+        <div class="foot-grid">
+          <div class="foot-brand">
+            <a class="brand" href="index.html">
+              <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="url(#kiteLogo)" /><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="7" /></svg>
+              Kite <small>Windows</small>
+            </a>
+            <p>为 Windows 打造的极速启动器与插件平台。纯 Go、无 cgo，使用 MyGo 构建；数据由官网 MySQL 后端与本地存储共同支撑。</p>
+          </div>
+          <div class="foot-col">
+            <h4>产品</h4>
+            <ul>
+              <li><a href="index.html">首页</a></li>
+              <li><a href="index.html#download">下载安装包</a></li>
+              <li><a href="market.html">插件应用市场</a></li>
+              <li><a href="account.html">账号中心</a></li>
+            </ul>
+          </div>
+          <div class="foot-col">
+            <h4>文档</h4>
+            <ul>
+              <li><a href="docs.html">使用文档</a></li>
+              <li><a href="dev.html">开发者文档</a></li>
+              <li><a href="packaging.html">插件打包规范</a></li>
+              <li><a href="ai.html">AI 辅助插件开发</a></li>
+            </ul>
+          </div>
+          <div class="foot-col">
+            <h4>下载</h4>
+            <ul>
+              <li><a href="download/kite-setup-0.17.0-amd64.exe" download>Kite 安装包</a></li>
+              <li><a href="download/pluginpack-windows-amd64.exe" download>pluginpack 打包工具</a></li>
+              <li><a href="download/kite-plugin-dev-skill.zip" download>kite-plugin-dev SKILL</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="foot-bottom">
+          <span>© <span data-year>2026</span> Kite · 使用 Go 与 MyGo 构建</span>
+          <span>当前版本 v0.17.0 · Windows x64</span>
+        </div>
+      </div>
+    </footer>
+
+    <script src="assets/site.js"></script>
+  </body>
+</html>

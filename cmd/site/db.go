@@ -1,122 +1,85 @@
 package main
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
+	"strings"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"github.com/go-sql-driver/mysql"
+
+	"kite/internal/siteschema"
 )
 
-const siteSchema = `
-CREATE TABLE IF NOT EXISTS users (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    username      TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    password_hash TEXT NOT NULL,
-    display_name  TEXT NOT NULL DEFAULT '',
-    role          TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('user','admin')),
-    disabled      INTEGER NOT NULL DEFAULT 0,
-    created_at    INTEGER NOT NULL,
-    updated_at    INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS sessions (
-    token_hash TEXT PRIMARY KEY,
-    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    created_at INTEGER NOT NULL,
-    expires_at INTEGER NOT NULL,
-    user_agent TEXT NOT NULL DEFAULT ''
-);
-CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
-CREATE TABLE IF NOT EXISTS installers (
-    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    version      TEXT NOT NULL UNIQUE,
-    filename     TEXT NOT NULL,
-    storage_name TEXT NOT NULL,
-    sha256       TEXT NOT NULL,
-    size         INTEGER NOT NULL,
-    notes        TEXT NOT NULL DEFAULT '',
-    is_current   INTEGER NOT NULL DEFAULT 0,
-    downloads    INTEGER NOT NULL DEFAULT 0,
-    uploaded_by  TEXT NOT NULL DEFAULT '',
-    created_at   INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS plugins (
-    id          TEXT PRIMARY KEY,
-    owner_id    INTEGER NOT NULL REFERENCES users(id),
-    name        TEXT NOT NULL,
-    description TEXT NOT NULL DEFAULT '',
-    homepage    TEXT NOT NULL DEFAULT '',
-    category    TEXT NOT NULL DEFAULT '',
-    created_at  INTEGER NOT NULL,
-    updated_at  INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS plugin_versions (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    plugin_id       TEXT NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,
-    version         TEXT NOT NULL,
-    status          TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','yanked')),
-    changelog       TEXT NOT NULL DEFAULT '',
-    manifest_json   TEXT NOT NULL,
-    permissions_json TEXT NOT NULL DEFAULT '[]',
-    min_app_version TEXT NOT NULL DEFAULT '',
-    author          TEXT NOT NULL DEFAULT '',
-    description     TEXT NOT NULL DEFAULT '',
-    homepage        TEXT NOT NULL DEFAULT '',
-    category        TEXT NOT NULL DEFAULT '',
-    sha256          TEXT NOT NULL,
-    size            INTEGER NOT NULL,
-    storage_name    TEXT NOT NULL,
-    icon_storage    TEXT NOT NULL DEFAULT '',
-    icon_mime       TEXT NOT NULL DEFAULT '',
-    signature       TEXT NOT NULL DEFAULT '',
-    downloads       INTEGER NOT NULL DEFAULT 0,
-    submitted_by    INTEGER NOT NULL REFERENCES users(id),
-    created_at      INTEGER NOT NULL,
-    reviewed_by     INTEGER REFERENCES users(id),
-    reviewed_at     INTEGER NOT NULL DEFAULT 0,
-    review_note     TEXT NOT NULL DEFAULT '',
-    UNIQUE(plugin_id, version)
-);
-CREATE INDEX IF NOT EXISTS idx_versions_plugin ON plugin_versions(plugin_id);
-CREATE INDEX IF NOT EXISTS idx_versions_status ON plugin_versions(status);
-CREATE TABLE IF NOT EXISTS audit_logs (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    actor_id   INTEGER,
-    actor_name TEXT NOT NULL DEFAULT '',
-    action     TEXT NOT NULL,
-    target     TEXT NOT NULL DEFAULT '',
-    detail     TEXT NOT NULL DEFAULT '',
-    created_at INTEGER NOT NULL
-);
-`
+// 官网后端数据存储：MySQL（InnoDB / utf8mb4）。
+// DSN 通过 -mysql-dsn 或 KITE_SITE_MYSQL_DSN 提供，例如：
+//
+//	user:pass@tcp(127.0.0.1:3306)/kite_site?charset=utf8mb4&collation=utf8mb4_unicode_ci&parseTime=false
+//
+// 启动时自动建表（CREATE TABLE IF NOT EXISTS），重复启动幂等；不自动创建数据库与账号，详见 README。
+// 文件类数据（安装包、插件 zip、图标、市场签名私钥）仍保存在 -data 指定的数据目录。
 
-func openSiteDB(dataDir string) (*sql.DB, error) {
-	if err := os.MkdirAll(dataDir, 0o755); err != nil {
-		return nil, err
+// normalizeSiteDSN 补全 MySQL DSN 的默认参数（utf8mb4、解析时间关闭、客户端插值）并校验格式。
+func normalizeSiteDSN(dsn string) (string, error) {
+	dsn = strings.TrimSpace(dsn)
+	if dsn == "" {
+		return "", errors.New("未配置 MySQL 连接串：请通过 -mysql-dsn 或环境变量 KITE_SITE_MYSQL_DSN 指定（如 user:pass@tcp(127.0.0.1:3306)/kite_site）")
 	}
-	path := filepath.Join(dataDir, "site.db")
-	db, err := sql.Open("sqlite", path)
+	cfg, err := mysql.ParseDSN(dsn)
+	if err != nil {
+		return "", fmt.Errorf("MySQL 连接串格式无效：%w", err)
+	}
+	if cfg.DBName == "" {
+		return "", errors.New("MySQL 连接串需要包含数据库名（如 /kite_site）")
+	}
+	if cfg.Params == nil {
+		cfg.Params = map[string]string{}
+	}
+	if _, ok := cfg.Params["charset"]; !ok {
+		cfg.Params["charset"] = "utf8mb4"
+	}
+	if _, ok := cfg.Params["collation"]; !ok && strings.EqualFold(cfg.Params["charset"], "utf8mb4") {
+		cfg.Params["collation"] = "utf8mb4_unicode_ci"
+	}
+	// 会话令牌 / 各种 Unix 秒均以整数处理，不需要驱动解析 time.Time。
+	cfg.ParseTime = false
+	cfg.InterpolateParams = true
+	cfg.MultiStatements = false
+	if cfg.Timeout == 0 {
+		cfg.Timeout = 5 * time.Second
+	}
+	return cfg.FormatDSN(), nil
+}
+
+func openSiteDB(dsn string) (*sql.DB, error) {
+	norm, err := normalizeSiteDSN(dsn)
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
-	for _, pragma := range []string{
-		"PRAGMA journal_mode=WAL",
-		"PRAGMA synchronous=NORMAL",
-		"PRAGMA busy_timeout=5000",
-		"PRAGMA foreign_keys=ON",
-	} {
-		if _, err := db.Exec(pragma); err != nil {
-			_ = db.Close()
-			return nil, fmt.Errorf("sqlite pragma %q: %w", pragma, err)
-		}
+	db, err := sql.Open("mysql", norm)
+	if err != nil {
+		return nil, fmt.Errorf("open mysql: %w", err)
 	}
-	if _, err := db.Exec(siteSchema); err != nil {
+	db.SetMaxOpenConns(20)
+	db.SetMaxIdleConns(8)
+	db.SetConnMaxLifetime(30 * time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if err := db.PingContext(ctx); err != nil {
 		_ = db.Close()
-		return nil, fmt.Errorf("init schema: %w", err)
+		return nil, fmt.Errorf("连接 MySQL 失败：%w", err)
+	}
+	for _, stmt := range siteschema.Statements {
+		stmt = strings.TrimSpace(stmt)
+		if stmt == "" {
+			continue
+		}
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("初始化 MySQL 表结构失败：%w", err)
+		}
 	}
 	return db, nil
 }

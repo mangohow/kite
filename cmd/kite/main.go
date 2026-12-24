@@ -238,6 +238,62 @@ func recentCommands(limit int) []Command {
 	return out
 }
 
+// frequentCommands 按 frecency 得分（使用次数 × 最近使用权重）返回启动器首页「常用」命令。
+// 与「最近使用」不同，频繁使用的命令会排在前面，而不仅看最后一次使用时间。
+func frequentCommands(limit int) []Command {
+	usageMu.Lock()
+	type entry struct {
+		id    string
+		last  int64
+		count int
+	}
+	var list []entry
+	for id, u := range usageData {
+		if u.Count > 0 {
+			list = append(list, entry{id, u.Last, u.Count})
+		}
+	}
+	usageMu.Unlock()
+	if len(list) == 0 {
+		return nil
+	}
+	now := time.Now()
+	score := func(e entry) float64 {
+		age := now.Sub(time.Unix(e.last, 0))
+		w := 1.0
+		switch {
+		case age < 24*time.Hour:
+			w = 3
+		case age < 7*24*time.Hour:
+			w = 2
+		}
+		return float64(e.count)*w + 1
+	}
+	sort.Slice(list, func(i, j int) bool {
+		si, sj := score(list[i]), score(list[j])
+		if si != sj {
+			return si > sj
+		}
+		if list[i].last != list[j].last {
+			return list[i].last > list[j].last
+		}
+		return list[i].id < list[j].id
+	})
+	out := make([]Command, 0, limit)
+	for _, k := range list {
+		c, ok := resolveCommandByID(k.id)
+		if !ok {
+			continue
+		}
+		c.Kind = "frequent"
+		out = append(out, c)
+		if len(out) >= limit {
+			break
+		}
+	}
+	return out
+}
+
 // pinnedCommands 按固定顺序返回启动器首页「已固定」的命令；已卸载 / 已删除的插件命令自动跳过。
 func pinnedCommands() []Command {
 	pinned := loadConfig().Pinned
@@ -363,9 +419,9 @@ func (Launcher) Search(query string) []Command {
 	q := strings.ToLower(raw)
 	out := make([]Command, 0, 24)
 
-	// 空查询：最近使用 → 已固定 → 内置命令 → 插件（前端按 kind 渲染为首页网格分区）
+	// 空查询：常用（frecency）→ 已固定 → 内置命令 → 插件（前端按 kind 渲染为首页网格分区）
 	if q == "" {
-		out = append(out, recentCommands(8)...)
+		out = append(out, frequentCommands(8)...)
 		out = append(out, pinnedCommands()...)
 		out = append(out, builtins...)
 		out = append(out, pluginCommands()...)
@@ -700,6 +756,7 @@ func main() {
 			showLauncher()
 		}
 		setupTray()
+		startClipboardWatcher()
 		time.AfterFunc(1200*time.Millisecond, notifyShortcutConflict)
 		// 开发辅助：KITE_AUTO_OPEN=<插件 id> 启动后自动打开该插件窗口（不弹启动器），便于插件调试与热更新验证。
 		if id := strings.TrimSpace(os.Getenv("KITE_AUTO_OPEN")); id != "" {

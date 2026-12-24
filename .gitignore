@@ -8,3 +8,6 @@ mygo_windows_*.syso
 !site/download/*.exe
 
 /site-data/
+
+update-keys/
+/site-data-mysql/

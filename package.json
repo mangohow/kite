@@ -11,7 +11,9 @@
     "dev:web": "vite",
     "build:web": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "e2e": "node scripts/e2e-smoke.mjs"
+    "e2e": "node scripts/e2e-smoke.mjs",
+    "e2e:launcher": "node scripts/e2e-launcher.mjs",
+    "perf:baseline": "node scripts/perf-baseline.mjs"
   },
   "dependencies": {
     "mygo-runtime": "^1.0.0-beta.13"

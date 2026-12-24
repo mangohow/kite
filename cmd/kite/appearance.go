@@ -17,8 +17,12 @@ import (
 // 变更时宿主直接调用 launcherWindow.SetOpacity 并用页面 Eval 实时刷新壁纸。
 
 const (
-	minLauncherOpacity = 0.30
-	maxWallpaperBytes  = 8 << 20
+	minLauncherOpacity      = 0.30
+	maxWallpaperBytes       = 8 << 20
+	maxWallpaperBlur        = 24.0
+	maxWallpaperDim         = 0.80
+	defaultWallpaperDim     = 0.44
+	defaultLauncherLanguage = "zh-CN"
 )
 
 var launcherWallpapers = map[string]bool{
@@ -42,6 +46,52 @@ func normalizeLauncherOpacity(v float64) float64 {
 		return 1
 	}
 	return math.Round(v*100) / 100
+}
+
+// normalizeLauncherTheme 归一化主题：light / dark，其余为 auto。
+func normalizeLauncherTheme(v string) string {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "light":
+		return "light"
+	case "dark":
+		return "dark"
+	default:
+		return "auto"
+	}
+}
+
+// normalizeWallpaperBlur 归一化壁纸模糊半径（0–24px）。
+func normalizeWallpaperBlur(v float64) float64 {
+	if math.IsNaN(v) || v < 0 {
+		return 0
+	}
+	if v > maxWallpaperBlur {
+		return maxWallpaperBlur
+	}
+	return math.Round(v)
+}
+
+// normalizeWallpaperDim 归一化壁纸压暗强度（0–0.8，缺省 0.44）。
+func normalizeWallpaperDim(v *float64) float64 {
+	if v == nil || math.IsNaN(*v) {
+		return defaultWallpaperDim
+	}
+	d := *v
+	if d < 0 {
+		return 0
+	}
+	if d > maxWallpaperDim {
+		return maxWallpaperDim
+	}
+	return math.Round(d*100) / 100
+}
+
+// normalizeLauncherLanguage 归一化界面语言：en 或 zh-CN。
+func normalizeLauncherLanguage(v string) string {
+	if strings.EqualFold(strings.TrimSpace(v), "en") {
+		return "en"
+	}
+	return defaultLauncherLanguage
 }
 
 func launcherWallpaperFile() string {
@@ -83,6 +133,10 @@ func launcherAppearancePayload() map[string]any {
 	out := map[string]any{
 		"opacity":   normalizeLauncherOpacity(cfg.LauncherOpacity),
 		"wallpaper": wp,
+		"theme":     normalizeLauncherTheme(cfg.LauncherTheme),
+		"blur":      normalizeWallpaperBlur(cfg.LauncherWallpaperBlur),
+		"dim":       normalizeWallpaperDim(cfg.LauncherWallpaperDim),
+		"language":  normalizeLauncherLanguage(cfg.LauncherLanguage),
 	}
 	if customURL != "" {
 		out["customUrl"] = customURL
@@ -145,6 +199,10 @@ func handleAppearance(w http.ResponseWriter, r *http.Request) {
 			Opacity       *float64 `json:"opacity"`
 			Wallpaper     *string  `json:"wallpaper"`
 			WallpaperData string   `json:"wallpaperData"`
+			Theme         *string  `json:"theme"`
+			Blur          *float64 `json:"blur"`
+			Dim           *float64 `json:"dim"`
+			Language      *string  `json:"language"`
 		}
 		if err := decodeBody(r, &in); err != nil {
 			writeErr(w, http.StatusBadRequest, err)
@@ -190,6 +248,46 @@ func handleAppearance(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
+		var theme *string
+		if in.Theme != nil {
+			rawTheme := strings.ToLower(strings.TrimSpace(*in.Theme))
+			if rawTheme != "" && rawTheme != "auto" && rawTheme != "light" && rawTheme != "dark" {
+				writeErr(w, http.StatusBadRequest, errors.New("主题仅支持 auto / light / dark"))
+				return
+			}
+			t := normalizeLauncherTheme(rawTheme)
+			theme = &t
+		}
+		var blur *float64
+		if in.Blur != nil {
+			v := *in.Blur
+			if math.IsNaN(v) || v < 0 || v > maxWallpaperBlur {
+				writeErr(w, http.StatusBadRequest, fmt.Errorf("壁纸模糊度需在 0 到 %d 像素之间", int(maxWallpaperBlur)))
+				return
+			}
+			n := normalizeWallpaperBlur(v)
+			blur = &n
+		}
+		var dim *float64
+		if in.Dim != nil {
+			v := *in.Dim
+			if math.IsNaN(v) || v < 0 || v > maxWallpaperDim {
+				writeErr(w, http.StatusBadRequest, fmt.Errorf("壁纸压暗强度需在 0%% 到 %d%% 之间", int(maxWallpaperDim*100)))
+				return
+			}
+			n := normalizeWallpaperDim(in.Dim)
+			dim = &n
+		}
+		var language *string
+		if in.Language != nil {
+			raw := strings.TrimSpace(*in.Language)
+			if raw != "zh-CN" && raw != "en" {
+				writeErr(w, http.StatusBadRequest, errors.New("语言仅支持 zh-CN 或 en"))
+				return
+			}
+			language = &raw
+		}
+
 		// 2) 落盘（自定义图片 + 配置）
 		if len(pendingImage) > 0 {
 			if err := writeLauncherWallpaper(pendingImage); err != nil {
@@ -203,6 +301,23 @@ func handleAppearance(w http.ResponseWriter, r *http.Request) {
 			}
 			if wallpaper != nil {
 				c.LauncherWallpaper = *wallpaper
+			}
+			if theme != nil {
+				if *theme == "auto" {
+					c.LauncherTheme = ""
+				} else {
+					c.LauncherTheme = *theme
+				}
+			}
+			if blur != nil {
+				c.LauncherWallpaperBlur = *blur
+			}
+			if dim != nil {
+				v := *dim
+				c.LauncherWallpaperDim = &v
+			}
+			if language != nil {
+				c.LauncherLanguage = *language
 			}
 		}); err != nil {
 			writeErr(w, http.StatusInternalServerError, err)
@@ -236,6 +351,15 @@ func launcherAppearanceInit() (opacity float64, backgroundColor string) {
 	backgroundColor = "light-dark(#f7f8fb, #101217)"
 	if strings.TrimSpace(cfg.LauncherWallpaper) != "" {
 		backgroundColor = "light-dark(#101217, #0b1120)"
+	}
+	switch normalizeLauncherTheme(cfg.LauncherTheme) {
+	case "light":
+		backgroundColor = "#f7f8fb"
+	case "dark":
+		backgroundColor = "#101217"
+		if strings.TrimSpace(cfg.LauncherWallpaper) != "" {
+			backgroundColor = "#0b1120"
+		}
 	}
 	return opacity, backgroundColor
 }

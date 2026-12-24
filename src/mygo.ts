@@ -26,6 +26,8 @@ export interface Command {
 export const Launcher = {
   /** Appearance 返回启动器外观设置（不透明度、壁纸与自定义壁纸 data URL），供前端初始化时读取。 */
   appearance: bind<[], string>("Launcher.Appearance", () => []),
+  /** CheckUpdate 供启动器前端（可选）直接检查更新。 */
+  checkUpdate: bind<[], string>("Launcher.CheckUpdate", () => []),
   /** ExecuteCommand 执行一条命令并返回 JSON 结果（成功时更新使用频率）。 */
   executeCommand: bind<[string, string], string>("Launcher.ExecuteCommand", (namespace: string, query: string) => [namespace, query]),
   /** Hide 让前端可以在按 Esc 时收起窗口。 */
@@ -48,6 +50,8 @@ export const Launcher = {
   startAuth: bind<[string], string>("Launcher.StartAuth", (service: string) => [service]),
   /** TogglePin 固定 / 取消固定启动器首页的一条命令，返回操作后是否处于固定状态。 */
   togglePin: bind<[string], boolean>("Launcher.TogglePin", (id: string) => [id]),
+  /** UpdateFeed 返回当前配置的自定义更新源（设置页展示用）。 */
+  updateFeed: bind<[], string>("Launcher.UpdateFeed", () => []),
 } as const;
 
 // ---- Events ----

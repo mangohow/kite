@@ -8,6 +8,21 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      # cmd/site 集成测试会为每个测试创建 / 删除独立数据库，需要带建库权限的 MySQL DSN
+      KITE_SITE_TEST_DSN: root:root@tcp(127.0.0.1:3306)/
     steps:
       - uses: actions/checkout@v4
 
@@ -60,3 +75,29 @@ jobs:
           KITE_BIN: ./kite
           CHROME_PATH: ${{ steps.setup-chrome.outputs.chrome-path }}
         run: node scripts/e2e-smoke.mjs
+
+  e2e-launcher:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Build frontend & kite.exe
+        run: |
+          bun install --frozen-lockfile
+          bun run build:web
+          New-Item -ItemType Directory -Force -Path build/windows-amd64 | Out-Null
+          go build -o build/windows-amd64/kite.exe ./cmd/kite
+
+      - name: Launcher window E2E (real WebView2 + CDP)
+        env:
+          KITE_BIN: build/windows-amd64/kite.exe
+        run: node scripts/e2e-launcher.mjs

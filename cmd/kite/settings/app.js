@@ -212,9 +212,68 @@ $("#btnReset").addEventListener("click", () => {
     const r = await api("/api/settings");
     renderCurrent(r.shortcut, r.notice);
     $("#version").textContent = r.version ? "v" + r.version : "";
+    $("#updateVersion").textContent = r.version ? "v" + r.version : "";
   } catch (e) {
     showMsg(e.message, "err");
   }
+})();
+
+// ---------- 软件更新（mygo.Updater） ----------
+const updateState = { version: "", available: false };
+function updateMsg(text, kind) {
+  const el = $("#updateMsg");
+  if (!text) { el.hidden = true; return; }
+  el.className = "msg " + (kind === "err" ? "err" : "ok");
+  el.textContent = text;
+  el.hidden = false;
+}
+$("#btnCheckUpdate").addEventListener("click", async () => {
+  const btn = $("#btnCheckUpdate");
+  btn.disabled = true;
+  updateMsg("正在检查更新…", "ok");
+  try {
+    const r = await api("/api/update/check");
+    if (r.current) $("#updateVersion").textContent = "v" + r.current;
+    if (!r.enabled) {
+      updateMsg(r.error || "当前构建未启用自动更新", "err");
+      return;
+    }
+    if (!r.ok) {
+      updateMsg("检查更新失败：" + (r.error || "未知错误"), "err");
+      return;
+    }
+    if (!r.available) {
+      $("#btnInstallUpdate").hidden = true;
+      updateMsg("已是最新版本 v" + r.current, "ok");
+      return;
+    }
+    updateState.version = r.version;
+    updateState.available = true;
+    $("#btnInstallUpdate").hidden = false;
+    $("#btnInstallUpdate").textContent = "下载并安装 v" + r.version;
+    updateMsg("发现新版本 v" + r.version + (r.date ? "（" + r.date + "）" : "") + (r.notes ? "\n" + r.notes : ""), "ok");
+  } catch (e) {
+    updateMsg("检查更新失败：" + e.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+});
+$("#btnInstallUpdate").addEventListener("click", async () => {
+  const btn = $("#btnInstallUpdate");
+  btn.disabled = true;
+  updateMsg("正在下载并安装更新，请稍候，不要关闭 Kite…", "ok");
+  try {
+    const r = await api("/api/update/install", {});
+    if (!r.ok) throw new Error(r.error || "安装失败");
+    updateMsg("更新 v" + r.version + " 已安装，正在重启 Kite…", "ok");
+  } catch (e) {
+    updateMsg("安装更新失败：" + e.message, "err");
+    btn.disabled = false;
+  }
+});
+(async () => {
+  const el = $("#updateVersion");
+  if (el && $("#version").textContent) el.textContent = $("#version").textContent;
 })();
 
 // ---------- 页签 ----------
@@ -455,7 +514,7 @@ $("#llmList").addEventListener("click", async (e) => {
 });
 
 // ---------- 外观：不透明度 + 壁纸 ----------
-const appearance = { opacity: 1, wallpaper: "", customUrl: "" };
+const appearance = { opacity: 1, wallpaper: "", customUrl: "", theme: "auto", blur: 0, dim: 0.44, language: "zh-CN" };
 let appearanceTimer = null;
 let appearanceMsgTimer = null;
 
@@ -481,9 +540,11 @@ function applyAppearanceState(data) {
   if (typeof data.opacity === "number") appearance.opacity = Math.min(1, Math.max(0.3, data.opacity));
   if (typeof data.wallpaper === "string") appearance.wallpaper = data.wallpaper;
   if (typeof data.customUrl === "string") appearance.customUrl = data.customUrl;
-  else if (data.customUrl === undefined && data.wallpaper !== "custom") {
-    // 保留已有自定义图；首次加载时后端会返回 customUrl（存在文件时）
-  }
+  if (typeof data.theme === "string") appearance.theme = data.theme === "light" || data.theme === "dark" ? data.theme : "auto";
+  if (typeof data.blur === "number") appearance.blur = Math.min(24, Math.max(0, Math.round(data.blur)));
+  if (typeof data.dim === "number") appearance.dim = Math.min(0.8, Math.max(0, data.dim));
+  if (typeof data.language === "string") appearance.language = data.language === "en" ? "en" : "zh-CN";
+  if (window.KiteI18n) window.KiteI18n.setLang(appearance.language);
   renderAppearance();
 }
 
@@ -499,16 +560,48 @@ function renderAppearance() {
   range.style.setProperty("--pct", Math.min(100, Math.max(0, frac)) + "%");
   $("#opacityValue").textContent = pct + "%";
 
+  // 主题分段 / 语言下拉
+  document.querySelectorAll("#themeSeg .seg-btn").forEach((b) => {
+    b.classList.toggle("active", (b.dataset.theme || "auto") === appearance.theme);
+  });
+  const langSel = $("#langSelect");
+  if (langSel && langSel.value !== appearance.language) langSel.value = appearance.language;
+
+  // 模糊度 / 压暗滑块
+  const blur = Math.min(24, Math.max(0, Math.round(appearance.blur || 0)));
+  const dimPct = Math.round(Math.min(0.8, Math.max(0, appearance.dim)) * 100);
+  const blurRange = $("#blurRange");
+  if (blurRange) {
+    blurRange.value = String(blur);
+    blurRange.style.setProperty("--pct", ((blur / 24) * 100).toFixed(1) + "%");
+    $("#blurValue").textContent = blur + "px";
+  }
+  const dimRange = $("#dimRange");
+  if (dimRange) {
+    dimRange.value = String(dimPct);
+    dimRange.style.setProperty("--pct", ((dimPct / 80) * 100).toFixed(1) + "%");
+    $("#dimValue").textContent = dimPct + "%";
+  }
+
   const preview = $("#wpPreview");
   const wp = appearance.wallpaper || "";
   const customUsable = wp === "custom" && !!appearance.customUrl;
   preview.dataset.wp = customUsable ? "custom" : wp === "custom" ? "" : wp;
+  preview.dataset.theme = appearance.theme || "auto";
+  preview.style.setProperty("--pv-dim", String(appearance.dim));
   $("#wpPreviewWindow").style.opacity = String(appearance.opacity);
   const bg = $("#wpPreviewBg");
   if (customUsable) {
     bg.style.backgroundImage = `url("${appearance.customUrl}")`;
   } else {
     bg.style.backgroundImage = "";
+  }
+  if (wp) {
+    bg.style.filter = blur > 0 ? `blur(${blur}px)` : "";
+    bg.style.transform = blur > 0 ? "scale(1.12)" : "";
+  } else {
+    bg.style.filter = "";
+    bg.style.transform = "";
   }
 
   for (const tile of document.querySelectorAll(".wp-tile")) {
@@ -557,6 +650,49 @@ $("#opacityRange").addEventListener("input", () => {
 $("#opacityRange").addEventListener("change", () => {
   clearTimeout(appearanceTimer);
   void saveAppearance({ opacity: appearance.opacity });
+});
+
+$("#themeSeg").addEventListener("click", (e) => {
+  const btn = e.target.closest(".seg-btn");
+  if (!btn) return;
+  const theme = btn.dataset.theme || "auto";
+  appearance.theme = theme === "light" || theme === "dark" ? theme : "auto";
+  renderAppearance();
+  void saveAppearance({ theme: appearance.theme });
+});
+
+$("#langSelect").addEventListener("change", (e) => {
+  const lang = e.target.value === "en" ? "en" : "zh-CN";
+  appearance.language = lang;
+  if (window.KiteI18n) window.KiteI18n.setLang(lang);
+  void saveAppearance({ language: lang });
+});
+
+function saveBlurDimDebounced(patch) {
+  clearTimeout(appearanceTimer);
+  appearanceTimer = setTimeout(() => void saveAppearance(patch), 160);
+}
+$("#blurRange").addEventListener("input", () => {
+  appearance.blur = Math.min(24, Math.max(0, Math.round(Number($("#blurRange").value) || 0)));
+  renderAppearance();
+  saveBlurDimDebounced({ blur: appearance.blur });
+});
+$("#blurRange").addEventListener("change", () => {
+  appearance.blur = Math.min(24, Math.max(0, Math.round(Number($("#blurRange").value) || 0)));
+  renderAppearance();
+  void saveAppearance({ blur: appearance.blur });
+});
+$("#dimRange").addEventListener("input", () => {
+  const pct = Math.min(80, Math.max(0, Math.round(Number($("#dimRange").value) || 0)));
+  appearance.dim = pct / 100;
+  renderAppearance();
+  saveBlurDimDebounced({ dim: appearance.dim });
+});
+$("#dimRange").addEventListener("change", () => {
+  const pct = Math.min(80, Math.max(0, Math.round(Number($("#dimRange").value) || 0)));
+  appearance.dim = pct / 100;
+  renderAppearance();
+  void saveAppearance({ dim: appearance.dim });
 });
 
 $("#wpGrid").addEventListener("click", (e) => {
@@ -625,8 +761,11 @@ $("#wpFile").addEventListener("change", async () => {
 $("#btnAppearanceReset").addEventListener("click", () => {
   appearance.opacity = 1;
   appearance.wallpaper = "";
+  appearance.theme = "auto";
+  appearance.blur = 0;
+  appearance.dim = 0.44;
   renderAppearance();
-  void saveAppearance({ opacity: 1, wallpaper: "" });
+  void saveAppearance({ opacity: 1, wallpaper: "", theme: "auto", blur: 0, dim: 0.44 });
 });
 
 // ---------- 文件搜索设置 ----------

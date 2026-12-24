@@ -107,6 +107,25 @@
             </div>
             <div id="msg" class="msg" hidden></div>
           </div>
+
+          <div class="card" style="margin-top: 16px">
+            <div class="card-head">
+              <div>
+                <h2>软件更新</h2>
+                <p>检查并安装经过 Ed25519 签名的官方新版本</p>
+              </div>
+              <div class="current">
+                <span class="current-label">当前版本</span>
+                <span class="keys" id="updateVersion">—</span>
+              </div>
+            </div>
+            <div class="input-row">
+              <button class="btn primary" id="btnCheckUpdate" type="button">检查更新</button>
+              <button class="btn" id="btnInstallUpdate" type="button" hidden>下载并安装更新</button>
+            </div>
+            <p class="hint" id="updateHint">发布构建会从签名更新源检查新版本；普通开发构建未启用自动更新。</p>
+            <div id="updateMsg" class="msg" hidden></div>
+          </div>
         </section>
 
         <!-- 外观 -->
@@ -143,9 +162,38 @@
             </div>
 
             <div class="setting-row">
+              <div class="sr-label"><b>主题</b><span>跟随系统或强制浅色 / 深色</span></div>
+              <div class="seg" id="themeSeg" role="group" aria-label="主题">
+                <button class="seg-btn active" type="button" data-theme="auto">跟随系统</button>
+                <button class="seg-btn" type="button" data-theme="light">浅色</button>
+                <button class="seg-btn" type="button" data-theme="dark">深色</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="sr-label"><b>界面语言</b><span>启动器与设置页</span></div>
+              <select id="langSelect" class="select" aria-label="界面语言">
+                <option value="zh-CN">简体中文</option>
+                <option value="en">English</option>
+              </select>
+            </div>
+
+            <div class="setting-row">
               <div class="sr-label"><b>不透明度</b><span>整个启动器窗口</span></div>
               <input type="range" id="opacityRange" min="30" max="100" step="1" value="100" aria-label="启动器不透明度" />
               <output id="opacityValue">100%</output>
+            </div>
+
+            <div class="setting-row">
+              <div class="sr-label"><b>壁纸模糊度</b><span>0–24 像素</span></div>
+              <input type="range" id="blurRange" min="0" max="24" step="1" value="0" aria-label="壁纸模糊度" />
+              <output id="blurValue">0px</output>
+            </div>
+
+            <div class="setting-row">
+              <div class="sr-label"><b>壁纸压暗</b><span>0–80%</span></div>
+              <input type="range" id="dimRange" min="0" max="80" step="1" value="44" aria-label="壁纸压暗" />
+              <output id="dimValue">44%</output>
             </div>
 
             <div class="setting-block">
@@ -355,6 +403,7 @@
       </main>
     </div>
 
+    <script src="i18n.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

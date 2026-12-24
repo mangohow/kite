@@ -40,6 +40,8 @@ type Config struct {
 	PublicURL     string // 对外可访问的站点根地址（用于 registry 绝对下载地址），留空按请求 Host 推断
 	AdminUser     string
 	AdminPassword string
+	// MySQLDSN 是官网数据存储的 MySQL 连接串（user:pass@tcp(host:3306)/kite_site?...）。
+	MySQLDSN string
 }
 
 type Server struct {
@@ -69,20 +71,22 @@ func defaultConfig() Config {
 		PublicURL:     strings.TrimSpace(os.Getenv("KITE_SITE_PUBLIC_URL")),
 		AdminUser:     strings.TrimSpace(os.Getenv("KITE_SITE_ADMIN_USER")),
 		AdminPassword: os.Getenv("KITE_SITE_ADMIN_PASSWORD"),
+		MySQLDSN:      strings.TrimSpace(os.Getenv("KITE_SITE_MYSQL_DSN")),
 	}
 }
 
 func main() {
 	def := defaultConfig()
 	addr := flag.String("addr", def.Addr, "监听地址（默认 127.0.0.1:8080，也可用 KITE_SITE_ADDR）")
-	dataDir := flag.String("data", def.DataDir, "数据目录（SQLite / 安装包 / 插件包 / 签名私钥）")
+	dataDir := flag.String("data", def.DataDir, "文件数据目录（安装包 / 插件包 / 图标 / 签名私钥）")
 	siteDir := flag.String("site", def.SiteDir, "静态官网目录（site/）")
 	publicURL := flag.String("public-url", def.PublicURL, "对外站点根地址（如 https://kite.example.com），用于市场 registry 绝对下载地址")
 	adminUser := flag.String("admin-user", def.AdminUser, "启动时创建 / 提权的管理员用户名（也可用 KITE_SITE_ADMIN_USER）")
 	adminPass := flag.String("admin-password", def.AdminPassword, "管理员初始密码（也可用 KITE_SITE_ADMIN_PASSWORD；已存在时不覆盖）")
+	mysqlDSN := flag.String("mysql-dsn", def.MySQLDSN, "MySQL 连接串（user:pass@tcp(host:3306)/kite_site?charset=utf8mb4，也可用 KITE_SITE_MYSQL_DSN）")
 	flag.Parse()
 
-	srv, err := NewServer(Config{Addr: *addr, DataDir: *dataDir, SiteDir: *siteDir, PublicURL: *publicURL, AdminUser: *adminUser, AdminPassword: *adminPass})
+	srv, err := NewServer(Config{Addr: *addr, DataDir: *dataDir, SiteDir: *siteDir, PublicURL: *publicURL, AdminUser: *adminUser, AdminPassword: *adminPass, MySQLDSN: *mysqlDSN})
 	if err != nil {
 		log.Fatalf("kite-site: init failed: %v", err)
 	}
@@ -93,7 +97,7 @@ func main() {
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	log.Printf("kite-site: listening on http://%s (site=%s data=%s)", srv.cfg.Addr, srv.cfg.SiteDir, srv.dataDir)
+	log.Printf("kite-site: listening on http://%s (site=%s data=%s storage=mysql)", srv.cfg.Addr, srv.cfg.SiteDir, srv.dataDir)
 	log.Printf("kite-site: market registry URL path /api/market/registry.json")
 	log.Printf("kite-site: market public key (Ed25519, base64) %s", base64.StdEncoding.EncodeToString(srv.pub))
 
@@ -118,11 +122,11 @@ func NewServer(cfg Config) (*Server, error) {
 	if cfg.SiteDir == "" {
 		cfg.SiteDir = "site"
 	}
-	db, err := openSiteDB(cfg.DataDir)
+	db, err := openSiteDB(cfg.MySQLDSN)
 	if err != nil {
 		return nil, err
 	}
-	for _, sub := range []string{"installers", "plugins", "icons", "tmp"} {
+	for _, sub := range []string{"installers", "plugins", "icons", "tmp", "updates"} {
 		if err := os.MkdirAll(filepath.Join(cfg.DataDir, sub), 0o755); err != nil {
 			_ = db.Close()
 			return nil, err
@@ -317,7 +321,7 @@ func (s *Server) apiMux() http.Handler {
 	h := func(pattern string, fn http.HandlerFunc) { mux.HandleFunc(pattern, fn) }
 
 	h("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "service": "kite-site", "version": "1.0.0"})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "service": "kite-site", "version": "1.0.0", "storage": "mysql"})
 	})
 
 	// 账号
@@ -361,6 +365,11 @@ func (s *Server) apiMux() http.Handler {
 	h("POST /api/admin/installers", s.handleAdminInstallerUpload)
 	h("POST /api/admin/installers/{id}/current", s.handleAdminInstallerSetCurrent)
 	h("DELETE /api/admin/installers/{id}", s.handleAdminInstallerDelete)
+
+	// 自动更新文件（MyGo updater 签名包托管）
+	h("GET /api/updates/{name}", s.handleUpdateFile)
+	h("GET /api/admin/updates", s.handleAdminUpdatesList)
+	h("POST /api/admin/updates", s.handleAdminUpdateUpload)
 
 	// 管理员：用户 / 审计
 	h("GET /api/admin/users", s.handleAdminUsers)

@@ -494,3 +494,15 @@ main { flex: 1; min-height: 0; overflow: auto; padding: 24px 26px 24px 16px; }
   .sched-item { flex-direction: column; }
   .sched-actions { max-width: none; justify-content: flex-start; }
 }
+
+
+/* ---------- 主题分段、语言下拉与新增外观滑块 ---------- */
+.setting-row .seg { display: inline-flex; gap: 3px; padding: 3px; border-radius: 10px; background: var(--surface-2, #f1f3f8); border: 1px solid var(--border, #e3e7f0); grid-column: 2 / span 2; width: fit-content; }
+.seg-btn { height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; font: inherit; font-size: 12px; font-weight: 600; color: var(--muted, #6b7486); cursor: pointer; white-space: nowrap; transition: background 0.15s, color 0.15s; }
+.seg-btn:hover { color: var(--fg, #14161c); }
+.seg-btn.active { background: #fff; color: var(--fg, #14161c); box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12); }
+.setting-row .select { grid-column: 2 / span 2; justify-self: start; height: 32px; padding: 0 28px 0 10px; border-radius: 9px; border: 1px solid var(--border, #e3e7f0); background: #fff; color: var(--fg, #14161c); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; outline: none; }
+.setting-row .select:focus { border-color: var(--accent, #4f6bfe); box-shadow: 0 0 0 3px rgba(79, 107, 254, 0.14); }
+.wp-preview:not([data-wp=""]) .wp-window-bg::after { background: rgba(7, 11, 20, var(--pv-dim, 0.44)); }
+.wp-preview[data-theme="light"] { background: #e7ecf6; }
+.wp-preview[data-theme="dark"] { background: #0d1220; }

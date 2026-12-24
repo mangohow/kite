@@ -1,0 +1,93 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to release (e.g. v0.17.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Prepare update signing key
+        shell: bash
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          if [ -z "$MYGO_UPDATER_PRIVATE_KEY" ]; then
+            echo "缺少仓库 Secret MYGO_UPDATER_PRIVATE_KEY（由 mygo keygen 生成的 Ed25519 更新私钥）" >&2
+            exit 1
+          fi
+          mkdir -p update-keys
+          printf '%s' "$MYGO_UPDATER_PRIVATE_KEY" > update-keys/mygo-update.key
+
+      - name: Optional Windows code signing certificate
+        shell: bash
+        env:
+          WIN_CERT_BASE64: ${{ secrets.KITE_WIN_CERT_BASE64 }}
+        run: |
+          if [ -n "$WIN_CERT_BASE64" ]; then
+            mkdir -p update-keys
+            printf '%s' "$WIN_CERT_BASE64" | base64 -d > update-keys/code-sign.pfx
+            echo "KITE_WIN_CERTIFICATE=update-keys/code-sign.pfx" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build app, installer and signed updates
+        shell: bash
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+          MYGO_WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.MYGO_WINDOWS_CERTIFICATE_PASSWORD }}
+          KITE_BUILD_UPDATES: "1"
+          KITE_UPDATE_URL: ${{ vars.KITE_UPDATE_URL || 'https://kite.example.com/updates' }}
+        run: ./node_modules/.bin/mygo build
+
+      - name: Inspect artifacts
+        shell: bash
+        run: |
+          ls -la build/windows-amd64
+          head -c 500 build/windows-amd64/update-windows-amd64.json; echo
+
+      - name: Create GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          gh release create "$TAG" \
+            build/windows-amd64/kite-setup-*.exe \
+            build/windows-amd64/update-windows-amd64.json \
+            build/windows-amd64/kite-*-windows-amd64.tar.gz \
+            build/SHA256SUMS \
+            --title "Kite ${TAG#v}" --generate-notes
+
+      - name: Publish to official website (optional)
+        if: ${{ vars.KITE_SITE_URL != '' }}
+        shell: bash
+        env:
+          SITE_URL: ${{ vars.KITE_SITE_URL }}
+          ADMIN_USER: ${{ vars.KITE_SITE_ADMIN_USER || 'admin' }}
+          ADMIN_PASSWORD: ${{ secrets.KITE_SITE_ADMIN_PASSWORD }}
+        run: bash scripts/publish-updates.sh build/windows-amd64
