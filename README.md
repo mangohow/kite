@@ -504,3 +504,9 @@ go test -run TestLive -v .
 ```sh
 WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--no-sandbox" bun run dev
 ```
+
+## 许可证
+
+本项目采用 [MIT License](./LICENSE) 开源，Copyright (c) 2026 Kite contributors。
+
+内嵌或随附的第三方组件（如官方便携版 Everything）遵循各自的许可证，详见对应目录中的许可文件。
