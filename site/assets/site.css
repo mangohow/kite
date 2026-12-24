@@ -843,7 +843,7 @@ body.home .site-head .nav.open a:hover { background: var(--surface-2); }
 .frame .bar i:nth-child(2) { background: #febc2e; }
 .frame .bar i:nth-child(3) { background: #28c840; }
 .frame .bar span { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--faint); padding-right: 4px; }
-.frame img { border-radius: 10px; width: 100%; border: 1px solid rgba(13, 18, 32, 0.06); }
+.frame img { border-radius: 10px; width: 100%; height: auto; border: 1px solid rgba(13, 18, 32, 0.06); }
 
 /* 双截图小展台 */
 .duo {
