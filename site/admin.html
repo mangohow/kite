@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>管理后台 — Kite</title>
+    <meta name="description" content="Kite 官网管理后台：审核用户提交的插件版本（通过 / 拒绝 / 撤回 / 恢复）、上传安装包并设置当前下载版本、管理用户与查看操作审计。" />
+    <meta name="theme-color" content="#080b14" />
+    <link rel="icon" type="image/png" href="assets/icon.png" />
+    <link rel="stylesheet" href="assets/site.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="kiteLogo" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#5b8cff" />
+          <stop offset="1" stop-color="#8a5cff" />
+        </linearGradient>
+      </defs>
+    </svg>
+
+    <header class="site-head">
+      <div class="container head-in">
+        <a class="brand" href="index.html" aria-label="Kite 首页">
+          <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="url(#kiteLogo)" /><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="7" /></svg>
+          Kite <small>Windows</small>
+        </a>
+        <button class="nav-toggle" type="button" aria-label="打开导航菜单" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+        </button>
+        <nav class="nav" aria-label="主导航">
+          <a href="index.html">首页</a>
+          <a href="market.html">插件应用市场</a>
+          <a href="docs.html">使用文档</a>
+          <a href="dev.html">开发者文档</a>
+          <a href="packaging.html">打包规范</a>
+        </nav>
+        <div class="head-actions">
+          <div class="auth-slot" id="authSlot"></div>
+          <a class="btn btn-primary btn-sm" href="index.html#download">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" /></svg>
+            下载
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <section class="page-hero">
+      <div class="container">
+        <div class="crumb"><a href="index.html">首页</a><span class="sep">/</span><a href="account.html">账号中心</a><span class="sep">/</span><span>管理后台</span></div>
+        <h1>管理后台</h1>
+        <p class="lead">审核普通用户提交的插件版本、签名发布到插件市场，上传并切换官网下载的 Kite 安装包，管理账号与查看操作记录。</p>
+        <div class="hero-chips">
+          <span>仅管理员可访问</span>
+          <span>插件版本审核</span>
+          <span>安装包版本</span>
+          <span>用户与审计</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" style="padding: 42px 0 96px">
+      <div class="container">
+        <div class="panel admin-guard" id="adminGuard">
+          <h2 id="guardTitle">正在检查管理员权限…</h2>
+          <p id="guardText">请稍候。</p>
+          <a class="btn btn-primary btn-sm" id="guardLink" href="account.html" hidden>去登录账号</a>
+        </div>
+
+        <div id="adminContent" hidden>
+          <div class="stat-grid" id="statGrid"></div>
+
+          <div class="admin-tabs" role="tablist" aria-label="后台分区">
+            <button class="admin-tab active" type="button" data-tab="review">审核队列 <span class="cnt zero" id="cntPending">0</span></button>
+            <button class="admin-tab" type="button" data-tab="plugins">插件与版本</button>
+            <button class="admin-tab" type="button" data-tab="installers">安装包管理</button>
+            <button class="admin-tab" type="button" data-tab="users">用户管理</button>
+            <button class="admin-tab" type="button" data-tab="system">市场配置与审计</button>
+          </div>
+
+          <div class="admin-pane" id="pane-review">
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>待审核插件版本</h2>
+                  <p>普通用户上传的版本都在这里等待处理：通过后会生成 Ed25519 签名并公开到插件市场；拒绝时请填写原因，作者可以在账号中心看到。</p>
+                </div>
+                <button class="btn btn-ghost btn-sm" type="button" data-reload="all">刷新数据</button>
+              </div>
+              <div class="review-list" id="reviewList"></div>
+              <div class="empty-hint" id="reviewEmpty" hidden><b>审核队列已清空</b>当前没有待处理的插件版本。</div>
+            </div>
+          </div>
+
+          <div class="admin-pane" id="pane-plugins" hidden>
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>全部插件与版本</h2>
+                  <p>查看每个插件的全部已提交版本、审核状态与下载量；已发布的版本可以「撤回」（不再出现在市场与 registry，可恢复）。</p>
+                </div>
+                <button class="btn btn-ghost btn-sm" type="button" data-reload="plugins">刷新插件</button>
+              </div>
+              <div class="my-plugins" id="adminPlugins"></div>
+              <div class="empty-hint" id="adminPluginsEmpty" hidden><b>还没有插件</b>用户上传插件后会出现在这里。</div>
+            </div>
+          </div>
+
+          <div class="admin-pane" id="pane-installers" hidden>
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>上传新的 Kite 安装包</h2>
+                  <p>上传后首页「下载」区和下载按钮会自动指向当前版本；支持 .exe / .msi / .zip，单个文件上限 600 MB。</p>
+                </div>
+              </div>
+              <form id="installerForm" novalidate>
+                <div class="form-row">
+                  <div class="field">
+                    <label for="instVersion">版本号</label>
+                    <input class="input" id="instVersion" placeholder="如 0.16.3" required />
+                    <span class="hint">语义化版本 x.y.z，同一版本号只能上传一次。</span>
+                  </div>
+                  <div class="field">
+                    <label for="instFile">安装包文件</label>
+                    <input class="input" id="instFile" type="file" accept=".exe,.msi,.zip" required />
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="instNotes">更新说明 <span class="muted">（可选）</span></label>
+                  <textarea class="textarea" id="instNotes" maxlength="2000" placeholder="这个版本带来了什么变化？"></textarea>
+                </div>
+                <label style="display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text-2); margin-bottom: 14px">
+                  <input id="instCurrent" type="checkbox" checked /> 上传后设为首页当前下载版本
+                </label>
+                <div>
+                  <button class="btn btn-primary btn-sm" id="btnInstaller" type="submit">上传安装包</button>
+                </div>
+                <p class="form-msg" id="instMsg"></p>
+              </form>
+            </div>
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>安装包版本</h2>
+                  <p>当前版本会显示在首页 Hero 与下载区；删除当前版本时自动切换到剩余的最新版本。</p>
+                </div>
+                <button class="btn btn-ghost btn-sm" type="button" data-reload="installers">刷新安装包</button>
+              </div>
+              <div class="table-scroll">
+                <table class="table-simple">
+                  <thead><tr><th>版本</th><th>文件名</th><th>大小</th><th>SHA-256</th><th>下载</th><th>上传者</th><th>上传时间</th><th>操作</th></tr></thead>
+                  <tbody id="installersBody"></tbody>
+                </table>
+              </div>
+              <div class="empty-hint" id="installersEmpty" hidden style="margin-top: 14px"><b>还没有安装包</b>在上方上传第一个 Kite 安装包。</div>
+            </div>
+          </div>
+
+          <div class="admin-pane" id="pane-users" hidden>
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>用户管理</h2>
+                  <p>账号分为普通用户与管理员；普通用户上传插件后必须经管理员审核才能发布。停用账号会立刻让该用户所有登录会话失效。</p>
+                </div>
+                <button class="btn btn-ghost btn-sm" type="button" data-reload="users">刷新用户</button>
+              </div>
+              <div class="table-scroll">
+                <table class="table-simple">
+                  <thead><tr><th>ID</th><th>用户名 / 显示名</th><th>邮箱</th><th>角色</th><th>状态</th><th>插件数</th><th>注册时间</th><th>操作</th></tr></thead>
+                  <tbody id="usersBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="admin-pane" id="pane-system" hidden>
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>官方插件市场地址与公钥</h2>
+                  <p>把这两项填入 Kite 客户端「插件管理 → 插件市场」并保存，即可刷新、安装、更新官网已审核发布的插件。</p>
+                </div>
+              </div>
+              <div class="kv-box">
+                <div class="kv-row">
+                  <b>registry.json 地址</b>
+                  <code id="registryUrl">—</code>
+                  <button class="btn btn-ghost btn-xs" type="button" data-copy-target="registryUrl">复制</button>
+                </div>
+                <div class="kv-row">
+                  <b>发布者签名公钥</b>
+                  <code id="publicKey">—</code>
+                  <button class="btn btn-ghost btn-xs" type="button" data-copy-target="publicKey">复制</button>
+                </div>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>最近操作记录</h2>
+                  <p>审核、安装包与用户管理等关键操作都会记录在这里。</p>
+                </div>
+                <button class="btn btn-ghost btn-sm" type="button" data-reload="audit">刷新记录</button>
+              </div>
+              <div class="table-scroll">
+                <table class="table-simple">
+                  <thead><tr><th>时间</th><th>操作者</th><th>动作</th><th>对象</th><th>说明</th></tr></thead>
+                  <tbody id="auditBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="site-foot">
+      <div class="container">
+        <div class="foot-grid">
+          <div class="foot-brand">
+            <a class="brand" href="index.html">
+              <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="url(#kiteLogo)" /><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="7" /></svg>
+              Kite <small>Windows</small>
+            </a>
+            <p>为 Windows 打造的极速启动器与插件平台。纯 Go、无 cgo，使用 MyGo 构建；数据默认留在本机。</p>
+          </div>
+          <div class="foot-col">
+            <h4>产品</h4>
+            <ul>
+              <li><a href="index.html">首页</a></li>
+              <li><a href="index.html#download">下载安装包</a></li>
+              <li><a href="market.html">插件应用市场</a></li>
+              <li><a href="account.html">账号中心</a></li>
+            </ul>
+          </div>
+          <div class="foot-col">
+            <h4>文档</h4>
+            <ul>
+              <li><a href="docs.html">使用文档</a></li>
+              <li><a href="dev.html">开发者文档</a></li>
+              <li><a href="packaging.html">插件打包规范</a></li>
+              <li><a href="packaging.html#submit">提交与审核流程</a></li>
+            </ul>
+          </div>
+          <div class="foot-col">
+            <h4>出厂插件</h4>
+            <ul>
+              <li><a href="docs.html#notes">备忘录</a></li>
+              <li><a href="docs.html#json">JSON 编辑器</a></li>
+              <li><a href="docs.html#mysql">MySQL</a></li>
+              <li><a href="docs.html#redis">Redis</a></li>
+              <li><a href="docs.html#docker">Docker</a></li>
+              <li><a href="docs.html#gitlab">GitLab</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="foot-bottom">
+          <span>© <span data-year>2026</span> Kite · 使用 Go 与 MyGo 构建</span>
+          <span>当前版本 v0.16.2 · Windows x64</span>
+        </div>
+      </div>
+    </footer>
+
+    <script src="assets/site.js"></script>
+    <script src="assets/admin.js"></script>
+  </body>
+</html>

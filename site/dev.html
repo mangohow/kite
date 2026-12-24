@@ -33,8 +33,10 @@
           <a href="market.html">插件应用市场</a>
           <a href="docs.html">使用文档</a>
           <a href="dev.html" class="active">开发者文档</a>
+          <a href="packaging.html">打包规范</a>
         </nav>
         <div class="head-actions">
+          <div class="auth-slot" id="authSlot"></div>
           <a class="btn btn-primary btn-sm" href="index.html#download">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" /></svg>
             下载
@@ -434,6 +436,10 @@ utools.onScheduleTrigger(async ({ code, payload }) =&gt; {
 
         <h2 id="publish">打包与发布到市场</h2>
         <p>插件市场是纯静态分发：一份 <code>registry.json</code> 加上各个插件 zip 包，放到任何 HTTPS 静态托管即可。每个市场条目必须强制签名。</p>
+        <div class="callout">
+          <svg class="co-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8h.01M11 12h1v4h1" /></svg>
+          <p>不想自己托管市场？可以把单个插件包上传到 Kite 官网的<strong>账号中心</strong>，由管理员审核通过后由官网签名发布；zip 结构、<code>plugin.json</code> 字段与校验规则见<a href="packaging.html">插件打包规范</a>，单插件打包工具为 <code>go run ./cmd/pluginpack</code>。</p>
+        </div>
         <h3>1. 生成签名密钥（只需一次）</h3>
         <div class="code-block">
           <div class="code-bar"><span>终端</span></div>
@@ -544,6 +550,7 @@ KITE_BIN="build/windows-amd64/kite.exe" node scripts/e2e-smoke.mjs</code></pre>
               <li><a href="index.html#features">核心特性</a></li>
               <li><a href="index.html#download">下载安装包</a></li>
               <li><a href="market.html">插件应用市场</a></li>
+              <li><a href="account.html">账号中心</a></li>
             </ul>
           </div>
           <div class="foot-col">
@@ -551,6 +558,7 @@ KITE_BIN="build/windows-amd64/kite.exe" node scripts/e2e-smoke.mjs</code></pre>
             <ul>
               <li><a href="docs.html">使用文档</a></li>
               <li><a href="dev.html">开发者文档</a></li>
+              <li><a href="packaging.html">插件打包规范</a></li>
               <li><a href="dev.html#command-list">命令结果列表协议</a></li>
               <li><a href="dev.html#publish">发布插件到市场</a></li>
             </ul>

@@ -285,6 +285,15 @@ go run ./cmd/kitesign sign -key <PRIVATE_KEY> -id my-plugin -version 0.1.0 -sha2
 - **宿主能力 scope**（MySQL、Redis、Docker、GitLab）：协议客户端位于宿主，按权限 scope 通用鉴权、不绑定插件 id；GitLab OAuth 服务从已安装、已授权且声明 `auth + gitlab` 权限的插件读取设置（优先 id `gitlab`，否则按 id 排序），换 id 的社区 fork 同样可用；启动器插件图标也按权限 scope 选择。
 - **来源保护**：从市场（`market`）或上传（`upload`）安装的版本即使比内置版本旧，启动时的内置插件同步也不会覆盖它；市场来源的插件回滚后继续保持 `market` 标记，便于后续从市场更新。
 
+#### 发布到 Kite 官网官方市场（可选）
+
+仓库自带官网后端 `cmd/site`（`site/account.html` 账号中心、`site/admin.html` 管理后台）。作者不需要自己托管 registry，也可以走审核发布流程：
+
+1. 用 `go run ./cmd/pluginpack -dir ./my-plugin -out ./dist` 打包（与后端上传使用同一套 `internal/pluginpkg` 校验规则：zip 根目录必须有 `plugin.json` 与 `index.html`、禁止隐藏文件 / 路径穿越 / 符号链接、zip ≤ 60 MB 等；`plugin.json` 建议声明 `minAppVersion`，可选 `category`）。
+2. 在官网注册普通账号，登录「账号中心」上传 zip 并填写更新说明 → 版本进入 `pending`。
+3. 管理员在「管理后台 → 审核队列」通过（生成 Ed25519 签名并公开）或拒绝（附原因）→ 已发布版本还可撤回 / 恢复；作者可在账号中心查看状态、拒绝原因、下载或删除待审 / 被拒版本。
+4. 通过后出现在官网 `/api/market/plugins` 与 `/api/market/registry.json`；把 `/api/market/registry.json` 与 `/api/market/public-key` 返回的 `publicKey` 填进 Kite「插件市场」即可安装 / 更新。完整规范见官网 `packaging.html` 与 `README.md` 的「官网后端」「插件打包」章节。
+
 ## 本地开发技巧
 
 - 从零开始：`kite plugin new my-plugin` 生成骨架，再「插件管理 → 本地开发绑定」指向源码目录。

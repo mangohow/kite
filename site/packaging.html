@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>插件打包规范 — Kite</title>
+    <meta name="description" content="Kite 插件打包规范：插件 zip 的目录结构、plugin.json 字段、校验规则与大小限制、pluginpack 打包命令、语义化版本管理、官网提交审核流程，以及 Ed25519 签名 registry.json 的格式。" />
+    <meta name="theme-color" content="#080b14" />
+    <link rel="icon" type="image/png" href="assets/icon.png" />
+    <link rel="stylesheet" href="assets/site.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="kiteLogo" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#5b8cff" />
+          <stop offset="1" stop-color="#8a5cff" />
+        </linearGradient>
+      </defs>
+    </svg>
+
+    <header class="site-head">
+      <div class="container head-in">
+        <a class="brand" href="index.html" aria-label="Kite 首页">
+          <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="url(#kiteLogo)" /><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="7" /></svg>
+          Kite <small>Windows</small>
+        </a>
+        <button class="nav-toggle" type="button" aria-label="打开导航菜单" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+        </button>
+        <nav class="nav" aria-label="主导航">
+          <a href="index.html">首页</a>
+          <a href="market.html">插件应用市场</a>
+          <a href="docs.html">使用文档</a>
+          <a href="dev.html">开发者文档</a>
+          <a href="packaging.html" class="active">打包规范</a>
+        </nav>
+        <div class="head-actions">
+          <div class="auth-slot" id="authSlot"></div>
+          <a class="btn btn-primary btn-sm" href="index.html#download">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" /></svg>
+            下载
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <section class="page-hero">
+      <div class="container">
+        <div class="crumb"><a href="index.html">首页</a><span class="sep">/</span><span>插件打包规范</span></div>
+        <h1>插件打包规范</h1>
+        <p class="lead">从目录到插件市场：一个插件包就是插件目录的 zip。这里定义包结构、<code style="font-family: var(--mono)">plugin.json</code> 字段、校验规则、版本管理、提交审核与官方市场的签名 <code style="font-family: var(--mono)">registry.json</code>。</p>
+        <div class="hero-chips">
+          <span>zip 根目录即插件目录</span>
+          <span>最多 60 MB</span>
+          <span>语义化版本</span>
+          <span>管理员审核 + Ed25519 签名</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="container doc-layout">
+      <aside class="toc" aria-label="文档目录">
+        <h4>目录</h4>
+        <ul>
+          <li><a href="#overview">一页看懂</a></li>
+          <li><a href="#layout">包结构与示例</a></li>
+          <li><a href="#manifest">plugin.json 字段</a></li>
+          <li><a href="#rules">校验规则与限制</a></li>
+          <li><a href="#package">打包命令</a></li>
+          <li><a href="#versioning">版本管理</a></li>
+          <li><a href="#submit">提交与审核流程</a></li>
+          <li><a href="#registry">签名与 registry.json</a></li>
+          <li><a href="#kite">在 Kite 中接入官方市场</a></li>
+          <li><a href="#security">安全与边界</a></li>
+        </ul>
+        <div class="toc-group">
+          <div class="toc-links">
+            <a href="account.html">账号中心 · 上传插件 →</a>
+            <a href="admin.html">管理后台 · 审核队列 →</a>
+            <a href="market.html">插件应用市场 →</a>
+            <a href="dev.html">开发者文档 →</a>
+          </div>
+        </div>
+      </aside>
+
+      <article class="prose">
+        <h2 id="overview">一页看懂</h2>
+        <div class="pack-steps">
+          <div class="pack-step"><b class="num">1</b><h4>写 plugin.json</h4><p>在插件目录根放 <code>plugin.json</code> 与 <code>index.html</code>，声明 id、name、version、权限等。</p></div>
+          <div class="pack-step"><b class="num">2</b><h4>打包成 zip</h4><p>运行 <code>go run ./cmd/pluginpack -dir ./my-plugin -out ./dist</code>，生成 <code>&lt;id&gt;-&lt;version&gt;.zip</code>。</p></div>
+          <div class="pack-step"><b class="num">3</b><h4>提交审核</h4><p>登录官网「账号中心」上传 zip 与更新说明，版本进入 <code>pending</code> 等待管理员审核。</p></div>
+          <div class="pack-step"><b class="num">4</b><h4>审核通过发布</h4><p>管理员通过后生成 Ed25519 签名并公开到插件市场与 <code>registry.json</code>。</p></div>
+        </div>
+        <div class="callout">
+          <svg class="co-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8h.01M11 12h1v4h1" /></svg>
+          <p><strong>普通用户不能直接发布。</strong> 所有用户上传的版本都先进入待审核队列，必须由管理员在「管理后台 → 审核队列」通过后才会出现在插件市场和官方 <code>registry.json</code> 中；管理员也可以拒绝并填写原因，或撤回已发布版本。</p>
+        </div>
+
+        <h2 id="layout">包结构与示例</h2>
+        <p>插件 zip 的最外层<strong>直接就是插件目录的内容</strong>：<code>plugin.json</code> 与 <code>index.html</code> 必须位于 zip 根目录，不能再套一层文件夹。打包后的文件树示例：</p>
+        <pre class="tree">demo-plugin-1.2.0.zip
+├── plugin.json            # 必须：根目录清单
+├── index.html             # 必须：插件入口页
+├── app.js                 # 页面脚本（需放在本地文件，CSP 禁止内联脚本）
+├── style.css
+├── assets/
+│   ├── icon.png           # 可选：plugin.json 的 icon 指向的图标（≤ 128 KB）
+│   └── logo.webp
+└── vendor/                # 可选：随包离线依赖（如 CodeMirror / xterm.js）
+    └── lib.js</pre>
+        <p>后台目录结构对应如下：</p>
+        <pre class="tree">my-plugin/                 # 作者本地插件目录（即 -dir 参数）
+├── plugin.json
+├── index.html
+├── app.js
+├── style.css
+├── assets/icon.png
+└── vendor/lib.js</pre>
+        <p>常见错误：把整个 <code>my-plugin/</code> 文件夹压进 zip（导致 <code>my-plugin/plugin.json</code> 不在根目录）、把 <code>node_modules</code> 或隐藏文件（如 <code>.env</code>、<code>.git</code>、<code>.DS_Store</code>）打进去、声明了 <code>icon</code> 但文件不存在。官网后端会直接拒绝这些包并给出具体原因。</p>
+
+        <h2 id="manifest">plugin.json 字段</h2>
+        <p><code>plugin.json</code> 位于包根目录，必须是 JSON 对象，UTF-8 编码且不超过 1 MB。官方市场读取以下字段，其余字段（<code>commands</code>、<code>registryCommands</code>、<code>settings</code> 等）会原样保留并交给 Kite 客户端读取：</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>字段</th><th>必填</th><th>规则与说明</th></tr></thead>
+            <tbody>
+              <tr><td><code>id</code></td><td>是</td><td>小写字母 / 数字 / <code>.</code> <code>_</code> <code>-</code>，以字母或数字开头，最长 64；同时是插件目录名、市场唯一标识与数据隔离键。首次上传后该 id 归上传者所有，其他账号不能占用。</td></tr>
+              <tr><td><code>name</code></td><td>是</td><td>显示名称，1–100 个字符。</td></tr>
+              <tr><td><code>version</code></td><td>是</td><td>语义化版本 <code>x.y.z</code>，可带预发布 / 构建后缀（如 <code>1.2.0-beta.1</code>）；同一插件内版本号唯一，采用后不能复用。</td></tr>
+              <tr><td><code>description</code></td><td>否</td><td>一句话简介，≤ 2000 字符，展示在账号中心与市场卡片。</td></tr>
+              <tr><td><code>author</code></td><td>否</td><td>作者名，≤ 100 字符；留空时市场显示上传者账号的显示名。</td></tr>
+              <tr><td><code>homepage</code></td><td>否</td><td>插件主页 / 文档，必须是 <code>http://</code> 或 <code>https://</code> 开头的完整地址，≤ 500 字符。</td></tr>
+              <tr><td><code>icon</code></td><td>否</td><td>包内相对路径（如 <code>assets/icon.png</code>），仅支持 <code>svg / png / jpg / jpeg / webp</code>，文件必须存在且 ≤ 128 KB。PNG / JPEG / WebP 会作为网站在市场卡片上的图标展示（会校验文件头）；SVG 只在 Kite 客户端使用。</td></tr>
+              <tr><td><code>permissions</code></td><td>否</td><td>字符串数组，每项匹配 <code>^[a-z0-9][a-z0-9._-]{0,31}$</code>，最多 32 项、自动去重。常见：<code>storage</code>、<code>clipboard</code>、<code>commands</code>、<code>notification</code>、<code>shell</code>、<code>dialog</code>、<code>schedule</code>、<code>llm</code>、<code>mysql</code>、<code>redis</code>、<code>docker</code>、<code>gitlab</code>、<code>auth</code>。Kite 首次打开插件时逐项征得用户同意。</td></tr>
+              <tr><td><code>minAppVersion</code></td><td>建议</td><td>要求的最低 Kite 版本（<code>x.y.z</code>，如 <code>0.16.0</code>）。市场条目会携带该字段；低于它的客户端会提示不兼容并禁止安装。通过官网市场发布时<strong>请务必声明</strong>。</td></tr>
+              <tr><td><code>category</code></td><td>否</td><td>官网市场分类，建议 <code>dev</code>（开发工具）/ <code>efficiency</code>（效率工具）/ <code>integration</code>（扩展集成）/ <code>other</code>；仅小写字母、数字、下划线、连字符，最长 25。Kite 客户端忽略此字段。</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="code-block">
+          <div class="code-bar"><span>plugin.json 示例</span></div>
+          <pre><code>{
+  "id": "demo-plugin",
+  "name": "演示插件",
+  "version": "1.2.0",
+  "description": "一句话说明这个插件能做什么",
+  "author": "你的名字",
+  "homepage": "https://example.com/demo-plugin",
+  "icon": "assets/icon.png",
+  "category": "efficiency",
+  "minAppVersion": "0.16.0",
+  "permissions": ["storage", "clipboard", "commands"],
+  "commands": [
+    { "id": "open", "title": "演示插件", "subtitle": "一句小字", "keywords": "demo 演示" }
+  ],
+  "registryCommands": [
+    { "namespace": "demo", "label": "演示插件命令", "hint": "输入关键词", "keywords": ["demo"] }
+  ]
+}</code></pre>
+        </div>
+
+        <h2 id="rules">校验规则与限制</h2>
+        <p>打包工具（<code>pluginpack</code>）与官网后台上传使用<strong>同一套校验规则</strong>（实现在 <code>internal/pluginpkg</code>），本地通过后上传一般不会因格式被拒：</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>项目</th><th>限制 / 规则</th></tr></thead>
+            <tbody>
+              <tr><td>zip 文件大小</td><td>≤ <strong>60 MB</strong>（与 Kite 客户端市场下载上限一致）</td></tr>
+              <tr><td>单个文件解压后</td><td>≤ 64 MB；<code>plugin.json</code> ≤ 1 MB；图标 ≤ 128 KB</td></tr>
+              <tr><td>整包解压总量</td><td>≤ 200 MB；文件条目 ≤ 5000 个</td></tr>
+              <tr><td>必须存在的文件</td><td>根目录 <code>plugin.json</code> 与 <code>index.html</code></td></tr>
+              <tr><td>路径安全</td><td>只允许 <code>/</code> 分隔的相对路径；拒绝绝对路径、盘符（<code>:</code>）、<code>..</code>、<code>.</code>、空片段、反斜杠、NUL、重复条目（zip-slip 防护）</td></tr>
+              <tr><td>隐藏文件</td><td>不允许任何以 <code>.</code> 开头的文件或目录（如 <code>.env</code>、<code>.git</code>、<code>.DS_Store</code>）；<code>.install.json</code> 由宿主记录，不允许打进包</td></tr>
+              <tr><td>条目类型与压缩</td><td>仅普通文件；拒绝符号链接 / 特殊文件、加密条目；仅支持 Store 与 Deflate</td></tr>
+              <tr><td>图标一致性</td><td><code>plugin.json</code> 声明了 <code>icon</code> 时文件必须存在且扩展名合法；位图会校验文件头（PNG / JPEG / WebP）</td></tr>
+              <tr><td>清单与版本</td><td>按上表校验字段；同一插件 id 下版本号不能重复；已存在插件仅所有者可继续上传新版本</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout warn">
+          <svg class="co-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z" /><path d="M12 10v4.5M12 17.5h.01" /></svg>
+          <p>页面脚本同样受 Kite 插件的安全约束：脚本必须放在本地 <code>.js</code> 文件里，不能内联 <code>&lt;script&gt;</code>、<code>onclick=</code> 或引用 CDN 资源；需要联网能力时请通过宿主权限 scope（如 <code>llm</code>）而不是页面直连。</p>
+        </div>
+
+        <h2 id="package">打包命令</h2>
+        <p>仓库自带单插件打包工具 <code>cmd/pluginpack</code>，会先校验目录与清单，再把内容直接放到 zip 根目录：</p>
+        <div class="code-block">
+          <div class="code-bar"><span>终端</span></div>
+          <pre><code># 在插件目录中：打包到 dist/demo-plugin-1.2.0.zip
+go run ./cmd/pluginpack -dir ./demo-plugin -out ./dist
+
+# 也可以指定完整输出文件，或输出 JSON 供脚本读取
+go run ./cmd/pluginpack -dir ./demo-plugin -out ./dist/demo-plugin-1.2.0.zip
+go run ./cmd/pluginpack -dir ./demo-plugin -out ./dist -json</code></pre>
+        </div>
+        <p>成功输出类似：</p>
+        <div class="code-block">
+          <div class="code-bar"><span>输出示例</span></div>
+          <pre><code>已生成插件包：...\dist\demo-plugin-1.2.0.zip
+插件：演示插件（demo-plugin）v1.2.0  作者：你的名字
+大小：12846 字节（12.5 KB）  SHA-256：9ca01733f24273b6be8779d953c2072fd39a1913c8699175656fcc05cf3a13ee
+包内文件（5 个，根目录即插件目录）：
+  app.js                                      20793 B
+  assets/icon.png                               541 B
+  index.html                                   4709 B
+  plugin.json                                   792 B
+  style.css                                   11365 B
+下一步：登录官网 → 账号中心 → 发布插件 / 上传新版本，提交后等待管理员审核。</code></pre>
+        </div>
+        <ul class="bullets">
+          <li>打包时会跳过隐藏文件 / 隐藏目录（如 <code>.DS_Store</code>、<code>.env</code>、<code>.git</code>）以及 <code>node_modules</code>；<code>vendor</code> 会正常打入包中。</li>
+          <li>输出文件名固定为 <code>&lt;id&gt;-&lt;version&gt;.zip</code>；文件按路径字典序写入，便于重复打包与对比。输出路径不能位于插件目录内部。</li>
+          <li>也可以手工压缩，但请确保 zip 根目录直接是 <code>plugin.json</code>，不要多包一层文件夹；<code>pluginpack</code> 会在生成后立刻用同一套规则再检查一遍。</li>
+          <li>批量给整个目录下多个插件生成签名 registry（如自建市场）仍可使用 <code>go run ./cmd/marketbuild -plugins cmd/kite/plugins -out dist-market -base-url &lt;前缀&gt; -key "$KITESIGN_KEY"</code>。</li>
+        </ul>
+
+        <h2 id="versioning">版本管理</h2>
+        <p>一个插件（<code>id</code>）拥有多个版本记录，每个版本独立经历审核与发布，状态机如下：</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>状态</th><th>含义</th><th>谁能触发 / 下一步</th></tr></thead>
+            <tbody>
+              <tr><td><span class="status-pill pending">pending</span></td><td>已提交，等待管理员审核；不会出现在市场和 registry。</td><td>管理员通过 → <code>approved</code>；管理员拒绝（附原因）→ <code>rejected</code>；作者可删除该版本。</td></tr>
+              <tr><td><span class="status-pill approved">approved</span></td><td>已通过审核并签名，可公开下载、出现在插件市场与 registry。</td><td>管理员撤回 → <code>yanked</code>；作者不能删除已通过版本。</td></tr>
+              <tr><td><span class="status-pill rejected">rejected</span></td><td>管理员拒绝，原因展示在作者的账号中心。</td><td>作者可删除该版本，然后提升 <code>version</code> 重新打包提交（同一个版本号不能再次提交）。</td></tr>
+              <tr><td><span class="status-pill yanked">yanked</span></td><td>曾经发布、现被管理员撤回；公开接口不可下载。</td><td>管理员恢复 → <code>approved</code>（重新签名并更新时间）。</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <ul class="bullets">
+          <li><strong>公开版本 = 已通过审核版本中语义化版本最高的那个</strong>（如同时有 1.0.0、1.2.0 已通过，市场展示 1.2.0；预发布版本低于同核心版本正式版）。撤回 1.2.0 后会自动回到 1.0.0。</li>
+          <li>已通过的历史版本仍会保留在版本历史与下载接口中（除非被单独撤回），作者也可以发布低于当前版本的修复版本，但只有最高已通过版本会被市场和 <code>registry.json</code> 使用。</li>
+          <li>同一插件下 <code>(id, version)</code> 唯一：重复提交相同版本会得到 409「版本 x 已提交过，请提升 version」。被拒绝后修改代码请使用新版本号（如 <code>1.0.1</code>）。</li>
+          <li>上传新版本可以同时更新展示元数据（名称、简介、主页、分类）；版本详情始终取自该版本自己的 <code>plugin.json</code>。</li>
+          <li>作者在「账号中心 → 我的插件」可以看到每个版本的状态、审核人、审核时间、拒绝原因与下载次数，并可下载自己的任意版本 zip。</li>
+        </ul>
+
+        <h2 id="submit">提交与审核流程</h2>
+        <ol class="steps">
+          <li><strong>注册 / 登录账号中心</strong>：打开 <a href="account.html">account.html</a> 创建普通账号（用户名 3–32 位，密码至少 8 位）。管理员账号由部署方创建。</li>
+          <li><strong>上传插件包</strong>：在「发布插件 / 上传新版本」区域选择或拖入 zip，填写更新说明后提交。后端会流式保存、计算 SHA-256、用同一套规则校验 zip；通过后版本状态为 <code>pending</code>。首次上传自动创建插件，<code>id</code> 归当前账号所有。</li>
+          <li><strong>等待管理员审核</strong>：管理员在 <a href="admin.html">管理后台 → 审核队列</a> 查看插件简介、权限、<code>plugin.json</code> 完整清单与更新说明，并可直接下载 zip 审查。</li>
+          <li><strong>通过或拒绝</strong>：通过时后端生成 Ed25519 签名并立即公开；拒绝必须填写原因，原因会显示在作者的「我的插件」列表中。</li>
+          <li><strong>发布后</strong>：插件出现在 <a href="market.html">插件应用市场</a>、<code>/api/market/plugins</code> 与官方 <code>/api/market/registry.json</code>；之后作者继续上传新版本即可完成更新，Kite 客户端刷新市场后会看到版本对比。</li>
+        </ol>
+
+        <h2 id="registry">签名与 registry.json</h2>
+        <p>管理员通过某个版本时，官网后端用站点 Ed25519 市场私钥对以下内容签名：</p>
+        <div class="code-block">
+          <div class="code-bar"><span>签名载荷</span></div>
+          <pre><code>&lt;id&gt;\n&lt;version&gt;\n&lt;sha256 小写十六进制&gt;
+
+# 例：demo-plugin\n1.2.0\n9ca01733f242...a13ee
+# signature = base64(Ed25519_Sign(privateKey, 载荷))</code></pre>
+        </div>
+        <p>公开地址 <code>GET /api/market/registry.json</code> 输出的条目字段与 Kite 客户端插件市场完全兼容：</p>
+        <div class="code-block">
+          <div class="code-bar"><span>registry.json（节选）</span></div>
+          <pre><code>{
+  "plugins": [
+    {
+      "id": "demo-plugin",
+      "name": "演示插件",
+      "version": "1.2.0",
+      "description": "一句话说明这个插件能做什么",
+      "author": "你的名字",
+      "permissions": ["storage", "clipboard", "commands"],
+      "minAppVersion": "0.16.0",
+      "downloadUrl": "https://kite.example.com/api/market/plugins/demo-plugin/versions/1.2.0/download",
+      "sha256": "9ca01733f24273b6be8779d953c2072fd39a1913c8699175656fcc05cf3a13ee",
+      "signature": "base64(Ed25519 签名)"
+    }
+  ]
+}</code></pre>
+        </div>
+        <ul class="bullets">
+          <li><code>downloadUrl</code> 指向后端下载接口，只对状态为 <code>approved</code> 的版本开放；被撤回或待审版本返回 404。</li>
+          <li>下载接口把 zip 以 <code>pluginID-version.zip</code> 作为附件名返回，并累计该版本下载次数。</li>
+          <li>站点市场私钥在首次启动时自动生成并保存在数据目录的 <code>market-signing.key</code>（权限 0600）；公钥通过 <code>GET /api/market/public-key</code> 与管理后台「市场配置与审计」展示。部署时请备份该文件并设置 <code>-public-url</code>（或 <code>KITE_SITE_PUBLIC_URL</code>）以生成正确的绝对下载地址。</li>
+          <li>纯静态自建市场仍可用 <code>cmd/marketbuild</code> + <code>cmd/kitesign</code> 生成签名 registry，格式完全一致。</li>
+        </ul>
+
+        <h2 id="kite">在 Kite 中接入官方市场</h2>
+        <ol class="steps">
+          <li>打开 Kite 客户端：启动器输入 <code>插件</code> 或 <code>plugin</code> 进入「插件管理」，找到「插件市场」区块。</li>
+          <li>在 <code>registry.json</code> 地址填入 <code>https://&lt;你的官网域名&gt;/api/market/registry.json</code>。</li>
+          <li>在「发布者签名公钥」填入 <code>GET /api/market/public-key</code> 返回的 <code>publicKey</code>（或从管理后台复制），保存设置。</li>
+          <li>点击「刷新市场」：已通过审核的插件会出现；有更新时显示版本对比与「更新到 vX」，可单条更新、全部更新或回滚（每次更新前自动备份，保留最近 3 份）。</li>
+        </ol>
+        <p>官网后端也可以用于自建企业内部市场：所有插件包与安装包、账号与审计数据都在 <code>-data</code> 指定的数据目录中，部署在 HTTPS 反向代理之后时请设置 <code>KITE_SITE_PUBLIC_URL</code> 并确保会话 Cookie 为安全 Cookie（HTTPS 下自动启用）。</p>
+
+        <h2 id="security">安全与边界</h2>
+        <ul class="bullets">
+          <li><strong>密码与会话</strong>：密码使用 bcrypt 加盐哈希保存；会话令牌只在 HttpOnly + SameSite=Lax Cookie 中传递，数据库仅保存令牌的 SHA-256；修改 / 重置密码会让该账号其它会话失效。</li>
+          <li><strong>写请求防护</strong>：所有非 GET 的 <code>/api/*</code> 请求必须携带自定义请求头 <code>X-Kite-Site: 1</code>，配合 SameSite Cookie 防止跨站表单 / 脚本伪造。</li>
+          <li><strong>权限隔离</strong>：普通用户只能看到并删除自己提交的待审 / 被拒版本；审核、撤回、安装包与用户管理接口只允许管理员调用；不能停用或降级自己，也不能移除最后一个可用管理员。</li>
+          <li><strong>上传安全</strong>：上传先流式写入临时文件并计算摘要，再做 zip 条目校验，通过后才移入存储目录；原始文件名仅用于展示与下载响应头，不用于磁盘路径。图标与插件 zip 均按随机文件名存储。</li>
+          <li><strong>内容安全</strong>：官网页面带严格 CSP，管理后台与账号中心的动态内容全部按文本转义渲染；插件市场卡片只以 <code>&lt;img&gt;</code> 加载站点图标，图标响应带独立 CSP。</li>
+          <li><strong>审核是发布闸门</strong>：待审核与被拒绝的版本在公开列表、详情、图标、下载、registry 中全部不可见。</li>
+        </ul>
+
+        <div class="doc-next">
+          <div>
+            <b>插件已经打包好了？</b>
+            <span>登录账号中心上传并提交审核；管理员在后台通过后会签名并公开到市场。</span>
+          </div>
+          <a class="btn btn-primary" href="account.html">前往账号中心
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m0 0-5-5m5 5-5 5" /></svg>
+          </a>
+        </div>
+      </article>
+    </div>
+
+    <footer class="site-foot">
+      <div class="container">
+        <div class="foot-grid">
+          <div class="foot-brand">
+            <a class="brand" href="index.html">
+              <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="url(#kiteLogo)" /><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="7" /></svg>
+              Kite <small>Windows</small>
+            </a>
+            <p>为 Windows 打造的极速启动器与插件平台。纯 Go、无 cgo，使用 MyGo 构建；数据默认留在本机。</p>
+          </div>
+          <div class="foot-col">
+            <h4>产品</h4>
+            <ul>
+              <li><a href="index.html">首页</a></li>
+              <li><a href="index.html#download">下载安装包</a></li>
+              <li><a href="market.html">插件应用市场</a></li>
+              <li><a href="account.html">账号中心</a></li>
+            </ul>
+          </div>
+          <div class="foot-col">
+            <h4>文档</h4>
+            <ul>
+              <li><a href="docs.html">使用文档</a></li>
+              <li><a href="dev.html">开发者文档</a></li>
+              <li><a href="packaging.html">插件打包规范</a></li>
+              <li><a href="packaging.html#submit">提交与审核流程</a></li>
+            </ul>
+          </div>
+          <div class="foot-col">
+            <h4>出厂插件</h4>
+            <ul>
+              <li><a href="docs.html#notes">备忘录</a></li>
+              <li><a href="docs.html#json">JSON 编辑器</a></li>
+              <li><a href="docs.html#mysql">MySQL</a></li>
+              <li><a href="docs.html#redis">Redis</a></li>
+              <li><a href="docs.html#docker">Docker</a></li>
+              <li><a href="docs.html#gitlab">GitLab</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="foot-bottom">
+          <span>© <span data-year>2026</span> Kite · 使用 Go 与 MyGo 构建</span>
+          <span>当前版本 v0.16.2 · Windows x64</span>
+        </div>
+      </div>
+    </footer>
+
+    <script src="assets/site.js"></script>
+  </body>
+</html>

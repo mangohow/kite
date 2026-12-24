@@ -33,8 +33,10 @@
           <a href="market.html">插件应用市场</a>
           <a href="docs.html">使用文档</a>
           <a href="dev.html">开发者文档</a>
+          <a href="packaging.html">打包规范</a>
         </nav>
         <div class="head-actions">
+          <div class="auth-slot" id="authSlot"></div>
           <a class="btn btn-primary btn-sm" href="#download">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" /></svg>
             下载
@@ -55,7 +57,7 @@
                 Kite 是一款为 Windows 打造的极速启动器：拼音搜应用、输入算式直接计算、<strong>内置 Everything 全盘搜文件</strong>，还有可热加载的插件系统——MySQL、Redis、Docker、GitLab、备忘录与 JSON 编辑器，<strong>开箱即用</strong>。
               </p>
               <div class="hero-cta">
-                <a class="btn btn-primary" href="download/kite-setup-0.16.2-amd64.exe" download>
+                <a class="btn btn-primary" href="download/kite-setup-0.16.2-amd64.exe" download data-dl-link>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" /></svg>
                   下载 Windows 安装包
                 </a>
@@ -65,9 +67,9 @@
                 </a>
               </div>
               <div class="hero-meta">
-                <span>v0.16.2</span>
+                <span data-dl-version>v0.16.2</span>
                 <span>Windows 10 / 11 x64</span>
-                <span>安装包 10.2 MB</span>
+                <span data-dl-size-short>安装包 10.2 MB</span>
                 <span>纯 Go · 无 cgo</span>
               </div>
             </div>
@@ -493,13 +495,13 @@
         <div class="container">
           <div class="dl-panel reveal">
             <div class="dl-main">
-              <span class="pill"><span class="dot"></span> 最新版本 <strong>v0.16.2</strong> · Windows x64</span>
+              <span class="pill"><span class="dot"></span> 最新版本 <strong data-dl-version>v0.16.2</strong> · Windows x64</span>
               <h2>现在就把工作台，<br />装进一个快捷键。</h2>
               <p>下载 Kite 安装包，约 10.2 MB。首次启动会自动释放内置 Everything 并开始建立全盘索引，之后每次搜索都是毫秒级；已有个人数据与配置会原样保留。</p>
               <div class="dl-actions">
-                <a class="btn btn-light" href="download/kite-setup-0.16.2-amd64.exe" download>
+                <a class="btn btn-light" href="download/kite-setup-0.16.2-amd64.exe" download data-dl-link>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" /></svg>
-                  下载 kite-setup-0.16.2-amd64.exe
+                  下载 <span data-dl-filename>kite-setup-0.16.2-amd64.exe</span>
                 </a>
                 <a class="btn btn-ghost-light" href="docs.html">
                   安装与使用文档
@@ -507,8 +509,8 @@
                 </a>
               </div>
               <div class="dl-info">
-                <span>Windows 10 / 11 x64 · 安装包 10,720,365 字节（约 10.2 MB）</span>
-                <span class="sha">SHA-256 · 82f396f38baec527228206841dcab02f513304a862829a6f3de9725eb1d736cd</span>
+                <span>Windows 10 / 11 x64 · 安装包 <span data-dl-size>10,720,365 字节（约 10.2 MB）</span></span>
+                <span class="sha">SHA-256 · <span data-dl-sha>82f396f38baec527228206841dcab02f513304a862829a6f3de9725eb1d736cd</span></span>
               </div>
               <div class="dl-links">
                 <a href="market.html">插件应用市场 →</a>
@@ -521,7 +523,7 @@
               <ol class="dl-steps">
                 <li>
                   <b>1</b>
-                  <div>运行安装包<span>双击 <code>kite-setup-0.16.2-amd64.exe</code>，按向导完成安装。</span></div>
+                  <div>运行安装包<span>双击 <code data-dl-filename>kite-setup-0.16.2-amd64.exe</code>，按向导完成安装。</span></div>
                 </li>
                 <li>
                   <b>2</b>
@@ -555,6 +557,7 @@
               <li><a href="index.html#features">核心特性</a></li>
               <li><a href="index.html#download">下载安装包</a></li>
               <li><a href="market.html">插件应用市场</a></li>
+              <li><a href="account.html">账号中心</a></li>
             </ul>
           </div>
           <div class="foot-col">
@@ -562,6 +565,7 @@
             <ul>
               <li><a href="docs.html">使用文档</a></li>
               <li><a href="dev.html">开发者文档</a></li>
+              <li><a href="packaging.html">插件打包规范</a></li>
               <li><a href="dev.html#command-list">命令结果列表协议</a></li>
               <li><a href="dev.html#publish">发布插件到市场</a></li>
             </ul>

@@ -33,8 +33,10 @@
           <a href="market.html" class="active">插件应用市场</a>
           <a href="docs.html">使用文档</a>
           <a href="dev.html">开发者文档</a>
+          <a href="packaging.html">打包规范</a>
         </nav>
         <div class="head-actions">
+          <div class="auth-slot" id="authSlot"></div>
           <a class="btn btn-primary btn-sm" href="index.html#download">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" /></svg>
             下载
@@ -62,6 +64,7 @@
         <div class="market-toolbar">
           <div class="chips" id="mktChips" role="tablist" aria-label="插件分类">
             <button class="chip active" type="button" data-cat="all">全部</button>
+            <button class="chip" type="button" data-cat="live">社区发布</button>
             <button class="chip" type="button" data-cat="builtin">出厂内置</button>
             <button class="chip" type="button" data-cat="dev">开发工具</button>
             <button class="chip" type="button" data-cat="efficiency">效率工具</button>
@@ -72,8 +75,28 @@
             <input id="mktSearch" type="search" placeholder="搜索插件、权限或功能…" aria-label="搜索插件" autocomplete="off" />
           </label>
         </div>
-        <p style="margin: 0 0 18px; font-size: 13.5px; color: var(--muted)">当前显示 <strong id="mktCount" style="color: var(--text)">6</strong> 款插件 · 完整使用说明见 <a href="docs.html" style="color: var(--brand); font-weight: 600">使用文档</a></p>
+        <p style="margin: 0 0 18px; font-size: 13.5px; color: var(--muted)">当前显示 <strong id="mktCount" style="color: var(--text)">6</strong> 款插件 · 完整使用说明见 <a href="docs.html" style="color: var(--brand); font-weight: 600">使用文档</a> · 上传与打包见 <a href="packaging.html" style="color: var(--brand); font-weight: 600">打包规范</a></p>
 
+        <!-- 官网后端：社区提交并通过管理员审核的插件 -->
+        <section id="liveSection" hidden>
+          <div class="market-section-title">
+            <div>
+              <h2>社区已发布插件 <span class="status-pill live">已审核</span></h2>
+              <p>来自 Kite 官网后端：普通用户上传、管理员审核通过后公开；每个版本都带 SHA-256 与 Ed25519 签名。</p>
+            </div>
+            <span class="count" id="liveSummary"></span>
+          </div>
+          <div class="mkt-grid" id="mktGridLive" hidden></div>
+          <div class="mkt-empty" id="liveEmpty" hidden>还没有社区发布的插件。<a href="account.html" style="color: var(--brand); font-weight: 600">登录账号中心</a> 上传第一个插件，管理员审核通过后会出现在这里。</div>
+        </section>
+        <div class="live-loading" id="liveLoading" hidden>正在从官网加载社区插件…</div>
+
+        <div class="market-section-title" id="bundledTitle">
+          <div>
+            <h2>随客户端内置的出厂插件</h2>
+            <p>随 Kite 安装包提供，开箱即用；同样支持作为独立插件包通过插件市场分发。</p>
+          </div>
+        </div>
         <div class="mkt-grid" id="mktGrid">
           <!-- 备忘录 -->
           <article class="mcard" id="plugin-notes" data-cat="builtin efficiency" data-search="备忘录 notes memo 笔记 便签 行号 storage clipboard commands">
@@ -355,6 +378,7 @@ go run ./cmd/marketbuild -plugins cmd/kite/plugins -out dist-market \
               <li><a href="index.html#features">核心特性</a></li>
               <li><a href="index.html#download">下载安装包</a></li>
               <li><a href="market.html">插件应用市场</a></li>
+              <li><a href="account.html">账号中心</a></li>
             </ul>
           </div>
           <div class="foot-col">
@@ -362,6 +386,7 @@ go run ./cmd/marketbuild -plugins cmd/kite/plugins -out dist-market \
             <ul>
               <li><a href="docs.html">使用文档</a></li>
               <li><a href="dev.html">开发者文档</a></li>
+              <li><a href="packaging.html">插件打包规范</a></li>
               <li><a href="dev.html#command-list">命令结果列表协议</a></li>
               <li><a href="dev.html#publish">发布插件到市场</a></li>
             </ul>
@@ -386,5 +411,6 @@ go run ./cmd/marketbuild -plugins cmd/kite/plugins -out dist-market \
     </footer>
 
     <script src="assets/site.js"></script>
+    <script src="assets/market.js"></script>
   </body>
 </html>

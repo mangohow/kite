@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>账号中心 — Kite</title>
+    <meta name="description" content="Kite 官网账号中心：注册登录、管理个人资料、上传插件包并在管理员审核通过后发布到插件市场，查看各版本状态与拒绝原因。" />
+    <meta name="theme-color" content="#080b14" />
+    <link rel="icon" type="image/png" href="assets/icon.png" />
+    <link rel="stylesheet" href="assets/site.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="kiteLogo" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#5b8cff" />
+          <stop offset="1" stop-color="#8a5cff" />
+        </linearGradient>
+      </defs>
+    </svg>
+
+    <header class="site-head">
+      <div class="container head-in">
+        <a class="brand" href="index.html" aria-label="Kite 首页">
+          <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="url(#kiteLogo)" /><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="7" /></svg>
+          Kite <small>Windows</small>
+        </a>
+        <button class="nav-toggle" type="button" aria-label="打开导航菜单" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+        </button>
+        <nav class="nav" aria-label="主导航">
+          <a href="index.html">首页</a>
+          <a href="market.html">插件应用市场</a>
+          <a href="docs.html">使用文档</a>
+          <a href="dev.html">开发者文档</a>
+          <a href="packaging.html">打包规范</a>
+        </nav>
+        <div class="head-actions">
+          <div class="auth-slot" id="authSlot"></div>
+          <a class="btn btn-primary btn-sm" href="index.html#download">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" /></svg>
+            下载
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <section class="page-hero">
+      <div class="container">
+        <div class="crumb"><a href="index.html">首页</a><span class="sep">/</span><span>账号中心</span></div>
+        <h1>账号中心</h1>
+        <p class="lead">登录后上传插件包，跟踪每个版本的审核状态；管理员审核通过后会签名并公开到插件市场。普通用户提交的版本需要审核，不能直接上线。</p>
+        <div class="hero-chips">
+          <span>注册 / 登录</span>
+          <span>上传插件 zip</span>
+          <span>版本状态与拒绝原因</span>
+          <span>管理员审核后发布</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" style="padding: 46px 0 96px">
+      <div class="container">
+        <p id="accountLoading" class="muted" style="text-align: center; padding: 40px 0">正在检查登录状态…</p>
+
+        <!-- 未登录：登录 / 注册 -->
+        <div class="auth-wrap" id="authSection" hidden>
+          <div class="panel auth-card">
+            <div class="auth-tabs" role="tablist">
+              <button class="auth-tab active" id="tabLogin" type="button" role="tab" aria-selected="true">登录</button>
+              <button class="auth-tab" id="tabRegister" type="button" role="tab" aria-selected="false">注册账号</button>
+            </div>
+
+            <form id="loginForm" novalidate>
+              <h2>欢迎回来</h2>
+              <p class="sub">使用用户名或邮箱登录，管理你的插件与发布版本。</p>
+              <div class="field">
+                <label for="loginAccount">用户名或邮箱</label>
+                <input class="input" id="loginAccount" name="login" type="text" autocomplete="username" placeholder="如 kite-dev 或 you@example.com" required />
+              </div>
+              <div class="field">
+                <label for="loginPassword">密码</label>
+                <input class="input" id="loginPassword" name="password" type="password" autocomplete="current-password" placeholder="输入密码" required />
+              </div>
+              <button class="btn btn-primary" id="btnLogin" type="submit">登录</button>
+              <p class="form-msg error" id="loginMsg"></p>
+            </form>
+
+            <form id="registerForm" hidden novalidate>
+              <h2>创建账号</h2>
+              <p class="sub">普通账号可以上传插件；提交的每个版本都要经过管理员审核才会公开到市场。</p>
+              <div class="field">
+                <label for="regUsername">用户名</label>
+                <input class="input" id="regUsername" name="username" type="text" autocomplete="username" placeholder="3–32 位字母、数字、_ . -" required />
+                <span class="hint">作为登录名，创建后不可修改。</span>
+              </div>
+              <div class="field">
+                <label for="regEmail">邮箱</label>
+                <input class="input" id="regEmail" name="email" type="email" autocomplete="email" placeholder="you@example.com" required />
+              </div>
+              <div class="field">
+                <label for="regDisplayName">显示名称 <span class="muted">（可选）</span></label>
+                <input class="input" id="regDisplayName" name="displayName" type="text" maxlength="50" placeholder="展示在个人页的名称" />
+              </div>
+              <div class="field">
+                <label for="regPassword">密码</label>
+                <input class="input" id="regPassword" name="password" type="password" autocomplete="new-password" placeholder="至少 8 个字符" required />
+              </div>
+              <button class="btn btn-primary" id="btnRegister" type="submit">注册并登录</button>
+              <p class="form-msg error" id="registerMsg"></p>
+            </form>
+            <p class="auth-side-note" id="authOfflineNote" hidden>当前页面未连接到官网后端（仅静态站点）。启动 <code>cmd/site</code> 后即可注册、登录与发布插件。</p>
+          </div>
+        </div>
+
+        <!-- 已登录：账号 + 发布 + 我的插件 -->
+        <div id="accountSection" hidden>
+          <div class="panel">
+            <div class="acct-hero">
+              <div class="avatar" id="avatar">K</div>
+              <div class="who">
+                <h2><span id="userDisplay">-</span> <span class="role-pill" id="roleBadge">普通用户</span></h2>
+                <p id="userMeta">-</p>
+              </div>
+              <div class="acct-hero-actions">
+                <a class="btn btn-ghost btn-sm" id="linkAdmin" href="admin.html" hidden>进入管理后台</a>
+                <button class="btn btn-ghost btn-sm" type="button" data-logout>退出登录</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="acct-grid">
+            <div class="panel">
+              <div class="panel-head"><div><h3>个人资料</h3><p>显示名称会出现在管理后台与审核记录中。</p></div></div>
+              <form id="profileForm" novalidate>
+                <div class="field">
+                  <label for="pfDisplay">显示名称</label>
+                  <input class="input" id="pfDisplay" type="text" maxlength="50" autocomplete="nickname" />
+                </div>
+                <div class="field">
+                  <label for="pfEmail">邮箱</label>
+                  <input class="input" id="pfEmail" type="email" autocomplete="email" />
+                </div>
+                <button class="btn btn-primary btn-sm" id="btnProfile" type="submit">保存资料</button>
+                <p class="form-msg" id="profileMsg"></p>
+              </form>
+            </div>
+            <div class="panel">
+              <div class="panel-head"><div><h3>修改密码</h3><p>修改后其它设备上的登录会话会自动失效。</p></div></div>
+              <form id="passwordForm" novalidate>
+                <div class="field">
+                  <label for="pwCurrent">当前密码</label>
+                  <input class="input" id="pwCurrent" type="password" autocomplete="current-password" />
+                </div>
+                <div class="field">
+                  <label for="pwNew">新密码</label>
+                  <input class="input" id="pwNew" type="password" autocomplete="new-password" placeholder="至少 8 个字符" />
+                </div>
+                <button class="btn btn-primary btn-sm" id="btnPassword" type="submit">更新密码</button>
+                <p class="form-msg" id="pwMsg"></p>
+              </form>
+            </div>
+          </div>
+
+          <div class="panel" id="uploadPanel" style="margin-top: 20px">
+            <div class="panel-head">
+              <div>
+                <h2>发布插件 / 上传新版本</h2>
+                <p>上传符合规范的 zip 包；首次上传会创建插件（id 归当前账号所有），后续版本递增 <code>plugin.json</code> 里的 version 后再上传。</p>
+              </div>
+              <a class="btn btn-ghost btn-sm" href="packaging.html">查看打包规范</a>
+            </div>
+            <form id="uploadForm" novalidate>
+              <label class="dropzone" id="dropzone" for="pluginFile">
+                <span class="dz-ico">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5m0 0L7.6 9.4M12 5l4.4 4.4M5 19.5h14" /></svg>
+                </span>
+                <b>点击选择或拖拽插件 zip 到此处</b>
+                <span>根目录直接包含 plugin.json 与 index.html · 最大 60 MB</span>
+                <span class="dz-file" id="dzFile" hidden></span>
+                <input id="pluginFile" name="file" type="file" accept=".zip,application/zip" />
+              </label>
+              <div class="field" style="margin-top: 16px">
+                <label for="changelog">更新说明 <span class="muted">（推荐，会显示在插件版本历史里）</span></label>
+                <textarea class="textarea" id="changelog" maxlength="2000" placeholder="例如：新增 xx 功能；修复 xx 问题；依赖的最低 Kite 版本等。"></textarea>
+              </div>
+              <div class="upload-actions">
+                <button class="btn btn-primary" id="btnUpload" type="submit">上传并提交审核</button>
+                <span class="note">提交后状态为「待审核」，管理员通过后才会签名并公开到插件市场；被拒绝时会显示原因，可修改后提升版本号重新上传。<a href="packaging.html">了解打包与审核规则 →</a></span>
+              </div>
+              <p class="form-msg" id="uploadMsg"></p>
+            </form>
+          </div>
+
+          <div class="panel" style="margin-top: 20px">
+            <div class="panel-head">
+              <div>
+                <h2>我的插件</h2>
+                <p>查看每个版本的审核状态、下载次数与拒绝原因。待审核 / 被拒绝的版本可以删除。</p>
+              </div>
+              <button class="btn btn-ghost btn-sm" id="btnReloadPlugins" type="button">刷新列表</button>
+            </div>
+            <p id="pluginsLoading" class="muted">正在读取我的插件…</p>
+            <div class="my-plugins" id="myPlugins"></div>
+            <div class="empty-hint" id="myPluginsEmpty" hidden>
+              <b>还没有提交过插件</b>
+              在上方选择打包好的 zip 上传第一个插件；提交后需要管理员审核，通过才会出现在插件市场。
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="site-foot">
+      <div class="container">
+        <div class="foot-grid">
+          <div class="foot-brand">
+            <a class="brand" href="index.html">
+              <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="url(#kiteLogo)" /><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="7" /></svg>
+              Kite <small>Windows</small>
+            </a>
+            <p>为 Windows 打造的极速启动器与插件平台。纯 Go、无 cgo，使用 MyGo 构建；数据默认留在本机。</p>
+          </div>
+          <div class="foot-col">
+            <h4>产品</h4>
+            <ul>
+              <li><a href="index.html">首页</a></li>
+              <li><a href="index.html#download">下载安装包</a></li>
+              <li><a href="market.html">插件应用市场</a></li>
+              <li><a href="account.html">账号中心</a></li>
+            </ul>
+          </div>
+          <div class="foot-col">
+            <h4>文档</h4>
+            <ul>
+              <li><a href="docs.html">使用文档</a></li>
+              <li><a href="dev.html">开发者文档</a></li>
+              <li><a href="packaging.html">插件打包规范</a></li>
+              <li><a href="packaging.html#submit">提交与审核流程</a></li>
+            </ul>
+          </div>
+          <div class="foot-col">
+            <h4>出厂插件</h4>
+            <ul>
+              <li><a href="docs.html#notes">备忘录</a></li>
+              <li><a href="docs.html#json">JSON 编辑器</a></li>
+              <li><a href="docs.html#mysql">MySQL</a></li>
+              <li><a href="docs.html#redis">Redis</a></li>
+              <li><a href="docs.html#docker">Docker</a></li>
+              <li><a href="docs.html#gitlab">GitLab</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="foot-bottom">
+          <span>© <span data-year>2026</span> Kite · 使用 Go 与 MyGo 构建</span>
+          <span>当前版本 v0.16.2 · Windows x64</span>
+        </div>
+      </div>
+    </footer>
+
+    <script src="assets/site.js"></script>
+    <script src="assets/account.js"></script>
+  </body>
+</html>
