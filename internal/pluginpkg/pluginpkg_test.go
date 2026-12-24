@@ -142,7 +142,9 @@ func TestInspectZipRejectsBadPackages(t *testing.T) {
 			delete(m, "plugin.json")
 		}, "plugin.json"},
 		{"bad version", func(m map[string]string) { m["plugin.json"] = `{"id":"demo","name":"Demo","version":"1.0"}` }, "version"},
-		{"missing icon", func(m map[string]string) { m["plugin.json"] = `{"id":"demo","name":"Demo","version":"1.0.0","icon":"nope.png"}` }, "icon"},
+		{"missing icon", func(m map[string]string) {
+			m["plugin.json"] = `{"id":"demo","name":"Demo","version":"1.0.0","icon":"nope.png"}`
+		}, "icon"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
