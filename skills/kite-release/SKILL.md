@@ -17,10 +17,10 @@ KITE_BUILD_UPDATES=1 ./node_modules/.bin/mygo build   # 发布构建：读取 up
 
 产物在 `build/windows-amd64/`：`kite.exe`、`kite-setup-<ver>-amd64.exe`、`kite-<ver>-windows-amd64.tar.gz`、`update-windows-amd64.json`、`install.ps1`；`build/SHA256SUMS`。
 
-- 版本号出处：`mygo.config.ts`（version）、`cmd/kite/settings.go`（appVersion）、`index.html`（品牌栏）。三处保持一致。
+- 版本号出处：`mygo.config.ts`（version）、`cmd/kite/settings.go`（appVersion）、`index.html`（品牌栏 `KITE <em>x.y.z</em>`）。三处保持一致；`CHANGELOG.md` 增加对应 `## <version>` 小节。当前版本 **0.18.0**。
 - `update-keys/mygo-update.key` 是发布私钥（已 gitignore，本地已生成）；公钥内置在 `mygo.config.ts`。丢失私钥无法再发布可更新版本——先备份。CI 用 Secret `MYGO_UPDATER_PRIVATE_KEY`。
 - 自动更新机制：`mygo.Updater` 校验 Ed25519 签名；Kite 设置页「软件更新」调 `/api/update/check`、`/api/update/install`；若 `config.json` 配置 `updateFeed`（如 `http://192.0.2.10:8090/api/updates`），`cmd/kite/updater.go` 的 `updateFeedSource` 从官网读取 `update-windows-amd64.json` 与归档，忽略清单里原来的占位 URL 域名（按文件名从当前 feed 取）；未配置时用构建内置源（`KITE_UPDATE_URL`，默认占位）。
-- 发布更新文件到官网：`scripts/publish-updates.sh`（需 `SITE_URL`、`ADMIN_USER`、`ADMIN_PASSWORD`）→ 调 `/api/admin/updates` 上传更新文件，再上传安装包到 `/api/admin/installers` 并设当前版本。
+- 发布更新文件到官网：`scripts/publish-updates.sh`（需 `SITE_URL`、`ADMIN_USER`、`ADMIN_PASSWORD`）→ 调 `/api/admin/updates` 上传更新文件，再上传安装包到 `/api/admin/installers` 并设当前版本。发布构建建议 `KITE_BUILD_UPDATES=1 KITE_UPDATE_URL=$SITE/api/updates ./node_modules/.bin/mygo build`，再 `node scripts/sync-site-release.mjs` 同步 `site/download` 与页面版本 / 大小 / SHA-256。
 
 ### Windows 代码签名（可选）
 
@@ -97,8 +97,9 @@ docker run -d --name kite-site --restart=always \
 
 ## 4. 官网前端资源（`site/`）
 
-- 纯静态：`index.html`、`market.html`、`docs.html`、`dev.html`、`packaging.html`、`ai.html`（AI 辅助插件开发）、`account.html`、`admin.html`，共享 `assets/site.css`、`assets/site.js`、`assets/market.js` 等。
-- 下载资源在 `site/download/`：安装包 `kite-setup-<ver>-amd64.exe`、`pluginpack-windows-amd64.exe`、`kite-plugin-dev-skill.zip`（由 `scripts/build-site-assets.mjs` 生成）。
+- 纯静态：`index.html`、`market.html`、`docs.html`、`dev.html`、`account.html`、`admin.html`（`packaging.html`、`ai.html` 为锚点重定向页），共享 `assets/site.css`、`assets/site.js`、`assets/market.js` 等；导航为 首页 / 插件应用市场 / 使用文档 / 开发者文档，登录注册固定在页面最右侧。
+- 下载资源在 `site/download/`：安装包 `kite-setup-<ver>-amd64.exe`、`pluginpack-windows-amd64.exe`、`kite-plugin-dev-skill.zip`（由 `scripts/build-site-assets.mjs` 生成）、`ssh-manager-0.1.0.zip`（独立示例插件，来自 `go run ./cmd/pluginpack -dir ./plugins/ssh-manager -out ./dist` 后复制）。
+- 仅更新站点静态内容（不改后端）时：打包 `site/`（排除 download 中未变部分或整体）上传 VM，`docker cp ... kite-site:/app/site/` 后 `docker commit kite-site kite-site:<ver>`；随后 `curl` 验证首页版本、市场卡片、文档锚点与技能 zip SHA-256。
 - 修改前端后检查：链接 / 锚点 / 截图存在（可用 node 脚本扫描）、无头 Chrome 在 1440 与 390 宽度走查无横向溢出、页面无 JS 异常。
 
 ## 5. 验收清单

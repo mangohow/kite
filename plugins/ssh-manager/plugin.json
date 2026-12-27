@@ -6,7 +6,7 @@
   "author": "Kite",
   "icon": "icon.svg",
   "category": "dev",
-  "minAppVersion": "0.17.0",
+  "minAppVersion": "0.18.0",
   "permissions": [
     "ssh",
     "storage",

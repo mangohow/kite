@@ -61,7 +61,7 @@ INSTALLER="$(ls "$BUILD_DIR"/kite-setup-"$VERSION"-*.exe 2>/dev/null | head -1 |
 if [[ -n "$INSTALLER" ]]; then
   NOTES="${KITE_RELEASE_NOTES:-Kite $VERSION}"
   # 同一版本已存在时（重跑同版本发布）先删除旧安装包记录，再重新上传
-  EXISTING_ID="$(curl -fsS "$SITE_URL/api/installers" | grep -oE "\"id\":[0-9]+,\"version\":\"$VERSION\"" | head -1 | sed -E 's/.*"id":([0-9]+).*/\1/')"
+  EXISTING_ID="$(curl -fsS "$SITE_URL/api/installers" | grep -oE "\"id\":[0-9]+,\"version\":\"$VERSION\"" | head -1 | sed -E 's/.*"id":([0-9]+).*/\1/' || true)"
   if [[ -n "$EXISTING_ID" ]]; then
     echo "== 移除已存在的安装包版本 $VERSION（id=$EXISTING_ID）后重新上传 =="
     curl -fsS -b "$COOKIE_JAR" -H "X-Kite-Site: 1" -X DELETE "$SITE_URL/api/admin/installers/$EXISTING_ID" >/dev/null

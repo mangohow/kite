@@ -18,7 +18,7 @@ export default defineConfig({
   name: "kite",
   slug: "kite",
   identifier: "com.example.kite",
-  version: "0.17.0",
+  version: "0.18.0",
   publisher: "Kite",
   copyright: "© 2026 Kite",
   license: "MIT",

@@ -231,5 +231,6 @@ udp.send("ping");
 
 - 说明：Kite **不提供** `process` 权限或任何子进程 API，插件不能启动本地命令；远程命令请走 `kite.ssh`。
 - `kite.fs` 写入授权才能写/删/改名；`remove` 默认把文件移入宿主回收目录，`permanent: true` 才直接删除。
+- 参考实现：官方 SSH Manager 插件（`ssh-manager` 0.1.0）使用 `kite.ssh` / `secrets` / `filesystem` / `commands` 实现了多标签终端、跳板机、SFTP 与传输队列，可从官网插件市场下载 zip 参考。
 - `kite.oauth.authorize` 的 `clientSecret` 可内联或使用 `clientSecretRef: "settings:<key>"`；令牌保存在宿主凭据库，页面只能查询状态。
 - `kite.socket` TCP 支持 `tls: true`、`serverName`、`insecureSkipVerify`、`caPem`；连接失败回调 `onError`。

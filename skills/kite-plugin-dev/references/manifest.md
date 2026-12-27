@@ -14,7 +14,7 @@
 | `homepage` | 否 | 主页 / 文档地址，必须是 `http://` 或 `https://` 完整 URL，≤ 500 字符。 |
 | `icon` | 否 | 包内相对路径（如 `assets/icon.png`），只允许 `svg / png / jpg / jpeg / webp`；文件必须存在且 ≤ 128 KB。PNG/JPEG/WebP 会校验文件头并作为市场卡片图标；SVG 仅客户端使用。 |
 | `category` | 否 | 官网市场分类：`dev` / `efficiency` / `integration` / `other`（小写字母数字 `_ -`，≤ 25）。 |
-| `minAppVersion` | 强烈建议 | 最低 Kite 版本 `x.y.z`（新插件填当前版本如 `0.17.0`）。市场 registry 携带该字段，低版本客户端提示不兼容。 |
+| `minAppVersion` | 强烈建议 | 最低 Kite 版本 `x.y.z`（新插件填当前版本如 `0.18.0`）。市场 registry 携带该字段，低版本客户端提示不兼容。 |
 | `permissions` | 否 | 需要访问的 API scope 数组（≤ 32 项，自动去重）。见下方 scope 表。 |
 | `commands` | 否 | 启动器普通搜索命中的命令：`{id,title,subtitle,keywords}`。 |
 | `registryCommands` | 否 | `>` 命令：`{namespace,label,hint,keywords?,authService?,match?}`；需要 `commands` 权限。`namespace` 规则 `^[a-z0-9][a-z0-9._-]{0,31}$`。 |

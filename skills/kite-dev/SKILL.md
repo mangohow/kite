@@ -39,11 +39,13 @@ KITE_SITE_TEST_DSN='root:<pw>@tcp(<host>:3306)/' go test ./cmd/site -count=1
 | 关注点 | 位置 |
 |---|---|
 | 启动器 Go 方法 / 搜索 / 命中 / 首页分区 | `cmd/kite/main.go`（`Launcher.Search`、`frequentCommands`、`TogglePin`、`Run`） |
+| 快捷启动 / Chrome 书签 | `cmd/kite/quick_launch.go`（`QuickLaunchEntry`、`config.quickLaunches`、`Launcher.InstalledApps/AddQuickLaunch/PickQuickLaunchProgram/RemoveQuickLaunch`）、`cmd/kite/chrome_bookmarks.go` |
 | 启动器前端（单页） | `src/main.ts`、`src/style.css`、`index.html`、`src/i18n.ts` |
 | 命令系统 / `>` 结果列表 | `cmd/kite/plugin_commands.go`、`cmd/kite/plugin_command_list.go`、`cmd/kite/launcher_builtins_test.go` |
 | 剪贴板历史 / 窗口切换 / 管理员运行 | `cmd/kite/clipboard_history.go`、`window_switch*.go`、`run_as_admin_*.go` |
 | 外观（不透明度 / 主题 / 壁纸模糊压暗 / 语言） | `cmd/kite/appearance.go`（GET/POST `/api/appearance`）、`cmd/kite/settings/`（设置页 + i18n） |
 | 插件宿主 / 授权 / 热加载 / 桥接 | `cmd/kite/plugin_host.go`、`plugin_bridge.go`、`plugin_consent.go`、`plugin_generic.go` |
+| 运行时能力（0.18） | `plugin_http.go`（HTTP/SSE）、`plugin_stream.go`（`/api/stream` 多路复用：ws/ssh/fs.watch/socket）、`plugin_ssh*.go`（SSH/SFTP/转发/跳板机）、`plugin_agent.go`（Agent 会话/工具/压缩）、`plugin_fs.go`、`plugin_oauth.go`、`plugin_secrets.go`、`plugin_socket.go`、`plugin_bridge_runtime.go`、`plugin_runtime.go`；**无 process 能力** |
 | 插件存储 / 调度 / 市场 | `plugin_storage.go`、`plugin_schedule*.go`、`plugin_market.go`、`plugin_install.go` |
 | MySQL/Redis/Docker/GitLab 后端 | `plugin_mysql*.go`、`plugin_redis*.go`、`plugin_docker*.go`、`plugin_gitlab.go`、`plugin_auth.go` |
 | 文件搜索 / 内置 Everything | `plugin_filesearch.go`、`everything_*.go`、`file_settings.go` |
@@ -53,6 +55,7 @@ KITE_SITE_TEST_DSN='root:<pw>@tcp(<host>:3306)/' go test ./cmd/site -count=1
 | 插件打包 | `internal/pluginpkg/pluginpkg.go`、`cmd/pluginpack/main.go` |
 | 迁移工具 | `cmd/site-migrate/main.go`（SQLite → MySQL） |
 | 出厂插件 | `cmd/kite/plugins/{mysql,redis,docker,gitlab,notes,json-editor}/` |
+| 独立插件示例（纯静态） | `plugins/ssh-manager/`（SSH Manager，自研 Canvas 终端、SFTP、跳板机、传输队列、8 套主题，零 Go 改动） |
 | 测试 / e2e | `cmd/kite/*_test.go`、`cmd/site/server_test.go`、`scripts/e2e-smoke.mjs`、`scripts/e2e-launcher.mjs` |
 
 ## 扩展约定
@@ -61,6 +64,7 @@ KITE_SITE_TEST_DSN='root:<pw>@tcp(<host>:3306)/' go test ./cmd/site -count=1
 - **HTTP API**：新增路由在 `startPluginServer()` 注册；`authorizeAPI` 按路径第一段 scope 校验插件权限，宿主专属 scope 要加入禁止插件访问的分支；仅宿主页面使用的接口用现有 `apiToken`（`X-Kite-Token`）。
 - **插件命令零 Go 改动**：新插件只要 `permissions` 含 `commands`、`registryCommands` 声明 namespace，并在 `app.js` 实现 `kite.onCommand` / `onCommandAction`。
 - **新增内置 `>` 命令**：在 `registerBuiltinCommandsLocked()` 注册 `RegistryCommand`，handler 实现 `Execute`；若要结果列表则实现 `List(ctx, query) (CommandListResult, error)` 与 `Act(ctx, query, itemID, action) (CommandActionResult, error)`。动作 `KeepOpen` / `RefreshList` / `Copy` 语义见 `plugin_command_list.go`。
+- **运行时 scope**：`http` / `websocket` / `ssh` / `agent` / `filesystem` / `oauth` / `secrets` / `socket` 在 `plugin_host.go` 的 `authorizeAPI` 校验；`/api/stream` 按 kind 映射 scope；`window.kite` 在 `plugin_bridge.go` 暴露 `http/sse/ws/ssh/agent/secrets/fs/oauth/socket`，未暴露的新对象要同步加在 `window.kite` 与 `runtimeBridgeJS` 返回处。**不要添加 process / 本地子进程能力**。
 - **设置页**：`cmd/kite/settings/index.html`（静态结构）与 `app.js`（逻辑，IIFE 无模块）；`i18n.js` 用文本精确匹配做英文翻译——新增中文静态文案时务必把英文加到 `i18n.js` 的 `EN` 表，否则英文界面会退回中文。
 - **配置字段**：`AppConfig` 在 `cmd/kite/plugin_store.go`；用 `loadConfig()` / `updateConfig(func(c *AppConfig){...})`，敏感字段走 `secret.go` 加密；API 响应要脱敏不回显密码。
 - **出厂插件**：目录自包含（`plugin.json` + 页面 + 资源），清单加 `"minAppVersion"`；改版本号后启动自动升级已装旧版。

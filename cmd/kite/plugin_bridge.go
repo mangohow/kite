@@ -236,9 +236,13 @@ func hostBridgeScript(pluginID string) string {
     ws: runtime.ws,
     ssh: runtime.ssh,
     agent: runtime.agent,
+    secrets: runtime.secrets,
+    fs: runtime.fs,
+    oauth: runtime.oauth,
+    socket: runtime.socket,
     capabilities: runtime.capabilities,
     __agentToolReady: runtime.__agentToolReady,
-    __kiteBridgeVersion: 2,
+    __kiteBridgeVersion: 3,
     __scheduleHandlerReady: function () { return typeof window.__kite_scheduleHandler === "function"; },
     __commandHandlerReady: function (ns) { return !!(window.__commandHandlers && typeof window.__commandHandlers[ns] === "function"); }
   });

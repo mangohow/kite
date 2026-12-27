@@ -1,7 +1,13 @@
 # Kite
 
-插件驱动的桌面效率启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.17.0**：启动器体验升级（`>file:` 管理员运行、首页 frecency「常用」、`>clip:` 剪贴板历史、`>win:` 窗口切换、主题/壁纸模糊压暗、zh-CN/en 双语）、工程化（MyGo 签名自动更新、Windows 签名脚本、GitHub Release 发布流程、原生启动器窗口 e2e、性能基线）、官网后端迁移 **MySQL** 存储 + 全新「AI 辅助插件开发」文档与下载资源（`kite-plugin-dev` SKILL、`pluginpack` 工具）、以及三份面向 AI 协作的项目 SKILL（`skills/`）；承接 0.16.2 的官网后端 `cmd/site`、六款出厂插件独立上架市场、备忘录行号与 JSON 编辑器。
-插件驱动的桌面效率启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.17.0**：启动器体验升级（`>file:` 管理员运行、首页 frecency「常用」、`>clip:` 剪贴板历史、`>win:` 窗口切换、主题/壁纸模糊压暗、zh-CN/en 双语）、工程化（MyGo 签名自动更新、Windows 签名脚本、GitHub Release 发布流程、原生启动器窗口 e2e、性能基线）、官网后端迁移 **MySQL** 存储 + 全新「AI 辅助插件开发」文档与下载资源（`kite-plugin-dev` SKILL、`pluginpack` 工具）、以及三份面向 AI 协作的项目 SKILL（`skills/`）；承接 0.16.2 的官网后端 `cmd/site`、六款出厂插件独立上架市场、备忘录行号与 JSON 编辑器。
+插件驱动的桌面效率启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.18.0**：运行时能力扩展（HTTP/SSE、WebSocket、SSH/SFTP/端口转发/跳板机、Agent 多轮会话与工具调用、filesystem / oauth / secrets / socket，不提供本地子进程）、Agent 全局设置、启动器快捷启动与 Chrome 书签搜索，以及零 Go 改动的生产级 **SSH Manager 插件**；承接 0.17.0 的启动器体验与自动更新、官网 MySQL 后端与 AI 辅助插件开发文档。
+
+## 0.18.0 亮点
+
+- **运行时能力**：新增 `http`（HTTP/HTTPS、流式响应、SSE、下载到插件 `data/`）、`websocket`（`/api/stream` 多路复用流通道）、`ssh`（密码 / 私钥 / 凭据引用、known_hosts 指纹、exec 流式输出、PTY 终端、SFTP、端口转发与 127.0.0.1 本地转发、跳板机）、`agent`（多轮会话、SSE 逐段增量、OpenAI 兼容工具循环、自动 / 手动上下文压缩、工具结果工件与内置 `runtime__read_artifact` 分页读取）、`filesystem`、`oauth`、`secrets` 与 `socket`（TCP / UDP / TLS 出站）；**不提供 `process`**，插件不能创建本地进程。设计见 `docs/RUNTIME_CAPABILITIES.md`，文档见官网开发者文档「运行时扩展能力」。
+- **Agent 设置**：设置页新增「Agent」页签，全局配置上下文窗口、压缩触发比例、最大步数与工具结果上限，保存后对所有插件即时生效。
+- **启动器**：新增「快捷启动」分区与选择面板（已安装程序 / 可执行文件添加、搜索、去重、固定 / 移除）；新增 Chrome 书签搜索（多 Profile，标题 / URL / 文件夹匹配，回车打开）；`>ssh:` 启动器命令。
+- **SSH Manager 插件**（`plugins/ssh-manager/`，纯静态、零 Go 改动）：自研 Canvas 终端模拟器（VT100/xterm、16/256/真彩色、备用屏幕、回滚、复制粘贴、IME、查找、宽度变化重排）、多标签、连接库与跳板机、指纹确认 / 变更警告、SFTP 面板与传输队列、远程编辑器、图片预览、8 套主题；凭据经加密凭据库保存，可独立打包上架。
 
 ## 0.17.0 亮点
 
@@ -46,16 +52,16 @@ kite.exe --serve
 
 ```text
 site/
-├── index.html                  # 首页：Hero、核心特性（Bento）、六款出厂插件、> 命令、安全、下载
-├── market.html                 # 插件应用市场：出厂插件卡片、分类筛选 + 搜索、registry 格式与发布指引
-├── docs.html                   # 使用文档：安装、启动器、> 命令、插件与权限、六款插件、设置、文件搜索、FAQ
+├── index.html                  # 首页：Hero、核心特性（Bento）、六款出厂插件 + SSH Manager 精选、> 命令、安全、下载
+├── market.html                 # 插件应用市场：出厂插件 + SSH Manager 卡片、分类筛选 + 搜索、registry 格式与发布指引
+├── docs.html                   # 使用文档：安装、启动器（快捷启动 / Chrome 书签）、> 命令、插件与权限、六款插件 + SSH Manager、设置、文件搜索、FAQ
 ├── dev.html                    # 开发者文档：架构、plugin new、清单、权限、API、`window.kite` 桥接、命令结果列表协议、市场发布
 ├── assets/
 │   ├── site.css / site.js      # 共享样式与交互（移动导航、滚动显现、代码复制、目录高亮、市场筛选）
 │   ├── icon.png                # 站点图标（来自 resources/icon.png）
 │   └── screenshots/*.png       # 真实界面截图（启动器、备忘录行号、JSON 编辑器、Docker、Redis、设置等）
 └── download/
-    ├── kite-setup-0.17.0-amd64.exe   # 安装包副本（首页与下载区直接下载）
+    ├── kite-setup-0.18.0-amd64.exe   # 安装包副本（首页与下载区直接下载）
     ├── pluginpack-windows-amd64.exe  # 插件打包工具（AI 辅助插件开发页下载）
     └── kite-plugin-dev-skill.zip     # 给用户 / AI 的插件开发 SKILL（解压得到 kite-plugin-dev/）
 ```

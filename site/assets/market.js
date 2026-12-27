@@ -125,7 +125,14 @@
   if (liveLoading) liveLoading.hidden = false;
   K.api("/api/market/plugins").then(function (data) {
     if (liveLoading) liveLoading.hidden = true;
-    var list = (data && data.plugins) || [];
+    var rawList = (data && data.plugins) || [];
+    // 若同一插件已有精心编写的静态卡片（如 SSH Manager），社区列表不再重复展示该卡片
+    var staticIds = {};
+    cardsOf(gridBundled).forEach(function (card) {
+      var cid = (card.id || "").replace(/^plugin-/, "");
+      if (cid) { staticIds[cid] = true; if (cid === "json") staticIds["json-editor"] = true; }
+    });
+    var list = rawList.filter(function (p) { return !(p && p.id && staticIds[p.id]); });
     liveLoaded = true;
     liveTotal = list.length;
     gridLive.innerHTML = "";

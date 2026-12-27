@@ -42,7 +42,7 @@
 ## 与 Kite Runtime 的对接方式（不需要改 Go 代码）
 
 - SSH 能力：`window.kite.ssh`（`connect / exec / openShell / close / sftp.*`）。
-- 凭据库与文件系统：当前客户端桥接层未把它们挂到 `window.kite`，插件直接使用插件 token 访问同源 HTTP API：
+- 凭据库与文件系统：插件直接使用插件 token 访问同源 HTTP API（兼容未暴露桥接对象的旧客户端；0.18 起 `window.kite.secrets` / `window.kite.fs` 也已可用）：
   - `/api/secrets/{list,get,set,remove}`
   - `/api/fs/{pick,grants,list,stat,read,write,download,upload}`
 - 说明：WebView2 隔离源的代理不支持 `ReadableStream` 请求体（`duplex: "half"`），因此上传下载采用「带进度读取 → 缓冲上传」的实现；单文件受运行时 `/api/fs/upload` 512 MB 上限约束。

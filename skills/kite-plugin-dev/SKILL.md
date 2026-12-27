@@ -47,7 +47,7 @@ my-plugin/
   "author": "你的名字",
   "icon": "assets/icon.png",
   "category": "efficiency",
-  "minAppVersion": "0.17.0",
+  "minAppVersion": "0.18.0",
   "permissions": ["storage", "clipboard", "commands"],
   "registryCommands": [
     { "namespace": "memo", "label": "我的插件命令", "hint": "输入关键词", "keywords": ["memo"] }
@@ -158,6 +158,8 @@ kite.onCommandAction("memo", async ({ itemId, action }) => {
 
 完整字段、返回结构、错误语义见 `references/bridge-api.md`。需要外部 HTTP/SSE、WebSocket、SSH/SFTP 或 Agent 工具调用时，按需声明 `http` / `websocket` / `ssh` / `agent` 权限并使用 `kite.http` / `kite.sse` / `kite.ws` / `kite.ssh` / `kite.agent`（见 `references/bridge-api.md` 末尾与 `references/manifest.md`）。需要外部文件授权、OAuth、加密凭据或 TCP/UDP 时，按需声明 `filesystem` / `oauth` / `secrets` / `socket` 并使用对应 `kite.fs` / `kite.oauth` / `kite.secrets` / `kite.socket`。**Kite 不提供本地子进程能力**：插件不能启动任何本地命令或进程（远程命令请使用 `ssh`）。不要请求插件用不到的权限；如果确实需要 Kite 尚未提供的新能力，请向 Kite 团队反馈需求，由客户端提供对应的 API 与权限 scope，而不是让插件绕过 CSP 访问外网。
 
+**完整参考实现：SSH Manager。** 官方 SSH Manager 插件（`ssh-manager` 0.1.0）完全基于上述运行时能力实现了一个类 Tabby 的生产级 SSH 客户端：自研 Canvas 终端模拟器、多标签、跳板机、SFTP 文件面板、传输队列、远程编辑、主题与加密凭据管理。可从官网插件市场下载 `ssh-manager-0.1.0.zip`，解压后参考其 `plugin.json` 权限声明、`terminal.js` 终端状态机、`sftp.js` 传输实现与页面布局；它不需要任何客户端改动，是重应用型插件的对照样例。
+
 ## 3. 本地调试
 
 - **绑定本机插件目录**：启动器输入 `插件` → 插件管理 → 本地开发绑定，把插件 id 指向本机插件目录；保存文件后约 350ms 自动热加载（已开窗口顶部提示刷新）。
@@ -204,7 +206,7 @@ pluginpack-windows-amd64.exe -dir .\my-plugin -out .\dist -json   # 机器可读
 
 - 已用 `pluginpack` 打包，输出里有 `SHA-256`；
 - `plugin.json` 的 `id` 未被别人占用（首次上传归当前账号所有）、`version` 高于已发布版本；
-- `minAppVersion` 已声明（如 `0.17.0`），`category` 选 `dev` / `efficiency` / `integration` / `other`；
+- `minAppVersion` 已声明（如 `0.18.0`），`category` 选 `dev` / `efficiency` / `integration` / `other`；
 - 不含密钥 / 测试数据 / 隐藏文件；`icon` 是真实存在的图片。
 
 常见错误与处理见 `references/publish.md`。

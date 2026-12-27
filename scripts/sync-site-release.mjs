@@ -52,6 +52,16 @@ for (const f of fs.readdirSync(dlDir)) {
 }
 fs.copyFileSync(installer, path.join(dlDir, path.basename(installer)));
 
+// 同步独立示例插件 SSH Manager 的 zip（若已用 pluginpack 构建到 dist/）
+const distDir = path.join(root, "dist");
+if (fs.existsSync(distDir)) {
+  for (const f of fs.readdirSync(distDir)) {
+    if (/^ssh-manager-.*\.zip$/i.test(f)) {
+      fs.copyFileSync(path.join(distDir, f), path.join(dlDir, f));
+    }
+  }
+}
+
 // 生成下载资源（pluginpack + SKILL zip）
 if (!process.argv.includes("--no-assets")) {
   const r = spawnSync(process.execPath, [path.join(root, "scripts", "build-site-assets.mjs")], { cwd: root, stdio: "inherit" });
@@ -77,6 +87,7 @@ for (const f of fs.readdirSync(siteDir)) {
   t = t.replace(/字节（约\s*[\d.]+\s*MB）/g, `字节（约 ${sizeMB} MB）`);
   t = t.replace(/(安装包\s*)[\d.]+(\s*MB)/g, `$1${sizeMB}$2`);
   t = t.replace(/(约\s*)[\d.]+(\s*MB)/g, `$1${sizeMB}$2`);
+  t = t.replace(/<b>[\d.]+<em>MB<\/em><\/b>/g, `<b>${sizeMB}<em>MB</em></b>`);
   // 兜底：任何 64 位十六进制旧安装包哈希（仅替换 data-dl-sha / SHA-256 展示处）
   t = t.replace(/(data-dl-sha[^>]*>)[0-9a-f]{64}(<)/g, `$1${sha}$2`);
   t = t.replace(/(SHA-256 · )([0-9a-f]{64})/g, `$1${sha}`);

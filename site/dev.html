@@ -493,7 +493,7 @@ kite.onScheduleTrigger(async ({ code, payload }) =&gt; {
           </div>
           <div class="feature-item">
             <h4><span class="dot"></span>授权目录读写（<code>filesystem</code>）</h4>
-            <p><code>kite.fs.pick</code> 弹出系统对话框，用户选中目录或文件后生成 <code>grantId</code>；之后所有读写、<code>list</code>、<code>mkdir</code>、<code>rename</code>、<code>upload</code> / <code>download</code> 与 <code>watch</code> 都只接受相对路径。删除默认移入宿主回收目录，可撤销授权。</p>
+            <p><code>kite.fs.pick</code> 弹出系统对话框，用户选中目录或文件后生成 <code>grantId</code>；之后所有读写、<code>list</code>、<code>mkdir</code>、<code>rename</code>、<code>upload</code> / <code>download</code> 与 <code>watch</code> 都只接受相对路径。删除默认移入 Kite 回收目录，可撤销授权。</p>
           </div>
           <div class="feature-item">
             <h4><span class="dot"></span>通用 OAuth 2.0 / OIDC（<code>oauth</code>）</h4>
@@ -523,6 +523,11 @@ kite.onScheduleTrigger(async ({ code, payload }) =&gt; {
 });</code></pre>
         </div>
         <p>Agent 的上下文窗口、压缩触发比例、最大步数与工具结果上限在 Kite <strong>「设置 → Agent」</strong> 统一配置，修改后对所有插件生效；完整 API 示例可下载<a href="#ai-downloads">AI 辅助插件开发</a>中的 <code>kite-plugin-dev</code> SKILL。</p>
+
+        <div class="callout">
+          <svg class="co-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-2.9 8.2-7 10-4.1-1.8-7-5.4-7-10V6z" /><path d="M9 12l2.2 2.2L15.5 10" /></svg>
+          <p><strong>参考实现：SSH Manager。</strong>官方 <a href="market.html#plugin-ssh-manager">SSH Manager 插件</a>就是完全基于上述运行时能力实现的纯静态插件：自研 Canvas 终端模拟器、多标签会话、跳板机、SFTP 文件面板、传输队列、远程编辑与加密凭据管理，全部位于插件目录内。可从插件市场下载 zip 解压参考其页面结构、权限声明与 <code>window.kite.ssh</code> / <code>filesystem</code> / <code>secrets</code> 用法。</p>
+        </div>
 
         <h2 id="publish">打包与发布到市场</h2>
         <p>发布一个插件只需要三步：本地生成并调试插件目录 → 用 <code>pluginpack</code> 打包成 zip → 上传到官网账号中心等待审核。整个流程不需要改动或重新安装 Kite 客户端。</p>
@@ -1011,7 +1016,7 @@ if (window.kite?.onCommand) {
         </div>
         <div class="foot-bottom">
           <span>© <span data-year>2026</span> Kite · 使用 Go 与 MyGo 构建</span>
-          <span>当前版本 v0.17.0 · Windows x64</span>
+          <span>当前版本 v0.18.0 · Windows x64</span>
         </div>
       </div>
     </footer>

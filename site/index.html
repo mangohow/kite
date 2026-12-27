@@ -50,13 +50,13 @@
         <div class="container">
           <div class="hero-grid">
             <div class="hero-copy">
-              <span class="pill"><span class="dot"></span> <strong>Kite 0.17.0</strong> · 已发布，六款插件均可独立上架插件市场</span>
+              <span class="pill"><span class="dot"></span> <strong>Kite 0.18.0</strong> · 已发布，新增 SSH Manager 插件与运行时扩展能力</span>
               <h1>一个快捷键，<br />唤起整个<span class="grad">工作台</span>。</h1>
               <p class="lead">
-                Kite 是一款为 Windows 打造的极速启动器：拼音搜应用、输入算式直接计算、<strong>内置 Everything 全盘搜文件</strong>，还有可热加载的插件系统——MySQL、Redis、Docker、GitLab、备忘录与 JSON 编辑器，<strong>开箱即用</strong>。
+                Kite 是一款为 Windows 打造的极速启动器：拼音搜应用、输入算式直接计算、<strong>内置 Everything 全盘搜文件</strong>、快捷启动常用程序、搜索 Chrome 书签，还有可热加载的插件系统——MySQL、Redis、Docker、GitLab、备忘录、JSON 编辑器与全新 <strong>SSH Manager</strong>。
               </p>
               <div class="hero-cta">
-                <a class="btn btn-primary" href="download/kite-setup-0.17.0-amd64.exe" download data-dl-link>
+                <a class="btn btn-primary" href="download/kite-setup-0.18.0-amd64.exe" download data-dl-link>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" /></svg>
                   下载 Windows 安装包
                 </a>
@@ -66,9 +66,9 @@
                 </a>
               </div>
               <div class="hero-meta">
-                <span data-dl-version>v0.17.0</span>
+                <span data-dl-version>v0.18.0</span>
                 <span>Windows 10 / 11 x64</span>
-                <span data-dl-size-short>安装包 10.3 MB</span>
+                <span data-dl-size-short>安装包 10.6 MB</span>
                 <span>Go + MyGo 构建</span>
               </div>
             </div>
@@ -94,10 +94,10 @@
           </div>
 
           <div class="hero-stats">
-            <div class="stat"><b>6<em>款</em></b><span>出厂插件，装好就能用</span></div>
+            <div class="stat"><b>7<em>款</em></b><span>内置 + 精选插件，开箱即用</span></div>
             <div class="stat"><b>4<em>级</em></b><span>文件搜索通道自动回退</span></div>
             <div class="stat"><b>100<em>%</em></b><span>本地优先，数据留在自己电脑</span></div>
-            <div class="stat"><b>10.2<em>MB</em></b><span>轻量安装包，Go + MyGo 构建</span></div>
+            <div class="stat"><b>10.6<em>MB</em></b><span>轻量安装包，Go + MyGo 构建</span></div>
           </div>
         </div>
       </section>
@@ -120,8 +120,8 @@
               <p>无边框、置顶、不占任务栏，显示在光标所在屏幕的上三分之一处；失焦自动收起。输入即得结果：应用支持拼音全拼与首字母（<code>wx</code> → 微信），按使用频率排序；算式直接计算，需要时兜底网页搜索。</p>
               <ul class="ticks">
                 <li>拼音 / 首字母搜索</li>
-                <li>最近使用 · 已固定分区的首页网格</li>
-                <li>计算器与网页搜索</li>
+                <li>快捷启动 · 常用 · 已固定分区的首页网格</li>
+                <li>Chrome 书签搜索 · 计算器 · 网页搜索</li>
               </ul>
               <div class="keys" aria-label="示例快捷键">
                 <span class="kbd">Ctrl</span><span class="plus">+</span><span class="kbd">Alt</span><span class="plus">+</span><span class="kbd">Space</span>
@@ -203,6 +203,32 @@
               <div class="walls" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
             </article>
 
+            <article class="bcard span-3 reveal">
+              <span class="ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M7 12h10M10 17h4" /><circle cx="12" cy="12" r="9" /></svg>
+              </span>
+              <h3>快捷启动与 Chrome 书签，一键直达</h3>
+              <p>首页新增「快捷启动」分区：从系统已安装程序或任意可执行文件添加常用程序，支持搜索、去重、固定与移除；输入关键词还能同时搜索本机 Chrome 各 Profile 的书签，匹配标题、网址与文件夹，回车直接在浏览器打开。</p>
+              <ul class="ticks">
+                <li>已安装程序 / 可执行文件添加入口</li>
+                <li>Chrome 多 Profile 书签搜索</li>
+                <li>快捷启动与书签均可固定到首页</li>
+              </ul>
+            </article>
+
+            <article class="bcard span-3 reveal d1">
+              <span class="ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2.5" /><path d="M8 10l3 2.2L8 14.4M13 15h3.5" /></svg>
+              </span>
+              <h3>运行时开放连接与 AI 能力</h3>
+              <p>插件声明权限即可使用通用运行时：HTTP / HTTPS 与 SSE、WebSocket、SSH / SFTP（含端口转发与跳板机）、Agent 多轮会话与工具调用、授权目录读写、通用 OAuth、加密凭据库与 TCP / UDP 出站。SSH Manager 正是完全用这些能力实现的纯静态插件。</p>
+              <ul class="ticks">
+                <li>HTTP / SSE / WebSocket / SSH / SFTP</li>
+                <li>Agent 会话 · 工具调用 · 上下文压缩</li>
+                <li>不提供本地子进程，安全边界清晰</li>
+              </ul>
+            </article>
+
             <article class="bcard span-3 reveal d1">
               <span class="ico">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" /><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z" /></svg>
@@ -225,7 +251,7 @@
           <div class="section-head reveal">
             <span class="eyebrow">Built-in Plugins</span>
             <h2>出厂自带，开箱即用</h2>
-            <p>六款插件随安装包提供；它们也都是自包含的插件目录，可以单独发布到插件市场按需安装、更新与回滚——全程不需要修改 Kite 客户端。</p>
+            <p>六款插件随安装包提供，外加一款精选的 <strong>SSH Manager</strong> 插件；它们都是自包含的插件目录，可以单独发布到插件市场按需安装、更新与回滚——全程不需要修改 Kite 客户端。</p>
           </div>
 
           <div class="plugins-grid">
@@ -406,6 +432,29 @@
             </div>
           </div>
 
+          <!-- 精选插件：SSH Manager -->
+          <div class="spotlight rev" id="ssh-manager">
+            <div class="spot-text reveal">
+              <span class="tag">精选插件 · SSH Manager 0.1.0 · 纯插件实现</span>
+              <h3>把终端、SFTP 和跳板机，装进一个插件</h3>
+              <p>完全用插件运行时能力实现的类 Tabby 风格 SSH 连接管理器，零客户端改动：自研 Canvas 终端模拟器、多标签会话、连接库与跳板机、主机指纹核对、拖拽上传下载、远程文本编辑与传输队列，全都装在同一个插件目录里。</p>
+              <ul class="feat">
+                <li><strong>终端</strong>：VT100 / xterm、16 / 256 / 真彩色、备用屏幕、滚动区域、回滚缓冲、选区复制粘贴、输入法预览与终端内查找；窗口宽度变化时历史输出自动重排折行。</li>
+                <li><strong>连接与安全</strong>：密码 / 私钥 / 凭据引用经加密凭据库保存；首次连接核对 SHA-256 主机指纹，指纹变化强警告；支持跳板机与端口转发。</li>
+                <li><strong>SFTP 与传输</strong>：路径面包屑、筛选排序、隐藏文件、属性、拖拽上传、目录递归下载、带进度的传输队列、远程编辑器与图片预览；8 套终端主题。</li>
+              </ul>
+              <div class="spot-actions">
+                <a class="btn btn-primary btn-sm" href="docs.html#ssh-manager">查看 SSH Manager 文档</a>
+                <a class="btn btn-ghost btn-sm" href="market.html#plugin-ssh-manager">插件市场条目</a>
+                <a class="btn btn-ghost btn-sm" href="download/ssh-manager-0.1.0.zip" download>下载插件 zip</a>
+              </div>
+            </div>
+            <div class="frame reveal d1">
+              <div class="bar"><i></i><i></i><i></i><span>SSH Manager · 终端与 SFTP 文件面板</span></div>
+              <img src="assets/screenshots/ssh-manager-sftp.png" width="1200" height="780" loading="lazy" alt="SSH Manager 插件：左侧终端显示彩色命令输出，右侧 SFTP 文件面板列出远程目录，底部为传输队列" />
+            </div>
+          </div>
+
           <div class="duo">
             <div class="frame reveal">
               <div class="bar"><i></i><i></i><i></i><span>Docker · 远程容器概览与列表</span></div>
@@ -434,6 +483,7 @@
                 <div class="cmd-item"><code>&gt;dir:下载</code><span>搜索文件夹，单击或 Enter 直接打开，也可定位或复制路径</span></div>
                 <div class="cmd-item"><code>&gt;memo:会议</code><span>搜索备忘录：打开并定位到笔记，或复制全文到剪贴板</span></div>
                 <div class="cmd-item"><code>&gt;glb:kite</code><span>搜索 GitLab 项目：浏览器打开项目主页，或复制地址</span></div>
+                <div class="cmd-item"><code>&gt;ssh:prod</code><span>搜索 SSH 连接库，回车直接在 SSH Manager 中打开并连接</span></div>
                 <div class="cmd-item"><code>&gt;fi</code><span>列出全部命令，输入前缀、子序列或拼音首字母继续筛选</span></div>
               </div>
               <div class="cmd-note">
@@ -494,13 +544,13 @@
         <div class="container">
           <div class="dl-panel reveal">
             <div class="dl-main">
-              <span class="pill"><span class="dot"></span> 最新版本 <strong data-dl-version>v0.17.0</strong> · Windows x64</span>
+              <span class="pill"><span class="dot"></span> 最新版本 <strong data-dl-version>v0.18.0</strong> · Windows x64</span>
               <h2>现在就把工作台，<br />装进一个快捷键。</h2>
-              <p>下载 Kite 安装包，约 10.3 MB。首次启动会自动释放内置 Everything 并开始建立全盘索引，之后每次搜索都是毫秒级；已有个人数据与配置会原样保留。</p>
+              <p>下载 Kite 安装包，约 10.6 MB。首次启动会自动释放内置 Everything 并开始建立全盘索引，之后每次搜索都是毫秒级；已有个人数据与配置会原样保留。</p>
               <div class="dl-actions">
-                <a class="btn btn-light" href="download/kite-setup-0.17.0-amd64.exe" download data-dl-link>
+                <a class="btn btn-light" href="download/kite-setup-0.18.0-amd64.exe" download data-dl-link>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" /></svg>
-                  下载 <span data-dl-filename>kite-setup-0.17.0-amd64.exe</span>
+                  下载 <span data-dl-filename>kite-setup-0.18.0-amd64.exe</span>
                 </a>
                 <a class="btn btn-ghost-light" href="docs.html">
                   安装与使用文档
@@ -508,8 +558,8 @@
                 </a>
               </div>
               <div class="dl-info">
-                <span>Windows 10 / 11 x64 · 安装包 <span data-dl-size>10,809,894 字节（约 10.3 MB）</span></span>
-                <span class="sha">SHA-256 · <span data-dl-sha>c761b36f13a8c02a2c99bbb65f924bcd3fc51b10eac398a79429531c4a7a9397</span></span>
+                <span>Windows 10 / 11 x64 · 安装包 <span data-dl-size>11,094,192 字节（约 10.6 MB）</span></span>
+                <span class="sha">SHA-256 · <span data-dl-sha>746882eaf39a4ef0e2295f35afeda98af839a608ee8ce2fa9e2e25ae831559e3</span></span>
               </div>
               <div class="dl-links">
                 <a href="market.html">插件应用市场 →</a>
@@ -522,7 +572,7 @@
               <ol class="dl-steps">
                 <li>
                   <b>1</b>
-                  <div>运行安装包<span>双击 <code data-dl-filename>kite-setup-0.17.0-amd64.exe</code>，按向导完成安装。</span></div>
+                  <div>运行安装包<span>双击 <code data-dl-filename>kite-setup-0.18.0-amd64.exe</code>，按向导完成安装。</span></div>
                 </li>
                 <li>
                   <b>2</b>
@@ -571,8 +621,9 @@
             </ul>
           </div>
           <div class="foot-col">
-            <h4>出厂插件</h4>
+            <h4>插件</h4>
             <ul>
+              <li><a href="docs.html#ssh-manager">SSH Manager</a></li>
               <li><a href="docs.html#notes">备忘录</a></li>
               <li><a href="docs.html#json">JSON 编辑器</a></li>
               <li><a href="docs.html#mysql">MySQL</a></li>
@@ -584,7 +635,7 @@
         </div>
         <div class="foot-bottom">
           <span>© <span data-year>2026</span> Kite · 使用 Go 与 MyGo 构建</span>
-          <span>当前版本 v0.17.0 · Windows x64</span>
+          <span>当前版本 v0.18.0 · Windows x64</span>
         </div>
       </div>
     </footer>

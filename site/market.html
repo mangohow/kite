@@ -48,12 +48,12 @@
       <div class="container">
         <div class="crumb"><a href="index.html">首页</a><span class="sep">/</span><span>插件应用市场</span></div>
         <h1>插件应用市场</h1>
-        <p class="lead">这里列出随 Kite 出厂的六款插件。它们都是自包含的插件目录：既可以随安装包直接使用，也能单个打包成 zip 发布到插件市场——安装、更新、回滚都不需要修改 Kite 客户端。市场本身只是一份静态的 <code style="font-family: var(--mono)">registry.json</code> 加上签名过的 zip 包。</p>
+        <p class="lead">这里列出随 Kite 出厂的六款插件，以及纯插件实现的精选 <strong>SSH Manager</strong>。它们都是自包含的插件目录：既可以随安装包直接使用，也能单个打包成 zip 发布到插件市场——安装、更新、回滚都不需要修改 Kite 客户端。市场本身只是一份静态的 <code style="font-family: var(--mono)">registry.json</code> 加上签名过的 zip 包。</p>
         <div class="hero-chips">
           <span>纯静态分发</span>
           <span>Ed25519 强制签名</span>
           <span>版本更新与回滚</span>
-          <span>本地 zip 与开发绑定</span>
+          <span>SSH 终端 / SFTP / 跳板机</span>
         </div>
       </div>
     </section>
@@ -74,7 +74,7 @@
             <input id="mktSearch" type="search" placeholder="搜索插件、权限或功能…" aria-label="搜索插件" autocomplete="off" />
           </label>
         </div>
-        <p style="margin: 0 0 18px; font-size: 13.5px; color: var(--muted)">当前显示 <strong id="mktCount" style="color: var(--text)">6</strong> 款插件 · 完整使用说明见 <a href="docs.html" style="color: var(--brand); font-weight: 600">使用文档</a> · 上传与打包见 <a href="dev.html#packaging" style="color: var(--brand); font-weight: 600">打包规范</a></p>
+        <p style="margin: 0 0 18px; font-size: 13.5px; color: var(--muted)">当前显示 <strong id="mktCount" style="color: var(--text)">7</strong> 款插件 · 完整使用说明见 <a href="docs.html" style="color: var(--brand); font-weight: 600">使用文档</a> · 上传与打包见 <a href="dev.html#packaging" style="color: var(--brand); font-weight: 600">打包规范</a></p>
 
         <!-- 官网在线服务：社区提交并通过管理员审核的插件 -->
         <section id="liveSection" hidden>
@@ -92,11 +92,37 @@
 
         <div class="market-section-title" id="bundledTitle">
           <div>
-            <h2>随客户端内置的出厂插件</h2>
-            <p>随 Kite 安装包提供，开箱即用；同样支持作为独立插件包通过插件市场分发。</p>
+            <h2>随客户端内置的出厂插件与精选插件</h2>
+            <p>六款随 Kite 安装包提供、开箱即用；SSH Manager 为纯静态精选插件，可直接下载 zip 安装或发布到市场。</p>
           </div>
         </div>
         <div class="mkt-grid" id="mktGrid">
+          <!-- SSH Manager（精选插件） -->
+          <article class="mcard" id="plugin-ssh-manager" data-cat="dev efficiency integration" data-search="SSH Manager ssh sftp 终端 terminal 跳板机 jump 远程 连接 管理 文件 传输 下载 上传 编辑 tabby 主机 指纹 密钥 主题">
+            <div class="mcard-top">
+              <div class="pcard-head">
+                <span class="pico" style="--c1: #0ea5e9; --c2: #6366f1">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M7.5 10l3 2.3-3 2.3M12.5 15h4" /></svg>
+                </span>
+                <div>
+                  <h3>SSH Manager <span class="ver">v0.1.0</span></h3>
+                  <span class="kind">开发 · 终端与远程文件 · 纯插件实现</span>
+                </div>
+              </div>
+              <span class="badge pure">精选插件</span>
+            </div>
+            <p>类 Tabby 风格的 SSH 连接管理器：自研 Canvas 终端模拟器、多标签会话、连接库与跳板机、主机指纹校验、SFTP 文件面板、传输队列、远程编辑与 8 套终端主题。</p>
+            <ul class="feat">
+              <li>VT100 / xterm、真彩色、备用屏幕、复制粘贴与查找</li>
+              <li>SFTP 拖拽上传 / 目录递归下载 / 远程编辑器 / 图片预览</li>
+              <li>凭据加密保存、跳板机与端口转发、<code>&gt;ssh:</code> 启动器命令</li>
+            </ul>
+            <div class="mcard-foot">
+              <span class="author">by Kite · ssh · storage · secrets · filesystem · commands · clipboard</span>
+              <span class="live-links"><a href="download/ssh-manager-0.1.0.zip" download>下载 zip</a><a href="docs.html#ssh-manager">使用文档 →</a></span>
+            </div>
+          </article>
+
           <!-- 备忘录 -->
           <article class="mcard" id="plugin-notes" data-cat="builtin efficiency" data-search="备忘录 notes memo 笔记 便签 行号 storage clipboard commands">
             <div class="mcard-top">
@@ -255,6 +281,28 @@
         </div>
         <div class="mkt-empty" id="mktEmpty">没有匹配的插件，换个关键词或选择「全部」分类试试。</div>
 
+        <!-- 精选插件展示：SSH Manager -->
+        <div class="spotlight" id="ssh-manager-showcase">
+          <div class="spot-text reveal">
+            <span class="tag">精选插件 · SSH Manager 0.1.0</span>
+            <h3>生产级 SSH 客户端，也能只是一个插件</h3>
+            <p>SSH Manager 完全基于 Kite 运行时开放的 <code>ssh</code>、<code>secrets</code>、<code>filesystem</code>、<code>commands</code>、<code>clipboard</code> 与 <code>storage</code> 能力实现，没有任何客户端定制代码，是「纯插件也能做重应用」的参考实现。</p>
+            <ul class="feat">
+              <li><strong>终端</strong>：自研 Canvas 终端模拟器，支持备用屏幕、滚动区域、16/256/真彩色、中文宽字符与 IME，窗口变窄时历史输出自动重排。</li>
+              <li><strong>远程工作流</strong>：连接库 / 分组 / 搜索 / 快捷连接、跳板机、主机指纹确认与变更警告；SFTP 面板支持拖拽上传、递归下载、远程文本编辑与传输队列。</li>
+              <li><strong>可定制</strong>：8 套终端主题、字体与光标样式、回滚行数、JSON 配置导入导出；<code>&gt;ssh:</code> 命令可在启动器里直接搜索并连接。</li>
+            </ul>
+            <div class="spot-actions">
+              <a class="btn btn-primary btn-sm" href="download/ssh-manager-0.1.0.zip" download>下载插件 zip（约 100 KB）</a>
+              <a class="btn btn-ghost btn-sm" href="docs.html#ssh-manager">查看使用文档</a>
+            </div>
+          </div>
+          <div class="frame reveal d1">
+            <div class="bar"><i></i><i></i><i></i><span>SSH Manager · 终端与 SFTP</span></div>
+            <img src="assets/screenshots/ssh-manager-terminal.png" width="1200" height="780" loading="lazy" alt="SSH Manager 插件：终端中显示彩色命令输出，顶部有多个连接标签页，右侧可展开 SFTP 文件面板" />
+          </div>
+        </div>
+
         <!-- 市场机制 -->
         <div class="market-callout">
           <div class="mc">
@@ -282,7 +330,7 @@
 
         <!-- 文档部分 -->
         <div class="prose" style="margin-top: 64px">
-          <h2 id="why-independent" style="margin-top: 0">为什么这六款插件都能独立发布</h2>
+          <h2 id="why-independent" style="margin-top: 0">为什么这七款插件都能独立发布</h2>
           <div class="feature-grid">
             <div class="feature-item">
               <h4><span class="dot"></span>纯插件型：备忘录、JSON 编辑器</h4>
@@ -295,6 +343,10 @@
             <div class="feature-item">
               <h4><span class="dot"></span>发布零改动：目录即安装包</h4>
               <p><code>plugin.json</code> 声明 <code>minAppVersion</code> 标出最低客户端版本；插件打包成 zip 并上传官网账号中心，审核通过后由官网生成带 <code>sha256</code> + Ed25519 签名的 registry 条目。从市场安装的插件标记来源为 market，启动时不会被内置版本自动覆盖，回滚后也保留市场来源。</p>
+            </div>
+            <div class="feature-item">
+              <h4><span class="dot"></span>纯插件参考实现：SSH Manager</h4>
+              <p>SSH Manager 只使用通用运行时能力（<code>ssh</code> / <code>secrets</code> / <code>filesystem</code> / <code>commands</code> / <code>clipboard</code> / <code>storage</code>），把自研终端模拟器、SFTP 文件管理与传输队列全部放在插件目录里，证明重应用也可以零客户端改动交付。</p>
             </div>
             <div class="feature-item">
               <h4><span class="dot"></span>内置文件搜索不进市场</h4>
@@ -402,7 +454,7 @@ pluginpack-windows-amd64.exe -dir .\my-plugin -out .\dist
         </div>
         <div class="foot-bottom">
           <span>© <span data-year>2026</span> Kite · 使用 Go 与 MyGo 构建</span>
-          <span>当前版本 v0.17.0 · Windows x64</span>
+          <span>当前版本 v0.18.0 · Windows x64</span>
         </div>
       </div>
     </footer>
