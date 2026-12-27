@@ -1184,12 +1184,12 @@ func (h *pluginCommandHandler) Execute(ctx context.Context, query string) (Comma
 	if pluginConsentState(*p) != "approved" {
 		return CommandResult{}, errors.New("插件尚未获得权限授权")
 	}
-	script := fmt.Sprintf("window.__utools_dispatchCommand(%q, %q)", h.namespace, query)
+	script := fmt.Sprintf("window.__kite_dispatchCommand(%q, %q)", h.namespace, query)
 	if pg := scheduleActivePage(h.pluginID); pg != nil {
 		v, err := pg.EvalContext(ctx, script)
 		return pluginCommandResult(v, err)
 	}
-	ready := fmt.Sprintf(`!!(window.utools && typeof window.__utools_dispatchCommand === "function" && typeof window.utools.__commandHandlerReady === "function" && window.utools.__commandHandlerReady(%q))`, h.namespace)
+	ready := fmt.Sprintf(`!!(window.kite && typeof window.__kite_dispatchCommand === "function" && typeof window.kite.__commandHandlerReady === "function" && window.kite.__commandHandlerReady(%q))`, h.namespace)
 	v, err := commandEvalInHidden(ctx, h.pluginID, ready, script, 3*time.Second)
 	return pluginCommandResult(v, err)
 }

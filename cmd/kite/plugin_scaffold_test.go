@@ -80,7 +80,7 @@ func TestScaffoldPluginFiles(t *testing.T) {
 	}
 	appStr := string(app)
 	for _, want := range []string{
-		`utools.onCommand("demo-notes"`, `utools.onCommandAction("demo-notes"`,
+		`kite.onCommand("demo-notes"`, `kite.onCommandAction("demo-notes"`,
 		`defaultAction`, `buttons`, `keepOpen`, `copy: itemId`,
 	} {
 		if !strings.Contains(appStr, want) {
@@ -178,10 +178,10 @@ func TestScaffoldPluginCommandListWithoutGoChanges(t *testing.T) {
 		if pluginID != "fresh-cmd" {
 			t.Fatalf("eval pluginID = %q", pluginID)
 		}
-		if strings.Contains(script, "__utools_dispatchCommandAction") {
+		if strings.Contains(script, "__kite_dispatchCommandAction") {
 			return map[string]any{"ok": true, "keepOpen": true, "text": "opened hello-1"}, nil
 		}
-		if !strings.Contains(script, `__utools_dispatchCommand("fresh-cmd", "hello")`) {
+		if !strings.Contains(script, `__kite_dispatchCommand("fresh-cmd", "hello")`) {
 			t.Fatalf("unexpected list script: %s", script)
 		}
 		return map[string]any{

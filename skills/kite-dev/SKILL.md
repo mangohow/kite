@@ -12,7 +12,7 @@ agent_created: true
 
 - `AGENTS.md`：一页纸命令与约束。
 - `docs/API.md`：宿主 HTTP API、权限与官网后端 API。
-- `docs/PLUGIN_DEV.md`：插件协议与 `window.utools` 桥。
+- `docs/PLUGIN_DEV.md`：插件协议与 `window.kite` 桥。
 - `docs/ROADMAP.md`：已完成 / 待办基线。
 - 改代码前先 `git status --short` 与 `git log --oneline -5`，保留已有未提交改动。
 
@@ -59,7 +59,7 @@ KITE_SITE_TEST_DSN='root:<pw>@tcp(<host>:3306)/' go test ./cmd/site -count=1
 
 - **启动器导出方法**：在 `Launcher` 上加方法后运行 `bun run generate` 更新 `src/mygo.ts`；前端只通过类型化函数调用。
 - **HTTP API**：新增路由在 `startPluginServer()` 注册；`authorizeAPI` 按路径第一段 scope 校验插件权限，宿主专属 scope 要加入禁止插件访问的分支；仅宿主页面使用的接口用现有 `apiToken`（`X-Kite-Token`）。
-- **插件命令零 Go 改动**：新插件只要 `permissions` 含 `commands`、`registryCommands` 声明 namespace，并在 `app.js` 实现 `utools.onCommand` / `onCommandAction`。
+- **插件命令零 Go 改动**：新插件只要 `permissions` 含 `commands`、`registryCommands` 声明 namespace，并在 `app.js` 实现 `kite.onCommand` / `onCommandAction`。
 - **新增内置 `>` 命令**：在 `registerBuiltinCommandsLocked()` 注册 `RegistryCommand`，handler 实现 `Execute`；若要结果列表则实现 `List(ctx, query) (CommandListResult, error)` 与 `Act(ctx, query, itemID, action) (CommandActionResult, error)`。动作 `KeepOpen` / `RefreshList` / `Copy` 语义见 `plugin_command_list.go`。
 - **设置页**：`cmd/kite/settings/index.html`（静态结构）与 `app.js`（逻辑，IIFE 无模块）；`i18n.js` 用文本精确匹配做英文翻译——新增中文静态文案时务必把英文加到 `i18n.js` 的 `EN` 表，否则英文界面会退回中文。
 - **配置字段**：`AppConfig` 在 `cmd/kite/plugin_store.go`；用 `loadConfig()` / `updateConfig(func(c *AppConfig){...})`，敏感字段走 `secret.go` 加密；API 响应要脱敏不回显密码。

@@ -457,10 +457,10 @@ async function init() {
   else renderProjects();
 }
 
-if (window.utools && typeof window.utools.onCommand === "function") {
-  window.utools.onCommand("glb", glbCommand);
+if (window.kite && typeof window.kite.onCommand === "function") {
+  window.kite.onCommand("glb", glbCommand);
 }
-if (window.utools && typeof window.utools.onCommandAction === "function") {
-  window.utools.onCommandAction("glb", glbCommandAction);
+if (window.kite && typeof window.kite.onCommandAction === "function") {
+  window.kite.onCommandAction("glb", glbCommandAction);
 }
 void init();

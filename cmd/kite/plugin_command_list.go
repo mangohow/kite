@@ -450,7 +450,7 @@ func (h *pluginCommandHandler) evalCommandScript(ctx context.Context, script str
 	if pg := scheduleActivePage(h.pluginID); pg != nil {
 		return pg.EvalContext(ctx, script)
 	}
-	ready := fmt.Sprintf(`!!(window.utools && typeof window.__utools_dispatchCommand === "function" && typeof window.utools.__commandHandlerReady === "function" && window.utools.__commandHandlerReady(%q))`, h.namespace)
+	ready := fmt.Sprintf(`!!(window.kite && typeof window.__kite_dispatchCommand === "function" && typeof window.kite.__commandHandlerReady === "function" && window.kite.__commandHandlerReady(%q))`, h.namespace)
 	return commandEvalInHidden(ctx, h.pluginID, ready, script, 3*time.Second)
 }
 
@@ -458,7 +458,7 @@ func (h *pluginCommandHandler) List(ctx context.Context, query string) (CommandL
 	if err := h.pluginReady(); err != nil {
 		return CommandListResult{}, err
 	}
-	script := fmt.Sprintf("window.__utools_dispatchCommand(%q, %q)", h.namespace, query)
+	script := fmt.Sprintf("window.__kite_dispatchCommand(%q, %q)", h.namespace, query)
 	v, err := h.evalCommandScript(ctx, script)
 	if err != nil {
 		return CommandListResult{}, err
@@ -470,7 +470,7 @@ func (h *pluginCommandHandler) Act(ctx context.Context, query, itemID, action st
 	if err := h.pluginReady(); err != nil {
 		return CommandActionResult{}, err
 	}
-	script := fmt.Sprintf("window.__utools_dispatchCommandAction(%q, %q, %q, %q)", h.namespace, query, itemID, action)
+	script := fmt.Sprintf("window.__kite_dispatchCommandAction(%q, %q, %q, %q)", h.namespace, query, itemID, action)
 	v, err := h.evalCommandScript(ctx, script)
 	if err != nil {
 		return CommandActionResult{}, err

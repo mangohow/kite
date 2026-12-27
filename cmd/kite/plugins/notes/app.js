@@ -28,11 +28,11 @@
     return data;
   }
 
-  // 存储优先走宿主桥接 utools.storage（storage 权限），dev --serve 环境下退回同协议的 HTTP 接口。
+  // 存储优先走宿主桥接 kite.storage（storage 权限），dev --serve 环境下退回同协议的 HTTP 接口。
   const store = {
     async get(key) {
-      if (window.utools && window.utools.storage) {
-        try { return await window.utools.storage.getItem(key); } catch (_) {}
+      if (window.kite && window.kite.storage) {
+        try { return await window.kite.storage.getItem(key); } catch (_) {}
       }
       try {
         const r = await api("/api/storage/kv?key=" + encodeURIComponent(key));
@@ -42,8 +42,8 @@
       }
     },
     async set(key, value) {
-      if (window.utools && window.utools.storage) {
-        await window.utools.storage.setItem(key, value);
+      if (window.kite && window.kite.storage) {
+        await window.kite.storage.setItem(key, value);
         return;
       }
       await api("/api/storage/kv?key=" + encodeURIComponent(key), { method: "PUT", body: { value } });
@@ -139,8 +139,8 @@
   }
 
   /* ---------- 启动器 > 命令（隐藏页 / 活跃页均会加载本脚本） ---------- */
-  if (window.utools && typeof window.utools.onCommand === "function") {
-    window.utools.onCommand("memo", async (query) => {
+  if (window.kite && typeof window.kite.onCommand === "function") {
+    window.kite.onCommand("memo", async (query) => {
       const q = String(query == null ? "" : query).trim().toLowerCase();
       const notes = sortNotes(await loadNotes(true));
       const matched = notes.filter((n) => {
@@ -172,7 +172,7 @@
       return { items, message };
     });
 
-    window.utools.onCommandAction("memo", async ({ itemId, action }) => {
+    window.kite.onCommandAction("memo", async ({ itemId, action }) => {
       const id = String(itemId || "");
       const notes = await loadNotes(false);
       const note = notes.find((n) => n.id === id);

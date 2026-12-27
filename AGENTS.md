@@ -35,7 +35,7 @@ KITE_SITE_TEST_DSN='root:<pw>@tcp(<host>:3306)/' go test ./cmd/site -count=1
 
 ## 红线与约束
 
-- **插件零 Go 改动**：新插件只靠 `plugin.json` + 页面 + `window.utools` / `/api/*` 通用能力；不要为单个插件在宿主硬编码插件 id 或设置逻辑。
+- **插件零 Go 改动**：新插件只靠 `plugin.json` + 页面 + `window.kite` / `/api/*` 通用能力；不要为单个插件在宿主硬编码插件 id 或设置逻辑。
 - **不改可执行名**：`mygo.config.ts` 的 `name` 保持 `kite`（产出 `kite.exe`）；Windows 展示名用 `windows.displayName: "Kite"`；`windows.icon` 只能接受 `.ico`，默认由 `resources/icon.png` 自动生成，不要配置为非 ico。
 - **三处版本号同步**：`mygo.config.ts`、`cmd/kite/settings.go`（`appVersion`）、`index.html`（品牌栏）；官网版本由 `scripts/sync-site-release.mjs` 同步。
 - **更新私钥不入库**：`update-keys/` 已 gitignore；CI 使用 `MYGO_UPDATER_PRIVATE_KEY`。普通 `mygo build` 不启用更新（无私钥也能构建）；发布构建用 `KITE_BUILD_UPDATES=1`。

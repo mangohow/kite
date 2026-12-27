@@ -53,7 +53,7 @@ type PluginCommand struct {
 
 // PluginRegistryCommand 是插件在 plugin.json 的 registryCommands 里声明的一条 > 命令。
 // 宿主在插件加载时自动注册到命令注册表（Source = plugin:<id>），由插件页面通过
-// window.utools.onCommand(namespace, handler) 提供执行逻辑；需要 commands 权限。
+// window.kite.onCommand(namespace, handler) 提供执行逻辑；需要 commands 权限。
 type PluginRegistryCommand struct {
 	Namespace   string     `json:"namespace"`
 	Label       string     `json:"label"`

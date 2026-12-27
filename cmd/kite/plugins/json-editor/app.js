@@ -43,8 +43,8 @@
 
   const store = {
     async get(key) {
-      if (window.utools && window.utools.storage) {
-        try { return await window.utools.storage.getItem(key); } catch (_) {}
+      if (window.kite && window.kite.storage) {
+        try { return await window.kite.storage.getItem(key); } catch (_) {}
       }
       try {
         const r = await api("/api/storage/kv?key=" + encodeURIComponent(key));
@@ -54,8 +54,8 @@
       }
     },
     async set(key, value) {
-      if (window.utools && window.utools.storage) {
-        await window.utools.storage.setItem(key, value);
+      if (window.kite && window.kite.storage) {
+        await window.kite.storage.setItem(key, value);
         return;
       }
       await api("/api/storage/kv?key=" + encodeURIComponent(key), { method: "PUT", body: { value } });

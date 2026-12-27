@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>开发者文档 — Kite</title>
-    <meta name="description" content="Kite 插件开发者文档：架构与安全模型、kite plugin new 快速上手、plugin.json 清单、权限 scope、window.utools 桥接、命令结果列表协议、后台任务、打包发布与市场签名。" />
+    <meta name="description" content="Kite 插件开发者文档：架构与安全模型、kite plugin new 快速上手、plugin.json 清单、权限 scope、window.kite 桥接、命令结果列表协议、后台任务、打包发布与市场签名。" />
     <meta name="theme-color" content="#080b14" />
     <link rel="icon" type="image/png" href="assets/icon.png" />
     <link rel="stylesheet" href="assets/site.css" />
@@ -53,7 +53,7 @@
         <p class="lead">用 HTML + JavaScript 写一个插件，放进插件目录就能运行——热加载、独立存储、权限隔离全部由宿主提供；需要新能力时再扩展 Go 后端也不迟。</p>
         <div class="hero-chips">
           <span>零 Go 代码接入</span>
-          <span>window.utools 桥接</span>
+          <span>window.kite 桥接</span>
           <span>命令结果列表协议</span>
           <span>Ed25519 签名市场</span>
         </div>
@@ -69,7 +69,7 @@
           <li><a href="#manifest">plugin.json 清单</a></li>
           <li><a href="#permissions">权限模型</a></li>
           <li><a href="#api">页面调用 API</a></li>
-          <li><a href="#bridge">window.utools 桥接</a></li>
+          <li><a href="#bridge">window.kite 桥接</a></li>
           <li><a href="#command-list">命令结果列表协议</a></li>
           <li><a href="#schedule">后台定时任务</a></li>
           <li><a href="#publish">打包与发布到市场</a></li>
@@ -94,7 +94,7 @@
           </div>
           <div class="feature-item">
             <h4><span class="dot"></span>最小权限</h4>
-            <p>插件窗口以 <code>Untrusted: true</code> 创建，不能调用 Go 绑定。宿主通过 PreloadScript 注入 <code>window.utools</code>，所有能力都要带插件 token 访问本地 HTTP API，由 Go 侧按 <code>permissions</code> 强制鉴权。</p>
+            <p>插件窗口以 <code>Untrusted: true</code> 创建，不能调用 Go 绑定。宿主通过 PreloadScript 注入 <code>window.kite</code>，所有能力都要带插件 token 访问本地 HTTP API，由 Go 侧按 <code>permissions</code> 强制鉴权。</p>
           </div>
           <div class="feature-item">
             <h4><span class="dot"></span>独立 origin</h4>
@@ -108,7 +108,7 @@
         <h3>插件能力边界：纯插件 vs 宿主能力 scope</h3>
         <p>插件包永远只是目录里的静态文件（<code>plugin.json</code> + HTML / JS / 资源），不需要也不包含 Go 代码。区别只在于它调用了哪些宿主 API：</p>
         <ul class="bullets">
-          <li><strong>纯插件</strong>（如备忘录、JSON 编辑器）：只用通用能力——<code>utools.storage</code> / <code>/api/storage</code>、<code>/api/clipboard</code>、<code>commands</code>、<code>/api/plugin/open-self</code>，业务逻辑全部在前端脚本里。</li>
+          <li><strong>纯插件</strong>（如备忘录、JSON 编辑器）：只用通用能力——<code>kite.storage</code> / <code>/api/storage</code>、<code>/api/clipboard</code>、<code>commands</code>、<code>/api/plugin/open-self</code>，业务逻辑全部在前端脚本里。</li>
           <li><strong>宿主能力 scope</strong>（<code>mysql</code> / <code>redis</code> / <code>docker</code> / <code>gitlab</code> 等）：网络协议客户端位于宿主（浏览器沙箱无法直接开 SSH / TCP 套接字），按 <code>permissions</code> 声明并由用户授权后调用；接口只按 scope 鉴权，<strong>不绑定插件 id</strong>，GitLab OAuth 配置也从声明 <code>auth + gitlab</code> 的已安装插件动态读取，因此市场安装的版本或换了 id 的社区 fork 同样可用。</li>
           <li><strong>上架只改插件目录</strong>：发布新插件或更新已有插件不需要改 Go 代码；<code>marketbuild</code> 把目录打成 zip 并生成带 Ed25519 签名的 <code>registry.json</code>，清单用 <code>minAppVersion</code> 声明最低宿主版本。市场安装的插件不会被内置同步覆盖，回滚保留市场来源。</li>
         </ul>
@@ -133,13 +133,13 @@
           <pre><code>my-plugin/
 ├── plugin.json      # 清单：id、权限、命令、设置
 ├── index.html       # 入口页（任意前端技术栈的静态产物都可以）
-├── app.js           # 页面逻辑与 utools.onCommand / onCommandAction
+├── app.js           # 页面逻辑与 kite.onCommand / onCommandAction
 └── style.css</code></pre>
         </div>
         <h3>两种本地调试方式</h3>
         <ol class="steps">
           <li><strong>本地开发绑定</strong>：打开插件管理页，在「本地开发绑定」填入插件 id <code>my-plugin</code> 与源码目录（含 <code>plugin.json</code>），点击绑定。改动文件约 350ms 后热加载；唤出启动器输入 <code>&gt;my-plugin:hello</code> 即可看到结果列表。</li>
-          <li><strong>无界面服务 <code>--serve</code></strong>：运行 <code>kite.exe --serve</code>，日志会打印每个插件的独立 URL（形如 <code>http://127.0.0.1:&lt;端口&gt;/plugins/my-plugin/index.html#token=…</code>）。用浏览器直接打开即可调试页面；注意该模式没有 <code>window.utools</code>，页面请使用 <code>fetch</code> + token 或 <code>api()</code> 助手，且系统剪贴板与隐藏窗口相关能力不可用。</li>
+          <li><strong>无界面服务 <code>--serve</code></strong>：运行 <code>kite.exe --serve</code>，日志会打印每个插件的独立 URL（形如 <code>http://127.0.0.1:&lt;端口&gt;/plugins/my-plugin/index.html#token=…</code>）。用浏览器直接打开即可调试页面；注意该模式没有 <code>window.kite</code>，页面请使用 <code>fetch</code> + token 或 <code>api()</code> 助手，且系统剪贴板与隐藏窗口相关能力不可用。</li>
         </ol>
         <div class="callout">
           <svg class="co-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8h.01M11 12h1v4h1" /></svg>
@@ -287,27 +287,27 @@ await api("/api/plugin/settings", { values: { greeting: "晚上好" } }); // 按
           </table>
         </div>
 
-        <h2 id="bridge">window.utools 桥接</h2>
-        <p>在 Kite 打开的插件窗口与隐藏调度页中，宿主通过 PreloadScript 注入 <code>window.utools</code>。桥接层按 <code>permissions</code> 裁剪，未声明的能力在 JS 侧是 rejecting 桩，宿主接口也会直接返回 403。<strong><code>--serve</code> 模式用浏览器调试时没有这个对象</strong>，请改用 <code>fetch</code> + token。</p>
+        <h2 id="bridge">window.kite 桥接</h2>
+        <p>在 Kite 打开的插件窗口与隐藏调度页中，宿主通过 PreloadScript 注入 <code>window.kite</code>。桥接层按 <code>permissions</code> 裁剪，未声明的能力在 JS 侧是 rejecting 桩，宿主接口也会直接返回 403。<strong><code>--serve</code> 模式用浏览器调试时没有这个对象</strong>，请改用 <code>fetch</code> + token。</p>
         <div class="code-block">
-          <div class="code-bar"><span>window.utools 能力总览</span></div>
-          <pre><code>utools.requestSchedule({ code, cron | interval(ms) | oneShot(ms时间戳), payload, mode })
-utools.removeSchedule(code)
-utools.onScheduleTrigger(async ({ code, payload }) =&gt; { /* return 或 throw */ })
+          <div class="code-bar"><span>window.kite 能力总览</span></div>
+          <pre><code>kite.requestSchedule({ code, cron | interval(ms) | oneShot(ms时间戳), payload, mode })
+kite.removeSchedule(code)
+kite.onScheduleTrigger(async ({ code, payload }) =&gt; { /* return 或 throw */ })
 
-utools.registerCommand(namespace, label, hint)        // 需要 commands 权限
-utools.onCommand(namespace, async (query) =&gt; { /* { items, message } | { title, text } | string */ })
-utools.onCommandAction(namespace, async ({ query, itemId, action }) =&gt; {
+kite.registerCommand(namespace, label, hint)        // 需要 commands 权限
+kite.onCommand(namespace, async (query) =&gt; { /* { items, message } | { title, text } | string */ })
+kite.onCommandAction(namespace, async ({ query, itemId, action }) =&gt; {
   /* { ok, error?, text?, title?, copy?, keepOpen? } */
 })
 
-utools.storage.setItem(key, value) / getItem(key) / removeItem(key)   // JSON 值
-utools.db.put(doc) / get(docId) / remove({ _id, _rev })               // 乐观并发文档
-utools.dataFs.readFile(relPath) / writeFile(relPath, content)         // 仅 data/ 内相对路径
-utools.paths.getTmpPath(rel) / getCachePath(rel)                      // 同步返回安全绝对路径
-utools.auth.getStatus(service) / startOAuth(service) / logout(service)
-utools.showNotification(msg | { title, body, silent })                // 需要 notification
-utools.getClipboard()                                                 // 需要 clipboard</code></pre>
+kite.storage.setItem(key, value) / getItem(key) / removeItem(key)   // JSON 值
+kite.db.put(doc) / get(docId) / remove({ _id, _rev })               // 乐观并发文档
+kite.dataFs.readFile(relPath) / writeFile(relPath, content)         // 仅 data/ 内相对路径
+kite.paths.getTmpPath(rel) / getCachePath(rel)                      // 同步返回安全绝对路径
+kite.auth.getStatus(service) / startOAuth(service) / logout(service)
+kite.showNotification(msg | { title, body, silent })                // 需要 notification
+kite.getClipboard()                                                 // 需要 clipboard</code></pre>
         </div>
         <ul class="bullets">
           <li><strong>storage</strong>：单值 ≤ 1MB，保存在插件独立 SQLite 的 <code>kv_store</code>；<code>getItem</code> 不存在时返回 <code>null</code>。</li>
@@ -337,7 +337,7 @@ utools.getClipboard()                                                 // 需要 
         <h3>页面处理器</h3>
         <div class="code-block">
           <div class="code-bar"><span>app.js</span></div>
-          <pre><code>utools.onCommand("memo", async (query) =&gt; {
+          <pre><code>kite.onCommand("memo", async (query) =&gt; {
   const notes = await searchNotes(query);
   return {
     message: notes.length ? `共 ${notes.length} 条备忘录` : "没有找到匹配的备忘录",
@@ -355,7 +355,7 @@ utools.getClipboard()                                                 // 需要 
   };
 });
 
-utools.onCommandAction("memo", async ({ query, itemId, action }) =&gt; {
+kite.onCommandAction("memo", async ({ query, itemId, action }) =&gt; {
   if (action === "copy") {
     return { ok: true, copy: "写入剪贴板的内容", keepOpen: true, text: "已复制备忘录" };
   }
@@ -404,14 +404,14 @@ utools.onCommandAction("memo", async ({ query, itemId, action }) =&gt; {
         <p>插件声明 <code>schedule</code> 权限后，可以通过宿主集中调度后台任务；任务定义与运行记录持久化在宿主 <code>kite.db</code>，插件只负责声明和响应回调。</p>
         <div class="code-block">
           <div class="code-bar"><span>注册与回调</span></div>
-          <pre><code>await utools.requestSchedule({
+          <pre><code>await kite.requestSchedule({
   code: "digest",
   cron: "0 9 * * 1-5",        // 5 或 6 字段 cron；与 interval / oneShot 三选一
   payload: { channel: "dev" }, // 可选任意 JSON（≤ 64KB）
   mode: "both",                // host | launch | both
 });
 
-utools.onScheduleTrigger(async ({ code, payload }) =&gt; {
+kite.onScheduleTrigger(async ({ code, payload }) =&gt; {
   await runDigest(payload);
   // 正常 resolve 记为 success；throw / reject 记为 failure（请不要吞掉错误）
 });</code></pre>

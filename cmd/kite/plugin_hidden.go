@@ -17,7 +17,7 @@ import (
 // 关键配置（design.md §1.4）：
 //   - Untrusted: true               插件不能调用 mygo.Bind 绑定的 Go 方法；
 //   - BackgroundThrottling: ThrottlingOff  关闭后台节流，隐藏页定时器 / Promise 照常推进；
-//   - PreloadScript: hostBridgeScript(id)  注入 window.utools 桥接层。
+//   - PreloadScript: hostBridgeScript(id)  注入 window.kite 桥接层。
 
 var (
 	hiddenPluginWinsMu sync.Mutex
@@ -112,10 +112,10 @@ func evalInHiddenPluginPage(ctx context.Context, pluginID, readyExpr, script str
 	}()
 
 	// 等待目标页面就绪：URL 已切到插件页、document 完成加载且 PreloadScript 注入的
-	// window.utools 已存在。用轮询 Eval 而不是依赖 OnDidFinishLoad，避免窗口创建与
+	// window.kite 已存在。用轮询 Eval 而不是依赖 OnDidFinishLoad，避免窗口创建与
 	// 加载完成事件竞争（本地页面可能很快加载完成）。
 	loadDeadline := time.Now().Add(15 * time.Second)
-	readyJS := fmt.Sprintf(`document.readyState === "complete" && location.href.indexOf("/plugins/%s/") >= 0 && !!window.utools`, pluginID)
+	readyJS := fmt.Sprintf(`document.readyState === "complete" && location.href.indexOf("/plugins/%s/") >= 0 && !!window.kite`, pluginID)
 	for {
 		if ctx.Err() != nil {
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) {

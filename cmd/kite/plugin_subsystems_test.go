@@ -818,7 +818,7 @@ func TestOAuthGitLabAndGlbCommand(t *testing.T) {
 	if !strings.Contains(fmt.Sprint(result["text"]), "team/app") || !strings.Contains(fmt.Sprint(result["text"]), "★7") {
 		t.Fatalf("glb result = %v", result)
 	}
-	if dispatchPluginID != "gitlab" || !strings.Contains(dispatchScript, `__utools_dispatchCommand(\"glb\", \"proj\")`) && !strings.Contains(dispatchScript, "glb") {
+	if dispatchPluginID != "gitlab" || !strings.Contains(dispatchScript, `__kite_dispatchCommand(\"glb\", \"proj\")`) && !strings.Contains(dispatchScript, "glb") {
 		t.Fatalf("dispatch = %q %q", dispatchPluginID, dispatchScript)
 	}
 	// 执行成功累加 usage_count
@@ -1141,7 +1141,7 @@ func TestPluginCommandExecutionRouting(t *testing.T) {
 	usedHidden := 0
 	commandEvalInHidden = func(ctx context.Context, pluginID, readyExpr, script string, timeout time.Duration) (any, error) {
 		usedHidden++
-		if pluginID != "demo" || !strings.Contains(script, `__utools_dispatchCommand("notes", "hello")`) || !strings.Contains(readyExpr, `__commandHandlerReady("notes")`) {
+		if pluginID != "demo" || !strings.Contains(script, `__kite_dispatchCommand("notes", "hello")`) || !strings.Contains(readyExpr, `__commandHandlerReady("notes")`) {
 			t.Fatalf("unexpected hidden eval: plugin=%s ready=%s script=%s", pluginID, readyExpr, script)
 		}
 		return "找到 2 条笔记", nil
@@ -1813,11 +1813,11 @@ func TestBridgeScriptContainsContract(t *testing.T) {
 	setupSubsystemHarness(t)
 	js := hostBridgeScript("demo")
 	for _, want := range []string{
-		"window.utools", "requestSchedule", "removeSchedule", "onScheduleTrigger",
+		"window.kite", "requestSchedule", "removeSchedule", "onScheduleTrigger",
 		"registerCommand", "onCommand", "onCommandAction", "getItem", "setItem", "removeItem",
 		"/api/storage/doc/put", "/api/storage/fs/read", "getTmpPath", "getCachePath",
 		"getStatus", "startOAuth", "logout", "showNotification", "getClipboard",
-		"__utools_dispatchSchedule", "__utools_dispatchCommand", "__utools_dispatchCommandAction", "__scheduleHandlerReady",
+		"__kite_dispatchSchedule", "__kite_dispatchCommand", "__kite_dispatchCommandAction", "__scheduleHandlerReady",
 		`"pluginId":"demo"`, "tmpBase",
 	} {
 		if !strings.Contains(js, want) {

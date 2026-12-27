@@ -1,7 +1,7 @@
 # Kite
 
-类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.17.0**：启动器体验升级（`>file:` 管理员运行、首页 frecency「常用」、`>clip:` 剪贴板历史、`>win:` 窗口切换、主题/壁纸模糊压暗、zh-CN/en 双语）、工程化（MyGo 签名自动更新、Windows 签名脚本、GitHub Release 发布流程、原生启动器窗口 e2e、性能基线）、官网后端迁移 **MySQL** 存储 + 全新「AI 辅助插件开发」文档与下载资源（`kite-plugin-dev` SKILL、`pluginpack` 工具）、以及三份面向 AI 协作的项目 SKILL（`skills/`）；承接 0.16.2 的官网后端 `cmd/site`、六款出厂插件独立上架市场、备忘录行号与 JSON 编辑器。
-类似 uTools 的桌面启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.17.0**：启动器体验升级（`>file:` 管理员运行、首页 frecency「常用」、`>clip:` 剪贴板历史、`>win:` 窗口切换、主题/壁纸模糊压暗、zh-CN/en 双语）、工程化（MyGo 签名自动更新、Windows 签名脚本、GitHub Release 发布流程、原生启动器窗口 e2e、性能基线）、官网后端迁移 **MySQL** 存储 + 全新「AI 辅助插件开发」文档与下载资源（`kite-plugin-dev` SKILL、`pluginpack` 工具）、以及三份面向 AI 协作的项目 SKILL（`skills/`）；承接 0.16.2 的官网后端 `cmd/site`、六款出厂插件独立上架市场、备忘录行号与 JSON 编辑器。
+插件驱动的桌面效率启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.17.0**：启动器体验升级（`>file:` 管理员运行、首页 frecency「常用」、`>clip:` 剪贴板历史、`>win:` 窗口切换、主题/壁纸模糊压暗、zh-CN/en 双语）、工程化（MyGo 签名自动更新、Windows 签名脚本、GitHub Release 发布流程、原生启动器窗口 e2e、性能基线）、官网后端迁移 **MySQL** 存储 + 全新「AI 辅助插件开发」文档与下载资源（`kite-plugin-dev` SKILL、`pluginpack` 工具）、以及三份面向 AI 协作的项目 SKILL（`skills/`）；承接 0.16.2 的官网后端 `cmd/site`、六款出厂插件独立上架市场、备忘录行号与 JSON 编辑器。
+插件驱动的桌面效率启动器，用 Go + [MyGo](https://mygo.run/zh/docs) 编写（纯 Go、无 cgo），带可热加载的插件系统与插件市场。当前 **0.17.0**：启动器体验升级（`>file:` 管理员运行、首页 frecency「常用」、`>clip:` 剪贴板历史、`>win:` 窗口切换、主题/壁纸模糊压暗、zh-CN/en 双语）、工程化（MyGo 签名自动更新、Windows 签名脚本、GitHub Release 发布流程、原生启动器窗口 e2e、性能基线）、官网后端迁移 **MySQL** 存储 + 全新「AI 辅助插件开发」文档与下载资源（`kite-plugin-dev` SKILL、`pluginpack` 工具）、以及三份面向 AI 协作的项目 SKILL（`skills/`）；承接 0.16.2 的官网后端 `cmd/site`、六款出厂插件独立上架市场、备忘录行号与 JSON 编辑器。
 
 ## 0.17.0 亮点
 
@@ -49,7 +49,7 @@ site/
 ├── index.html                  # 首页：Hero、核心特性（Bento）、六款出厂插件、> 命令、安全、下载
 ├── market.html                 # 插件应用市场：出厂插件卡片、分类筛选 + 搜索、registry 格式与发布指引
 ├── docs.html                   # 使用文档：安装、启动器、> 命令、插件与权限、六款插件、设置、文件搜索、FAQ
-├── dev.html                    # 开发者文档：架构、plugin new、清单、权限、API、utools 桥接、命令结果列表协议、市场发布
+├── dev.html                    # 开发者文档：架构、plugin new、清单、权限、API、`window.kite` 桥接、命令结果列表协议、市场发布
 ├── assets/
 │   ├── site.css / site.js      # 共享样式与交互（移动导航、滚动显现、代码复制、目录高亮、市场筛选）
 │   ├── icon.png                # 站点图标（来自 resources/icon.png）
@@ -222,7 +222,7 @@ go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.4.0 -sha256 
 
 ## 插件宿主核心子系统（0.11.0 · 参考 `design.md`）
 
-插件窗口以 **`Untrusted: true`** 创建，不能调用 `mygo.Bind` 或直接接触文件/数据库/凭据；宿主通过 `PreloadScript` 注入 `window.utools` 桥接层（统一调度入口 `__utools_dispatchSchedule` / `__utools_dispatchCommand`），所有能力经带插件 token 的 HTTP 接口由 Go 侧按 `manifest.permissions` 强制鉴权。完整契约与示例见 `docs/PLUGIN_DEV.md`。
+插件窗口以 **`Untrusted: true`** 创建，不能调用 `mygo.Bind` 或直接接触文件/数据库/凭据；宿主通过 `PreloadScript` 注入 `window.kite` 桥接层（统一调度入口 `__kite_dispatchSchedule` / `__kite_dispatchCommand`），所有能力经带插件 token 的 HTTP 接口由 Go 侧按 `manifest.permissions` 强制鉴权。完整契约与示例见 `docs/PLUGIN_DEV.md`。
 
 - **数据存储分层**：
   - 宿主 SQLite `%APPDATA%\kite\kite.db`：`plugin_schedules`、`plugin_schedule_runs`、`command_usage`、`plugin_commands`；
@@ -230,8 +230,8 @@ go run ./cmd/kitesign verify -pub <PUBLIC_KEY> -id mysql -version 0.4.0 -sha256 
   - 统一 `safeJoin` 防穿越（拒绝 `..`、绝对路径、盘符、NUL、保留的数据库文件名）；主库与插件库启用 WAL + `synchronous=NORMAL`；
   - 卸载默认**保留数据**，管理页可明确选择「同时清除私有数据」（`removeData: true`）；禁用/卸载会清理调度任务、运行记录与插件命令注册。
   - **插件清单 `registryCommands`（0.12.0）**：插件可在 `plugin.json` 里声明 `registryCommands: [{namespace,label,hint,keywords,authService,match}]`（需 `commands` 权限），宿主在启动 / 热重载时自动同步进 `>` 命令表（`Source: plugin:<id>`），执行仍由插件页面 `onCommand` / 隐藏页完成；插件禁用 / 卸载时自动移除。
-- **后台任务调度**：`utools.requestSchedule({ code, cron | interval | oneShot, payload, mode })` + `onScheduleTrigger`；支持 5/6 字段 cron、毫秒间隔（最小 50ms）、一次性时间戳；`host` / `launch` / `both` 三种执行模式——无活跃插件窗口时创建 **隐藏窗口**（`Untrusted` + `BackgroundThrottling: ThrottlingOff` + PreloadScript），等待回调注册后 `Eval` 投递并销毁；单次 60s 超时、panic / reject 记 `failure`、每插件并发上限默认 1（`scheduleMaxConcurrent`）；执行记录写入 `plugin_schedule_runs`，重启恢复任务且错过的触发只记 `skipped` 不补跑。
-- **`>` 命令与补全**：三种触发形态共享同一命令表——`>ns:query` 显式命名空间、`ns query` 关键词 + 空格、内容感知 `MatchRule`（已存在文件/目录路径等）；纯函数 `ParseInput`、分档排序（常用：`usage>=3` 或 7 天内使用，其余按 AlphaKey）、前缀 → 子序列 → 拼音 → Label 筛选；`command_usage` 只在执行成功后累加并跨重启保留；启动器前端 40ms 防抖、`常用/全部` 分组下拉、参数 Hint、授权候选项、结果面板与过期重授权；**0.15.0 起参数模式改为结果列表**：解析后再经 **140ms 防抖** 调用 `Launcher.ListCommand`（按请求序号丢弃过期响应），列表逐项渲染图标 / 标题 / 小字 / 右侧按钮，鼠标单击列表项与 Enter 为同一事件（触发 `defaultAction`），右侧按钮与 `Tab` 聚焦 + Enter 触发各自按钮动作，动作由 `Launcher.RunCommandAction` 分发（`commandAct`）；内置 `file` 列出文件（按钮：打开 / 运行、在文件夹中打开、复制路径；单击 / Enter 直接打开），`dir` 单击 / Enter 打开文件夹（另有在文件夹中打开 / 复制路径）；插件 handler 返回 `{items:[{id,icon,title,subtitle,defaultAction,buttons}], message}`，动作交给 `utools.onCommandAction`，返回 `{ok,error,text,copy,keepOpen}`（`copy` 由宿主写剪贴板，`keepOpen` 保持启动器打开）；旧协议 `{title,text}` / 字符串降级为文本块且 Enter 仍走 `ExecuteCommand`。内置 `file` / `dir` 走 FileIndex：外部 Everything HTTP → `es.exe`（配置 / PATH / 内置 ES）→ 内置绿色版 Everything → 配置根目录最小索引（fsnotify 失效）。**GitLab 命令不再是宿主内置**：`glb` 由内置 GitLab 插件在 `registryCommands` 中声明，插件页面 JS 调用 `/api/gitlab/projects` 并格式化结果；通用 `authService` 装饰在未授权时展示授权候选。插件可用 `registerCommand` / `onCommand` 注册命令，执行通过活跃页或隐藏页路由。
+- **后台任务调度**：`kite.requestSchedule({ code, cron | interval | oneShot, payload, mode })` + `onScheduleTrigger`；支持 5/6 字段 cron、毫秒间隔（最小 50ms）、一次性时间戳；`host` / `launch` / `both` 三种执行模式——无活跃插件窗口时创建 **隐藏窗口**（`Untrusted` + `BackgroundThrottling: ThrottlingOff` + PreloadScript），等待回调注册后 `Eval` 投递并销毁；单次 60s 超时、panic / reject 记 `failure`、每插件并发上限默认 1（`scheduleMaxConcurrent`）；执行记录写入 `plugin_schedule_runs`，重启恢复任务且错过的触发只记 `skipped` 不补跑。
+- **`>` 命令与补全**：三种触发形态共享同一命令表——`>ns:query` 显式命名空间、`ns query` 关键词 + 空格、内容感知 `MatchRule`（已存在文件/目录路径等）；纯函数 `ParseInput`、分档排序（常用：`usage>=3` 或 7 天内使用，其余按 AlphaKey）、前缀 → 子序列 → 拼音 → Label 筛选；`command_usage` 只在执行成功后累加并跨重启保留；启动器前端 40ms 防抖、`常用/全部` 分组下拉、参数 Hint、授权候选项、结果面板与过期重授权；**0.15.0 起参数模式改为结果列表**：解析后再经 **140ms 防抖** 调用 `Launcher.ListCommand`（按请求序号丢弃过期响应），列表逐项渲染图标 / 标题 / 小字 / 右侧按钮，鼠标单击列表项与 Enter 为同一事件（触发 `defaultAction`），右侧按钮与 `Tab` 聚焦 + Enter 触发各自按钮动作，动作由 `Launcher.RunCommandAction` 分发（`commandAct`）；内置 `file` 列出文件（按钮：打开 / 运行、在文件夹中打开、复制路径；单击 / Enter 直接打开），`dir` 单击 / Enter 打开文件夹（另有在文件夹中打开 / 复制路径）；插件 handler 返回 `{items:[{id,icon,title,subtitle,defaultAction,buttons}], message}`，动作交给 `kite.onCommandAction`，返回 `{ok,error,text,copy,keepOpen}`（`copy` 由宿主写剪贴板，`keepOpen` 保持启动器打开）；旧协议 `{title,text}` / 字符串降级为文本块且 Enter 仍走 `ExecuteCommand`。内置 `file` / `dir` 走 FileIndex：外部 Everything HTTP → `es.exe`（配置 / PATH / 内置 ES）→ 内置绿色版 Everything → 配置根目录最小索引（fsnotify 失效）。**GitLab 命令不再是宿主内置**：`glb` 由内置 GitLab 插件在 `registryCommands` 中声明，插件页面 JS 调用 `/api/gitlab/projects` 并格式化结果；通用 `authService` 装饰在未授权时展示授权候选。插件可用 `registerCommand` / `onCommand` 注册命令，执行通过活跃页或隐藏页路由。
 - **后台任务管理（0.13.0）**：设置页「后台任务」调用宿主独占接口 `GET /api/schedules`（任务 + 插件可用性 + 下次运行 + 上次结果 + 统计）、`POST /api/schedules/toggle`、`POST /api/schedules/run`（同步执行并返回状态 / 耗时，不改变下次计划时间）、`POST /api/schedules/delete`（定义 + 运行记录）、`GET /api/schedules/runs`（按任务过滤最近执行记录）；插件 token 一律 403。任务同步执行复用 `dispatchScheduleSync`，支持并发上限与超时，记录仍落宿主 SQLite。
 - **凭据**：OAuth token 等只放宿主 secrets（`mygo.Secrets` 系统凭据库优先，无 GUI / 不可用时回退 `secrets.json` 加密文件，0600），插件只能通过业务接口获知授权状态，拿不到原始 token。OAuth 服务定义由插件后端注册（`registerOAuthService`），当前内置 GitLab 插件注册 `gitlab` / `glb`。
 
@@ -268,7 +268,7 @@ Kite 内嵌了官方便携版 Everything（`1.4.1.1028 x64`，MIT 许可，详�
 
 ## 内置插件
 
-### GitLab（`permissions: ["auth", "commands", "gitlab", "shell"]`，插件版本 0.1.0）
+### GitLab（`permissions: ["auth", "commands", "gitlab", "shell"]`，插件版本 0.2.1）
 
 GitLab 集成作为**独立出厂插件**接入（`cmd/kite/plugins/gitlab/`，管理页「必备插件」与侧栏可见），宿主不再内置 `glb` 命令处理或 GitLab 服务硬编码：
 
@@ -379,7 +379,7 @@ kite/
 ├── site/                      # 官网前端（首页 / 插件市场 / 使用文档 / 开发者文档 / 打包规范 / 账号中心 / 管理后台 + 安装包副本）
 ├── internal/pluginpkg/        # 插件包规范与校验（pluginpack 与官网后台上传共用）
 ├── scripts/e2e-smoke.mjs      # 前端 e2e 冒烟（--serve + 无头 Chrome / CDP）
-├── docs/                      # PLUGIN_DEV.md（插件开发与 window.utools 桥接）、ROADMAP.md（路线图）
+├── docs/                      # PLUGIN_DEV.md（插件开发与 window.kite 桥接）、ROADMAP.md（路线图）
 ├── design.md                  # 插件宿主核心子系统设计规格（调度 / 存储 / 命令补全）
 ├── .github/workflows/         # ci.yml（单测 + e2e）、market.yml（市场构建）
 ├── mygo.config.ts / package.json / vite.config.ts / tsconfig.json
@@ -419,7 +419,7 @@ bun run build:web                  # 前端类型检查 + 构建到 dist/
 | `host_db.go` / `plugin_storage.go` | 宿主 SQLite（`kite.db`：调度 / 运行记录 / 命令频率 / 插件命令）与每插件独立 SQLite 存储、`safeJoin`、KV / 文档 CAS、dataFs、tmp 清理、卸载数据处置 |
 | `plugin_schedule.go` / `cron.go` | 后台任务：cron 5/6 字段解析、5 年范围下次触发、持久化任务与执行记录、调度循环、并发上限、超时 / panic、重启恢复跳过、`host/launch/both` 路由 |
 | `plugin_schedule_admin.go` / `file_settings.go` | 宿主设置页管理接口（仅宿主 token）：后台任务列表 / 启停 / 立即运行（同步返回状态与耗时）/ 删除 / 运行记录；文件搜索配置保存校验、通道检测与测试搜索（返回来源） |
-| `plugin_bridge.go` / `plugin_hidden.go` / `plugin_auth.go` / `plugin_filesearch.go` | Preload `window.utools` 桥接脚本、Untrusted 隐藏页执行器、宿主 secrets 与通用 PKCE OAuth 服务注册（服务由插件后端提供）、FileIndex（外部 Everything HTTP / es.exe / 内置 Everything / 最小索引） |
+| `plugin_bridge.go` / `plugin_hidden.go` / `plugin_auth.go` / `plugin_filesearch.go` | Preload `window.kite` 桥接脚本、Untrusted 隐藏页执行器、宿主 secrets 与通用 PKCE OAuth 服务注册（服务由插件后端提供）、FileIndex（外部 Everything HTTP / es.exe / 内置 Everything / 最小索引） |
 | `plugin_gitlab.go` | GitLab 插件后端：注册 `gitlab`/`glb` OAuth 服务（读取插件设置与环境变量）、`/api/gitlab/projects` 项目搜索（授权门控、401 清理、分页上限） |
 | `everything_portable.go` | 内置绿色版 Everything + ES：嵌入资源释放到数据目录、实例与端口管理、生成 `Everything.ini`、文件夹索引范围、配置变更重启、回环 HTTP 探测、退出清理 |
 | `plugin_commands.go` | 命令注册表与插件命令持久化、`ParseInput` 纯函数、AlphaKey 拼音、分档排序与分层筛选、插件清单 `registryCommands` 同步、插件命令授权结果转换、内置 `file/dir` 处理器、启动器 `Resolve` / `ExecuteCommand` / `StartAuth` 绑定 |
@@ -479,7 +479,7 @@ go test -run TestLive -v .
 
 0.16.1 备忘录行号与官网验证：`TestBundledNotesAndJSONEditor` 增加对行号脚本（`measureVisualLines` / `renderGutter` / `syncGutterScroll` / `lineGutterInner`）的断言；无头 Chrome 以 24 行（含多段自动换行长文本、连续空行、超长无空格行）验证行号数量与结尾行号、每条逻辑行号与隐藏镜像的视觉高度逐一对应、无重叠、当前行高亮随光标跳转（第 15 行）、失焦清除、滚动 `translateY = -scrollTop` 完全同步（gutter 总高 743.47px ≈ textarea scrollHeight 743px）；仓库 `site/` 四个页面通过无头 Chrome 检查：无重复 id、无失效图片与空链接、桌面与 390px 移动端无横向溢出，移动端导航展开 / 关闭、市场分类筛选与搜索（docker → 1 条、无结果空态、效率工具 → 2 条）、文档目录跳转（`#json` 定位与高亮）与代码块复制按钮均已验证；全部站内链接与跨页锚点由脚本检查通过。
 
-0.16.0 两个纯插件出厂插件验证：`TestBundledNotesAndJSONEditor` 覆盖清单 / 权限 / `> memo` / 脚本关键协议 / 离线 vendor 资源；`TestPluginOpenSelfAPI` 覆盖 `/api/plugin/open-self` 方法限制、仅插件调用与放行路径；无头 Chrome 走查 24 项（JSON 编辑器：初始 `this.address → "杭州"`、语法错误定位、9 组 this 表达式与出错提示、键补全弹窗与接受候选、折叠 / 展开、压缩 / 压缩转义 / 转 XML 剪贴板内容、单键根 XML、格式化 / 清空 / 粘贴、刷新恢复；备忘录：首次欢迎笔记、新建自动保存、置顶、搜索高亮 / 空态、复制内容、二次确认删除、刷新恢复、Ctrl+N）；另在原生 WebView2 会话中经远程调试验证新插件的 `utools.storage` 桥接与 `>memo:` 打开窗口。
+0.16.0 两个纯插件出厂插件验证：`TestBundledNotesAndJSONEditor` 覆盖清单 / 权限 / `> memo` / 脚本关键协议 / 离线 vendor 资源；`TestPluginOpenSelfAPI` 覆盖 `/api/plugin/open-self` 方法限制、仅插件调用与放行路径；无头 Chrome 走查 24 项（JSON 编辑器：初始 `this.address → "杭州"`、语法错误定位、9 组 this 表达式与出错提示、键补全弹窗与接受候选、折叠 / 展开、压缩 / 压缩转义 / 转 XML 剪贴板内容、单键根 XML、格式化 / 清空 / 粘贴、刷新恢复；备忘录：首次欢迎笔记、新建自动保存、置顶、搜索高亮 / 空态、复制内容、二次确认删除、刷新恢复、Ctrl+N）；另在原生 WebView2 会话中经远程调试验证新插件的 `kite.storage` 桥接与 `>memo:` 打开窗口。
 
 0.15.4 新插件接入命令结果列表验证：`kite plugin new demo-notes` 生成的插件不改 Go 代码即可在启动器 `>` 补全中出现，并渲染带图标 / 标题 / 小字 / 按钮的结果列表；`TestScaffoldPluginFiles` / `TestScaffoldPluginCommandListWithoutGoChanges` 覆盖脚手架清单、命名空间派生、未授权不可解析、授权后进入命令表、`commandList` / `commandAct` 协议；另用 WebView2 远程调试驱动真实启动器，验证一个独立目录放入 `plugins/` 的新插件（仅 `plugin.json` + `app.js`）完成 `>demo:hello` 列表、Enter 默认动作、右侧「复制文本」按钮与空查询提示，无需重启或改任何 Go 文件。
 
@@ -487,7 +487,7 @@ go test -run TestLive -v .
 
 0.15.1 修复 `>file:` 实时搜索导致启动器消失：`searchEs` 启动控制台程序 `es.exe` 未隐藏窗口时，Windows 会闪现控制台并抢走前台焦点，触发启动器 `OnBlur` 自动收起；`hideChildWindow`（Windows 同时设置 `HideWindow` 与 `CREATE_NO_WINDOW`；Everything 启停子进程同样处理）彻底避免控制台窗口，`guardLauncherFocus` 在 `es.exe` 运行期间（1.2s）忽略启动器失焦作为保险；新增 `TestLauncherFocusGuard` / `TestHideChildWindow`。
 
-0.15.0 启动器 `>` 命令结果列表由 `plugin_command_list_test.go` 覆盖：内置 `file` / `dir` 列表项（图标归类、可执行文件按钮文案、路径 + 大小小字、按钮 id / 主按钮）与动作（默认打开文件 / 文件夹、`reveal` 文件管理器定位、`copy` 写剪贴板并保持打开、缺失路径 / 未知动作 / 系统错误透传）、插件 `onCommand` 新协议 `{items, message}` 与旧协议 `{title,text}` / 字符串 / 授权提示的归一化、`onCommandAction` 结果（`ok:false` 不累加频率、`copy` 只写剪贴板不回传前端、空 action 走默认、无 `onCommandAction` 的报错）以及 200 项 / 8 按钮上限；桥接脚本断言新增 `onCommandAction`、`__utools_dispatchCommandAction`。启动器页面用无头 Chrome + `mygo` stub 走查 16 项（`>` 补全 → `>file:`、140ms 防抖只发 1 次列表请求、列表图标 / 标题 / 小字 / 按钮渲染、Enter 与鼠标单击等价、按钮动作、`keepOpen` 复制提示、Tab 聚焦按钮、方向键切换、GitLab 列表与复制地址、旧协议文本降级、空结果、授权后自动加载、`file 简历` 关键词形态、内容感知紧凑候选回归），页面无 JS 异常。
+0.15.0 启动器 `>` 命令结果列表由 `plugin_command_list_test.go` 覆盖：内置 `file` / `dir` 列表项（图标归类、可执行文件按钮文案、路径 + 大小小字、按钮 id / 主按钮）与动作（默认打开文件 / 文件夹、`reveal` 文件管理器定位、`copy` 写剪贴板并保持打开、缺失路径 / 未知动作 / 系统错误透传）、插件 `onCommand` 新协议 `{items, message}` 与旧协议 `{title,text}` / 字符串 / 授权提示的归一化、`onCommandAction` 结果（`ok:false` 不累加频率、`copy` 只写剪贴板不回传前端、空 action 走默认、无 `onCommandAction` 的报错）以及 200 项 / 8 按钮上限；桥接脚本断言新增 `onCommandAction`、`__kite_dispatchCommandAction`。启动器页面用无头 Chrome + `mygo` stub 走查 16 项（`>` 补全 → `>file:`、140ms 防抖只发 1 次列表请求、列表图标 / 标题 / 小字 / 按钮渲染、Enter 与鼠标单击等价、按钮动作、`keepOpen` 复制提示、Tab 聚焦按钮、方向键切换、GitLab 列表与复制地址、旧协议文本降级、空结果、授权后自动加载、`file 简历` 关键词形态、内容感知紧凑候选回归），页面无 JS 异常。
 
 0.14.0 Redis 插件升级由 `plugin_redis_test.go` 使用进程内 miniredis 离线覆盖（无需真实 Redis）：连接模式校验与地址归一化、SCAN COUNT / 类型过滤、String 分段（含中文多字节边界不截断）、Hash / List / Set / ZSet / Stream 分页、Stream 消费组、全部结构化编辑（含 List 重复值按索引精确删除、ZSet 0 分）、TTL / PERSIST、INFO / SLOWLOG 解析；无头 Chrome 对插件页走查 19 项（类型过滤、扫描全部 / 停止、多类型新建、五类结构化编辑、列表分页、300KB String 分段拼装、TTL 弹窗、主机信息、连接模式表单、CSV / JSON 导出下载），页面无 JS 异常；e2e 冒烟新增 3 项（未声明 `redis` 权限的插件调用 `/api/redis/edit|info|key` 均 403）。
 

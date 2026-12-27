@@ -24,15 +24,15 @@
 
 | scope | 能做什么 |
 |---|---|
-| `storage` | 插件私有 SQLite：`window.utools.storage` / `utools.db` / `utools.dataFs` 与 `/api/storage/*` |
+| `storage` | 插件私有 SQLite：`window.kite.storage` / `kite.db` / `kite.dataFs` 与 `/api/storage/*` |
 | `kv` | `/api/kv/*`（默认授予，可不声明；新插件建议改用 `storage`） |
-| `clipboard` | 读写系统剪贴板：`GET/POST /api/clipboard`、`utools.getClipboard()` |
-| `notification` | 系统通知：`POST /api/notification`、`utools.showNotification` |
+| `clipboard` | 读写系统剪贴板：`GET/POST /api/clipboard`、`kite.getClipboard()` |
+| `notification` | 系统通知：`POST /api/notification`、`kite.showNotification` |
 | `shell` | 用默认程序打开链接：`POST /api/shell/open-external {url}` |
 | `dialog` | 选择文件 / 文件夹：`POST /api/dialog/open {title,directory,multiple,filters}` → `{paths}` |
-| `schedule` | 后台定时任务：`utools.requestSchedule` / `removeSchedule` / `onScheduleTrigger` |
-| `commands` | `>` 命令：`registryCommands`、`utools.registerCommand` / `onCommand` / `onCommandAction` |
-| `auth` | 第三方 OAuth 状态与流程：`/api/auth/status`、`utools.auth.*` |
+| `schedule` | 后台定时任务：`kite.requestSchedule` / `removeSchedule` / `onScheduleTrigger` |
+| `commands` | `>` 命令：`registryCommands`、`kite.registerCommand` / `onCommand` / `onCommandAction` |
+| `auth` | 第三方 OAuth 状态与流程：`/api/auth/status`、`kite.auth.*` |
 | `llm` | 调用宿主配置的大模型：`GET /api/llm/models`、`POST /api/llm/chat`（拿不到 Key / Base URL） |
 | `files` | `/api/files/test` 文件搜索通道自检 |
 | `mysql` / `redis` / `docker` / `gitlab` | 使用宿主提供的对应协议客户端 API（一般出厂插件才需要） |

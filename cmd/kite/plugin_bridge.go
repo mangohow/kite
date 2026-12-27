@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 )
 
-// hostBridgeScript 生成注入到插件页面（PreloadScript）的桥接层 window.utools。
+// hostBridgeScript 生成注入到插件页面（PreloadScript）的桥接层 window.kite。
 //
 // 依据 design.md §4：插件页面以 Untrusted 方式加载，不能调用 mygo.Bind；所有宿主
 // 能力都由这层 JavaScript 通过带插件 token 的 HTTP 请求访问宿主接口，权限由 Go 侧
@@ -13,13 +13,13 @@ import (
 //
 // 桥接契约：
 //
-//	utools.registerCommand / onCommand / onCommandAction / requestSchedule / removeSchedule / onScheduleTrigger
-//	utools.storage.{setItem,getItem,removeItem} / db.{put,get,remove} / dataFs.{readFile,writeFile}
-//	utools.paths.{getTmpPath,getCachePath} / auth.{getStatus,startOAuth,logout}
-//	utools.showNotification / getClipboard
+//	kite.registerCommand / onCommand / onCommandAction / requestSchedule / removeSchedule / onScheduleTrigger
+//	kite.storage.{setItem,getItem,removeItem} / db.{put,get,remove} / dataFs.{readFile,writeFile}
+//	kite.paths.{getTmpPath,getCachePath} / auth.{getStatus,startOAuth,logout}
+//	kite.showNotification / getClipboard
 //
-// 同时注入宿主统一调度入口：window.__utools_dispatchSchedule / window.__utools_dispatchCommand /
-// window.__utools_dispatchCommandAction。
+// 同时注入宿主统一调度入口：window.__kite_dispatchSchedule / window.__kite_dispatchCommand /
+// window.__kite_dispatchCommandAction。
 func hostBridgeScript(pluginID string) string {
 	perms := []string{}
 	if p := findPlugin(pluginID); p != nil {
@@ -110,7 +110,7 @@ func hostBridgeScript(pluginID string) string {
       },
       onScheduleTrigger: function(handler) {
         if (typeof handler !== "function") throw new TypeError("onScheduleTrigger 需要函数");
-        window.__utools_scheduleHandler = handler;
+        window.__kite_scheduleHandler = handler;
       }
     }`
 	realAuth := `{
@@ -155,7 +155,7 @@ func hostBridgeScript(pluginID string) string {
 	}
 
 	js := `(function () {
-  if (window.utools && window.utools.__kiteBridge) return;
+  if (window.kite && window.kite.__kiteBridge) return;
   const CFG = ` + string(cfgJSON) + `;
   window.__commandHandlers = window.__commandHandlers || {};
   window.__commandActionHandlers = window.__commandActionHandlers || {};
@@ -215,7 +215,7 @@ func hostBridgeScript(pluginID string) string {
   const showNotification = ` + choose(has("notification"), realNotify, stubNotify) + `;
   const getClipboard = ` + choose(has("clipboard"), realClipboard, stubClipboard) + `;
 
-  window.utools = Object.freeze({
+  window.kite = Object.freeze({
     __kiteBridge: true,
     storage: Object.freeze(storage),
     db: Object.freeze(db),
@@ -230,21 +230,21 @@ func hostBridgeScript(pluginID string) string {
     auth: Object.freeze(auth),
     showNotification: showNotification,
     getClipboard: getClipboard,
-    __scheduleHandlerReady: function () { return typeof window.__utools_scheduleHandler === "function"; },
+    __scheduleHandlerReady: function () { return typeof window.__kite_scheduleHandler === "function"; },
     __commandHandlerReady: function (ns) { return !!(window.__commandHandlers && typeof window.__commandHandlers[ns] === "function"); }
   });
 
-  window.__utools_dispatchSchedule = async function (code, payload) {
-    const handler = window.__utools_scheduleHandler;
+  window.__kite_dispatchSchedule = async function (code, payload) {
+    const handler = window.__kite_scheduleHandler;
     if (typeof handler !== "function") throw new Error("no schedule handler registered");
     return await handler({ code: code, payload: payload });
   };
-  window.__utools_dispatchCommand = async function (namespace, query) {
+  window.__kite_dispatchCommand = async function (namespace, query) {
     const handler = window.__commandHandlers && window.__commandHandlers[namespace];
     if (typeof handler !== "function") throw new Error("no handler for command: " + namespace);
     return await handler(query);
   };
-  window.__utools_dispatchCommandAction = async function (namespace, query, itemId, action) {
+  window.__kite_dispatchCommandAction = async function (namespace, query, itemId, action) {
     const handler = window.__commandActionHandlers && window.__commandActionHandlers[namespace];
     if (typeof handler !== "function") throw new Error("no action handler for command: " + namespace);
     return await handler({ namespace: namespace, query: query, itemId: itemId, action: action });

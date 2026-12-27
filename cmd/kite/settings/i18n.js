@@ -65,7 +65,7 @@
     "插件声明的定时 / 间隔 / 一次性任务（宿主集中调度与记录）": "Scheduled / interval / one-shot tasks declared by plugins (host-scheduled and logged)",
     "刷新": "Refresh",
     "还没有后台任务": "No background tasks yet",
-    "插件调用 utools.requestSchedule 注册任务后会显示在这里": "Tasks registered via utools.requestSchedule will appear here",
+    "插件调用 kite.requestSchedule 注册任务后会显示在这里": "Tasks registered via kite.requestSchedule will appear here",
     "运行记录": "Run history",
     "最近 50 次执行": "Last 50 runs",
     "关闭": "Close",

@@ -26,7 +26,7 @@ kite plugin new my-plugin
 - 一个示例设置项 `greeting` 与读取它的代码；
 - KV 读写示例、独立 origin 说明；
 - 一条可在启动器里搜索到的 `open` 命令；
-- **开箱可用的 `>` 命令结果列表**：`permissions` 含 `commands`，`registryCommands` 声明命名空间 `<id>`，`app.js` 已写好 `utools.onCommand`（返回带图标 / 标题 / 小字 / 按钮的 items）与 `utools.onCommandAction`（处理默认动作与 `copy` / `keepOpen`）；调用快捷键唤出启动器输入 `><id>:hello` 即可看到效果——**新增插件全程不需要修改 Go 代码**。
+- **开箱可用的 `>` 命令结果列表**：`permissions` 含 `commands`，`registryCommands` 声明命名空间 `<id>`，`app.js` 已写好 `kite.onCommand`（返回带图标 / 标题 / 小字 / 按钮的 items）与 `kite.onCommandAction`（处理默认动作与 `copy` / `keepOpen`）；调用快捷键唤出启动器输入 `><id>:hello` 即可看到效果——**新增插件全程不需要修改 Go 代码**。
 
 id 只能是小写字母 / 数字 / `.` `_` `-`；目标目录已存在且非空时会拒绝覆盖。生成后在「插件管理 → 本地开发绑定」把它指向该目录即可边改边调（也可以用 `kite --serve` 直接在浏览器里打开）。
 
@@ -59,7 +59,7 @@ id 只能是小写字母 / 数字 / `.` `_` `-`；目标目录已存在且非空
 - `id`：小写字母 / 数字 / `.` `_` `-`，同时是目录名与数据隔离键。
 - `permissions`：需要访问的 API scope（见下表）。没声明的 scope 会返回 403；`kv`（插件独立存储）无需声明即可用。
 - `commands`：启动器命令，出现在「插件」分组。
-- `registryCommands`：向 `>` 命令系统声明的命令（需要 `commands` 权限）。`namespace` 需符合 `^[a-z0-9][a-z0-9._-]{0,31}$`；可选 `keywords`（关键词直达）、`hint`（参数提示）、`authService`（未授权时宿主自动把候选项装饰为「授权 X」并返回 `authRequired`）、`match`（`MatchRule` 内容感知）。宿主在启动 / 热重载 / 启用禁用时自动同步（持久化到 `plugin_commands`，`Source` 为 `plugin:<id>`），实际执行由插件页 `window.utools.onCommand(namespace, handler)` 提供（活跃页优先，无活跃页时拉起隐藏页）。
+- `registryCommands`：向 `>` 命令系统声明的命令（需要 `commands` 权限）。`namespace` 需符合 `^[a-z0-9][a-z0-9._-]{0,31}$`；可选 `keywords`（关键词直达）、`hint`（参数提示）、`authService`（未授权时宿主自动把候选项装饰为「授权 X」并返回 `authRequired`）、`match`（`MatchRule` 内容感知）。宿主在启动 / 热重载 / 启用禁用时自动同步（持久化到 `plugin_commands`，`Source` 为 `plugin:<id>`），实际执行由插件页 `window.kite.onCommand(namespace, handler)` 提供（活跃页优先，无活跃页时拉起隐藏页）。
 - `icon`：插件目录内图标文件路径（svg / png / jpg / webp），显示在启动器、管理页与授权页。
 - `homepage`：插件主页 / 文档地址，管理页可一键在浏览器中打开。
 - `minAppVersion`：要求的 Kite 最低版本（如 `0.5.0`）；当前版本低于它时插件不加载、不能打开。**通过插件市场发布的插件请务必声明**（六款出厂插件均为 `"0.16.0"`）：`marketbuild` 会把它写入 registry 条目，宿主版本过低时管理页会标记不兼容并禁止安装。
@@ -308,29 +308,29 @@ go run ./cmd/kitesign sign -key <PRIVATE_KEY> -id my-plugin -version 0.1.0 -sha2
 - 想卸载重来：在「插件管理」里点卸载；或用「恢复出厂插件」把内置的两个覆盖回来。
 
 
-## 宿主核心子系统（`window.utools` 桥接）
+## 宿主核心子系统（`window.kite` 桥接）
 
-插件窗口现在以 **`Untrusted: true`** 创建：页面不能调用 `mygo.Bind` 绑定的 Go 方法，也不能直接触碰文件路径、数据库或系统凭据。宿主通过 `PreloadScript` 在页面加载前注入 `window.utools` 桥接层（并注入统一调度入口 `window.__utools_dispatchSchedule` / `__utools_dispatchCommand`），所有能力经带插件 token 的 `fetch` 访问宿主 Go 侧接口；**权限在 Go 侧强制执行**（`manifest.permissions` 未声明时，桥接方法在 JS 侧给出 rejecting 桩，宿主接口直接 403）。
+插件窗口现在以 **`Untrusted: true`** 创建：页面不能调用 `mygo.Bind` 绑定的 Go 方法，也不能直接触碰文件路径、数据库或系统凭据。宿主通过 `PreloadScript` 在页面加载前注入 `window.kite` 桥接层（并注入统一调度入口 `window.__kite_dispatchSchedule` / `__kite_dispatchCommand`），所有能力经带插件 token 的 `fetch` 访问宿主 Go 侧接口；**权限在 Go 侧强制执行**（`manifest.permissions` 未声明时，桥接方法在 JS 侧给出 rejecting 桩，宿主接口直接 403）。
 
-> 该桥接层只在 Kite 打开的插件窗口 / 隐藏调度窗口中存在；`kite --serve` 用普通浏览器调试时没有 `window.utools`，请继续用 `fetch` + token 或 `api()` 助手。
+> 该桥接层只在 Kite 打开的插件窗口 / 隐藏调度窗口中存在；`kite --serve` 用普通浏览器调试时没有 `window.kite`，请继续用 `fetch` + token 或 `api()` 助手。
 
 ```js
-// window.utools 能力总览（按 permissions 裁剪）
-utools.requestSchedule({ code, cron | interval(ms) | oneShot(ms时间戳), payload, mode })
-utools.removeSchedule(code)
-utools.onScheduleTrigger(async ({ code, payload }) => { /* return 或 throw */ })
+// window.kite 能力总览（按 permissions 裁剪）
+kite.requestSchedule({ code, cron | interval(ms) | oneShot(ms时间戳), payload, mode })
+kite.removeSchedule(code)
+kite.onScheduleTrigger(async ({ code, payload }) => { /* return 或 throw */ })
 
-utools.registerCommand(namespace, label, hint)   // 向 > 命令系统注册，需要 commands 权限
-utools.onCommand(namespace, async (query) => { /* return {items,message} | {title,text} | string */ })
-utools.onCommandAction(namespace, async ({ query, itemId, action }) => { /* return {ok,error?,text?,title?,copy?,keepOpen?} */ })
+kite.registerCommand(namespace, label, hint)   // 向 > 命令系统注册，需要 commands 权限
+kite.onCommand(namespace, async (query) => { /* return {items,message} | {title,text} | string */ })
+kite.onCommandAction(namespace, async ({ query, itemId, action }) => { /* return {ok,error?,text?,title?,copy?,keepOpen?} */ })
 
-utools.storage.setItem(key, value) / getItem(key) / removeItem(key)   // JSON 值
-utools.db.put(doc) / get(docId) / remove({ _id, _rev })               // 乐观并发文档
-utools.dataFs.readFile(relPath) / writeFile(relPath, content)          // 仅 data/ 内相对路径
-utools.paths.getTmpPath(rel) / getCachePath(rel)                      // 同步返回安全绝对路径
-utools.auth.getStatus(service) / startOAuth(service) / logout(service)
-utools.showNotification(msg | {title, body, silent})                  // 需要 notification
-utools.getClipboard()                                                 // 需要 clipboard
+kite.storage.setItem(key, value) / getItem(key) / removeItem(key)   // JSON 值
+kite.db.put(doc) / get(docId) / remove({ _id, _rev })               // 乐观并发文档
+kite.dataFs.readFile(relPath) / writeFile(relPath, content)          // 仅 data/ 内相对路径
+kite.paths.getTmpPath(rel) / getCachePath(rel)                      // 同步返回安全绝对路径
+kite.auth.getStatus(service) / startOAuth(service) / logout(service)
+kite.showNotification(msg | {title, body, silent})                  // 需要 notification
+kite.getClipboard()                                                 // 需要 clipboard
 ```
 
 ### 1. 插件私有数据存储（`storage` 权限）
@@ -352,7 +352,7 @@ plugin-data/<id>/
 - **临时 / 缓存路径**：`paths.getTmpPath("preview.png")` 同步返回 `tmp/` 下安全路径；宿主启动时递归清空所有插件的 `tmp/`，保留 `cache/` 与 `data/`。
 - **卸载处置**：卸载接口 `POST /api/plugins/uninstall` 默认保留数据（只删插件代码）；管理页卸载时会再询问一次是否「同时清除私有数据」，选择清除时传 `{ id, removeData: true }`，宿主递归删除 `plugin-data/<id>/`（含 SQLite）。禁用插件或卸载时都会取消其调度任务、删除 `plugin_schedules` / `plugin_schedule_runs` 与插件命令记录。
 
-> 旧的 `/api/kv` + `kv.json` 仍保留兼容；需要结构化文档 / 更多容量 / 更可靠的跨重启存储时请用 `utools.storage` / `utools.db` / `utools.dataFs`。
+> 旧的 `/api/kv` + `kv.json` 仍保留兼容；需要结构化文档 / 更多容量 / 更可靠的跨重启存储时请用 `kite.storage` / `kite.db` / `kite.dataFs`。
 
 ### 2. 后台定时任务（`schedule` 权限）
 
@@ -367,9 +367,9 @@ plugin-data/<id>/
 | `payload` | 可选任意 JSON（≤ 64KB），原样传给回调 |
 | `mode` | `host`（只在插件窗口活跃时投递）/ `launch`（无活跃窗口时创建隐藏窗口）/ `both`（默认） |
 
-- 注册：`await utools.requestSchedule({...})` 返回 `code`；同插件同 `code` 再次注册表示更新定义（保留运行记录）。`removeSchedule(code)` 取消并删除定义。
-- 回调：`utools.onScheduleTrigger(async ({ code, payload }) => { ... })`；**返回 / resolve 记为 `success`，throw / reject 记为 `failure`**（不要把错误吞掉后正常返回）。
-- 执行：宿主通过 `Page.EvalContext("window.__utools_dispatchSchedule(code, payload)")` 投递，单次超时 60 秒（超时记 `timeout`）；`panic` 或页面导航/关闭导致 Eval 失败记 `failure`。`host` 模式无活跃页面记 `skipped`（`host 模式无活跃插件页面`）。
+- 注册：`await kite.requestSchedule({...})` 返回 `code`；同插件同 `code` 再次注册表示更新定义（保留运行记录）。`removeSchedule(code)` 取消并删除定义。
+- 回调：`kite.onScheduleTrigger(async ({ code, payload }) => { ... })`；**返回 / resolve 记为 `success`，throw / reject 记为 `failure`**（不要把错误吞掉后正常返回）。
+- 执行：宿主通过 `Page.EvalContext("window.__kite_dispatchSchedule(code, payload)")` 投递，单次超时 60 秒（超时记 `timeout`）；`panic` 或页面导航/关闭导致 Eval 失败记 `failure`。`host` 模式无活跃页面记 `skipped`（`host 模式无活跃插件页面`）。
 - 隐藏页面：`launch` / `both` 无活跃页时创建隐藏窗口，使用 `Untrusted: true` + `BackgroundThrottling: mygo.ThrottlingOff` + 同一份 PreloadScript；等待页面加载并检测到 `onScheduleTrigger` 已注册后投递，完成后立即销毁。`--serve` 无界面模式下无法创建隐藏窗口，记为 `skipped`。
 - 并发：每插件同时执行上限默认 **1**（`config.json` 的 `scheduleMaxConcurrent` 可调 1–32）；超过上限的新触发记 `skipped` 并写明并发原因。
 - 重启：宿主启动时从数据库恢复全部 `enabled` 任务；`(last_run_at, now]` 期间错过的触发**默认不补跑**，只写一条 `skipped`（`进程未运行，错过触发（默认不补跑）`），一次性任务错过后自动禁用。
@@ -377,7 +377,7 @@ plugin-data/<id>/
 
 ### 3. `>` 命令与补全（`commands` 权限）
 
-插件可向启动器注册命令（与内置 `file` / `dir`、以及内置 GitLab 插件的 `glb` 共用同一张命令表）。推荐在 `plugin.json` 的 `registryCommands` 静态声明（启动即可用，不依赖先打开插件页），页面只需注册处理器；也可以运行时调用 `utools.registerCommand`：
+插件可向启动器注册命令（与内置 `file` / `dir`、以及内置 GitLab 插件的 `glb` 共用同一张命令表）。推荐在 `plugin.json` 的 `registryCommands` 静态声明（启动即可用，不依赖先打开插件页），页面只需注册处理器；也可以运行时调用 `kite.registerCommand`：
 
 ```json
 {
@@ -390,10 +390,10 @@ plugin-data/<id>/
 
 ```js
 // 页面内只需提供列表处理器与动作处理器（静态声明见上；运行时注册还可传 namespace/label/hint）
-await utools.registerCommand("notes", "笔记搜索", "输入笔记关键词");
+await kite.registerCommand("notes", "笔记搜索", "输入笔记关键词");
 
 // 列表：输入 >notes:关键词 后防抖 140ms 调用，返回下拉列表（旧协议 {title,text} / 字符串仍兼容）
-utools.onCommand("notes", async (query) => {
+kite.onCommand("notes", async (query) => {
   const items = await searchNotes(query);
   return {
     message: items.length ? `共 ${items.length} 条` : "没有找到匹配的笔记",
@@ -412,7 +412,7 @@ utools.onCommand("notes", async (query) => {
 });
 
 // 动作：鼠标单击项 / Enter → defaultAction；右侧按钮 → 各自按钮 id（Tab 可聚焦按钮后 Enter）
-utools.onCommandAction("notes", async ({ query, itemId, action }) => {
+kite.onCommandAction("notes", async ({ query, itemId, action }) => {
   if (action === "copy") return { ok: true, copy: "要写入剪贴板的内容", keepOpen: true, text: "已复制" };
   if (action === "open" || action === "default") {
     await openNote(itemId);
@@ -453,8 +453,8 @@ utools.onCommandAction("notes", async ({ query, itemId, action }) => {
    ```
 2. **页面脚本注册处理器**（必须由 `index.html` 在加载时就执行，例如直接 `<script src="app.js"></script>`；隐藏页会等待 `onCommand` 注册完成）：
    ```js
-   utools.onCommand("notes", async (query) => ({ items: [...], message: "共 N 条" }));
-   utools.onCommandAction("notes", async ({ namespace, query, itemId, action }) => ({ ok: true, /* text/copy/keepOpen/error */ }));
+   kite.onCommand("notes", async (query) => ({ items: [...], message: "共 N 条" }));
+   kite.onCommandAction("notes", async ({ namespace, query, itemId, action }) => ({ ok: true, /* text/copy/keepOpen/error */ }));
    ```
    每项字段：`id`、`icon`（内置图标名或 `data:image/...` URL）、`title`、`subtitle`（标题下一行小字）、`defaultAction`、`buttons:[{id,label,icon?,primary?,danger?}]`。单次最多 200 项、每项最多 8 个按钮。可用图标名：`file` `folder` `doc` `image` `code` `archive` `app` `run` `copy` `external` `gitlab` `terminal` `spark` `clock` `info` `puzzle` `db` `zap` `calc` `globe` `settings` `docker` `llm`。items 为空时 `message` 作为空状态提示。
 3. **授权**：首次加载或权限变更后，在授权确认页允许 `commands`（及插件声明的其它 scope）；未授权时命令不会进入注册表。本地开发时可在管理页「本地开发绑定」指向插件源码目录，保存即热加载。
@@ -470,7 +470,7 @@ utools.onCommandAction("notes", async ({ query, itemId, action }) => {
   - `GET /api/files/test`（宿主 token 或带 `files` 权限的插件）返回 `everything` / `bundled` / `es` / `roots` 各通道状态，便于排查配置。
 - **GitLab 是内置插件（`cmd/kite/plugins/gitlab/`）而非宿主内置命令**：
   - 清单声明 `permissions: ["auth","commands","gitlab","shell"]`，`commands`（启动器入口）与 `registryCommands` 里的 `glb`（`keywords: ["glb","gitlab"]`、`authService: "gitlab"`），以及 `settings[]`（`baseUrl` / `clientId` / `clientSecret` / `scopes`）。
-  - 授权：插件页调用 `/api/auth/*`（或 `window.utools.auth`）走宿主 **PKCE + loopback 回调**；OAuth 服务由 `plugin_gitlab.go` 注册（`registerOAuthService("gitlab"|"glb")`），配置优先级：环境变量 `KITE_GITLAB_BASE_URL` / `KITE_GITLAB_CLIENT_ID` / `KITE_GITLAB_CLIENT_SECRET` / `KITE_GITLAB_SCOPES` > 插件设置 > 默认值（`https://gitlab.com`、`api read_user`）。授权回调页显示「授权完成」后可关闭浏览器标签。
+  - 授权：插件页调用 `/api/auth/*`（或 `window.kite.auth`）走宿主 **PKCE + loopback 回调**；OAuth 服务由 `plugin_gitlab.go` 注册（`registerOAuthService("gitlab"|"glb")`），配置优先级：环境变量 `KITE_GITLAB_BASE_URL` / `KITE_GITLAB_CLIENT_ID` / `KITE_GITLAB_CLIENT_SECRET` / `KITE_GITLAB_SCOPES` > 插件设置 > 默认值（`https://gitlab.com`、`api read_user`）。授权回调页显示「授权完成」后可关闭浏览器标签。
   - 令牌只存宿主（`mygo.Secrets` 系统凭据库优先；无 GUI / 不可用时回退到数据目录 `secrets.json`，值用 DPAPI / AES-256-GCM 加密，0600）；插件拿不到原始 token。过期前 30 秒自动用 `refresh_token` 刷新；接口 401 时清理令牌并提示重新授权。
   - 搜索：插件页 JS 调用 `GET /api/gitlab/projects?q=关键词&limit=10`（`q` 为空时按 `membership=true` 列出最近项目）；后端调用 `GET <base>/api/v4/projects`，返回 `{ ok, projects: [{id,pathWithNamespace,description,webUrl,starCount,lastActivityAt,defaultBranch}] }`；未授权 / 401 返回 `401 {error, authRequired:"gitlab", authExpired}`。
   - 执行 `>glb:`：启动器解析 → 若未授权展示「授权 GitLab」候选，回车走 `Launcher.StartAuth("gitlab")`；已授权后回车投递到 GitLab 插件页的 `glbCommand`（活跃窗口或自动隐藏页），格式化结果并记录使用频率；过期时结果提示重新授权。

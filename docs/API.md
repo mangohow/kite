@@ -70,7 +70,7 @@
 | `POST /api/commands/register` | `{namespace,label,hint,keywords?,match?,authService?}` 注册 / 更新插件命令；或静态 `plugin.json` 的 `registryCommands` |
 | `POST /api/commands/unregister` | `{namespace}` 取消注册（可选） |
 
-插件命令由宿主通过 `untusted` 页面 `window.utools.onCommand` / `onCommandAction` 执行；返回结构见 `skills/kite-plugin-dev/references/command-list.md`。
+插件命令由宿主通过 `untusted` 页面 `window.kite.onCommand` / `onCommandAction` 执行；返回结构见 `skills/kite-plugin-dev/references/command-list.md`。
 
 ### 1.6 文件搜索（`files` scope / 宿主设置页）
 

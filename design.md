@@ -50,7 +50,7 @@ PreloadScript 向插件暴露：
 
 ```js
 // 注册任务，返回任务 code 或抛出错误
-window.utools.requestSchedule({
+window.kite.requestSchedule({
   code: "sync-data",
   cron: "0 */5 * * * *",   // 或 interval: 60000，或 oneShot: 1735689600000
   payload: { since: "2026-12-01" },
@@ -58,12 +58,12 @@ window.utools.requestSchedule({
 });
 
 // 注册触发回调（插件启动时调用）
-window.utools.onScheduleTrigger(async ({ code, payload }) => {
+window.kite.onScheduleTrigger(async ({ code, payload }) => {
   // 返回或 throw；宿主以 Eval 的 resolve/reject 判定成败
 });
 
 // 删除任务
-window.utools.removeSchedule("sync-data");
+window.kite.removeSchedule("sync-data");
 ```
 
 宿主 Go 侧实现要点：
@@ -79,7 +79,7 @@ window.utools.removeSchedule("sync-data");
 | Mode | 行为 | 适用场景 |
 |---|---|---|
 | `host` | 仅记录触发事件，若插件 WebView 存活则通过 `Eval` 投递；不存活则跳过执行，标记 `skipped` | 依赖 UI 上下文的任务 |
-| `launch` | 若插件无活跃 WebView，创建隐藏窗口加载插件，等待就绪后 `Eval` 投递；执行后按策略销毁 | uTools 风格，任务需要插件 JS 执行 |
+| `launch` | 若插件无活跃 WebView，创建隐藏窗口加载插件，等待就绪后 `Eval` 投递；执行后按策略销毁 | 隐藏窗口执行，适合需要插件 JS 的任务 |
 | `both` | 先走 `host` 投递，失败或无活跃页面时降级到 `launch` | 默认值，兼顾成本与可靠性 |
 
 `launch` 模式的隐藏窗口必须设置：
@@ -112,7 +112,7 @@ jobs.Scheduler 到点触发
    │                      host → 记录 skipped
    └────────┬─────────────┘
             ▼
-Eval(`window.__utools_dispatchSchedule(code, payload)`)
+Eval(`window.__kite_dispatchSchedule(code, payload)`)
             │
             ▼
 插件侧 PreloadScript 路由到 onScheduleTrigger 注册的回调
@@ -124,7 +124,7 @@ Eval resolve/reject → 宿主记录执行状态
 插件侧 PreloadScript 必须注入统一入口：
 
 ```js
-window.__utools_dispatchSchedule = async (code, payload) => {
+window.__kite_dispatchSchedule = async (code, payload) => {
   const handler = window.__scheduleHandlers?.[code];
   if (!handler) throw new Error(`no handler for schedule: ${code}`);
   return await handler(payload);
@@ -135,7 +135,7 @@ window.__utools_dispatchSchedule = async (code, payload) => {
 
 ```go
 script := fmt.Sprintf(
-    `window.__utools_dispatchSchedule(%q, %s)`,
+    `window.__kite_dispatchSchedule(%q, %s)`,
     code, string(payload),
 )
 ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -245,19 +245,19 @@ func safeJoin(base, rel string) (string, error) {
 **桥接 API 设计**（屏蔽 SQLite，暴露语义接口）：
 
 ```js
-// 键值存储（类 localStorage，对应 uTools dbStorage）
-utools.storage.setItem(key, value);     // value 可为 JSON 可序列化对象
-utools.storage.getItem(key);            // 返回对象或 null
-utools.storage.removeItem(key);
+// 键值存储（类 localStorage，对应 dbStorage）
+kite.storage.setItem(key, value);     // value 可为 JSON 可序列化对象
+kite.storage.getItem(key);            // 返回对象或 null
+kite.storage.removeItem(key);
 
-// 文档存储（对应 uTools db，带乐观并发）
-const doc = utools.db.put({ _id: "note-1", title: "..." }); // 返回含 _rev
-utools.db.get("note-1");
-utools.db.remove({ _id: "note-1", _rev: "..." });
+// 文档存储（带乐观并发）
+const doc = kite.db.put({ _id: "note-1", title: "..." }); // 返回含 _rev
+kite.db.get("note-1");
+kite.db.remove({ _id: "note-1", _rev: "..." });
 
 // 文件读写（相对插件 data 目录）
-utools.dataFs.readFile("config.json");
-utools.dataFs.writeFile("config.json", content);
+kite.dataFs.readFile("config.json");
+kite.dataFs.writeFile("config.json", content);
 ```
 
 **宿主侧表结构**（单插件库内）：
@@ -279,19 +279,19 @@ CREATE TABLE documents (
 );
 ```
 
-**乐观并发语义**（对齐 uTools `utools.db`）：
+**乐观并发语义**（`kite.db`）：
 
 - `put` 时若文档已存在且请求未提供 `_rev`，返回冲突错误。
 - `put` 时提供 `_rev`，宿主执行 `UPDATE documents SET rev = ?, body = ? WHERE id = ? AND rev = ?`，`RowsAffected == 0` 则返回冲突错误（调用方可重新 get 后合并重试）。
 - `remove` 需提供 `_rev`，同样用 CAS 语义。
 
-**权限裁剪**：桥接层按 manifest 的 `permissions` 暴露 API。无 `storage` 权限的插件，`utools.storage` 是 Go 侧直接 reject 的桩函数。
+**权限裁剪**：桥接层按 manifest 的 `permissions` 暴露 API。无 `storage` 权限的插件，`kite.storage` 是 Go 侧直接 reject 的桩函数。
 
 ### 2.4 临时与缓存目录
 
 ```js
-utools.paths.getTmpPath("preview.png");   // 返回 tmp/ 下的安全路径
-utools.paths.getCachePath("thumbnails/"); // 返回 cache/ 下的安全路径
+kite.paths.getTmpPath("preview.png");   // 返回 tmp/ 下的安全路径
+kite.paths.getCachePath("thumbnails/"); // 返回 cache/ 下的安全路径
 ```
 
 - `tmp/` 在宿主启动时清空；插件退出时可主动清理。
@@ -304,9 +304,9 @@ token、API key 等走 mygo 的 `secrets` 包。桥接 API 只暴露“业务级
 
 ```js
 // 业务级授权（如 GitLab OAuth），宿主内部用 secrets 存 token
-utools.auth.getStatus("gitlab");
-utools.auth.startOAuth("gitlab");        // 触发宿主 OAuth 流程，返回是否成功
-utools.auth.logout("gitlab");
+kite.auth.getStatus("gitlab");
+kite.auth.startOAuth("gitlab");        // 触发宿主 OAuth 流程，返回是否成功
+kite.auth.logout("gitlab");
 ```
 
 宿主内部：
@@ -509,7 +509,7 @@ func (h *PluginHandler) Execute(ctx context.Context, query string) (CommandResul
         if err != nil { return CommandResult{}, err }
         defer h.host.MaybeDestroy(page)
     }
-    script := fmt.Sprintf(`window.__utools_dispatchCommand(%q, %q)`, h.namespace, query)
+    script := fmt.Sprintf(`window.__kite_dispatchCommand(%q, %q)`, h.namespace, query)
     return evalAsResult(ctx, page, script)
 }
 ```
@@ -517,7 +517,7 @@ func (h *PluginHandler) Execute(ctx context.Context, query string) (CommandResul
 插件侧 PreloadScript 注入统一入口：
 
 ```js
-window.__utools_dispatchCommand = async (namespace, query) => {
+window.__kite_dispatchCommand = async (namespace, query) => {
   const handler = window.__commandHandlers?.[namespace];
   if (!handler) throw new Error(`no handler for command: ${namespace}`);
   return await handler(query);
@@ -576,10 +576,10 @@ GET http://127.0.0.1:<port>/?search=<query>&json=1&count=30&path_column=1&sort=n
 
 ## 4. 桥接契约汇总
 
-PreloadScript 注入的 `window.utools` 对象，按权限裁剪：
+PreloadScript 注入的 `window.kite` 对象，按权限裁剪：
 
 ```js
-window.utools = {
+window.kite = {
   // 命令
   registerCommand: (namespace, label, hint) => Promise<void>,
   onCommand: (namespace, handler) => void,
@@ -609,8 +609,8 @@ window.utools = {
 **统一调度入口**（宿主注入，插件不直接调用）：
 
 ```js
-window.__utools_dispatchSchedule = async (code, payload) => { ... };
-window.__utools_dispatchCommand = async (namespace, query) => { ... };
+window.__kite_dispatchSchedule = async (code, payload) => { ... };
+window.__kite_dispatchCommand = async (namespace, query) => { ... };
 ```
 
 ---

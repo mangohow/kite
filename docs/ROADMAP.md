@@ -1,6 +1,6 @@
 # Kite 路线图
 
-> 状态基线：**0.17.0 + 官网服务 v1.0.0（MySQL 存储）** — 启动器体验（管理员运行、首页 frecency 常用、剪贴板历史 `>clip:`、窗口切换 `>win:`、主题 / 壁纸模糊压暗、zh-CN/en 多语言、性能基线）+ 工程化（MyGo 签名自动更新、Windows 签名脚本、GitHub Release 工作流、原生启动器 e2e、API 参考 / 贡献指南 / AGENTS.md）+ 官网（MySQL 存储与迁移工具、更新文件托管、AI 辅助插件开发文档与可下载 SKILL / pluginpack）+ 三份项目 SKILL；以下为 0.16.2 基线：**官网后端 `cmd/site`**（账号注册登录 / 管理员与普通用户、安装包上传下载与当前版本、插件上传 → 管理员审核 → Ed25519 签名发布、语义化版本管理 / 撤回 / 恢复、官方签名 `registry.json` 与公钥、操作审计；新增账号中心 / 管理后台 / 打包规范页面，首页与市场页接入后端）+ **插件市场独立发布**（除内置文件搜索外的六款出厂插件均可作为独立 zip 上架市场并按需安装 / 更新 / 回滚，无需修改 Go 代码；修复带 `vendor/` 目录的插件在 Windows 上市场安装 `rename Access is denied`；市场 / 上传来源不再被内置同步覆盖、回滚保留市场来源；GitLab OAuth 服务与启动器图标不再绑定插件 id；六款清单补充 `minAppVersion: "0.16.0"`）+ 0.16.1 **官网**（`site/`：首页特性与安装包下载 + 插件应用市场 / 使用文档 / 开发者文档，纯静态零依赖）+ **备忘录 0.2.0 行号边栏**（逻辑行号与自动换行逐行对齐、当前行高亮）+ 0.16.0 纯插件出厂插件**备忘录与 JSON 编辑器** + 启动器（首页图标网格 + `>` 命令补全 + **命令结果列表**（图标 / 标题 / 小字 / 右侧按钮，鼠标单击与 Enter 同一事件、按钮回调插件动作，内置 file 打开·运行·在文件夹中打开·复制路径 / dir 打开文件夹）+ 不透明度/壁纸）+ 五页签设置页（快捷键 / 外观 / 文件搜索 / 后台任务 / 大模型）+ 热加载插件系统 + 插件市场 + 宿主多模型管理 + **插件宿主核心子系统**（每插件独立 SQLite 存储、Preload `window.utools` 桥接、后台定时任务与隐藏页执行、`>` 命令 / FileIndex）+ **GitLab 出厂插件**（OAuth 授权、项目搜索、`glb` 列表命令）+ **内置绿色版 Everything + ES**（免安装文件搜索）+ MySQL 全面升级 + Docker（实时日志/事件、容器文件、镜像工作流、扩展运行参数、批量清理、连接安全）+ Redis 深度能力（0.4.0）；CI 含前端 e2e 冒烟（`--serve` + 无头 Chrome/CDP）。
+> 状态基线：**0.17.0 + 官网服务 v1.0.0（MySQL 存储）** — 启动器体验（管理员运行、首页 frecency 常用、剪贴板历史 `>clip:`、窗口切换 `>win:`、主题 / 壁纸模糊压暗、zh-CN/en 多语言、性能基线）+ 工程化（MyGo 签名自动更新、Windows 签名脚本、GitHub Release 工作流、原生启动器 e2e、API 参考 / 贡献指南 / AGENTS.md）+ 官网（MySQL 存储与迁移工具、更新文件托管、AI 辅助插件开发文档与可下载 SKILL / pluginpack）+ 三份项目 SKILL；以下为 0.16.2 基线：**官网后端 `cmd/site`**（账号注册登录 / 管理员与普通用户、安装包上传下载与当前版本、插件上传 → 管理员审核 → Ed25519 签名发布、语义化版本管理 / 撤回 / 恢复、官方签名 `registry.json` 与公钥、操作审计；新增账号中心 / 管理后台 / 打包规范页面，首页与市场页接入后端）+ **插件市场独立发布**（除内置文件搜索外的六款出厂插件均可作为独立 zip 上架市场并按需安装 / 更新 / 回滚，无需修改 Go 代码；修复带 `vendor/` 目录的插件在 Windows 上市场安装 `rename Access is denied`；市场 / 上传来源不再被内置同步覆盖、回滚保留市场来源；GitLab OAuth 服务与启动器图标不再绑定插件 id；六款清单补充 `minAppVersion: "0.16.0"`）+ 0.16.1 **官网**（`site/`：首页特性与安装包下载 + 插件应用市场 / 使用文档 / 开发者文档，纯静态零依赖）+ **备忘录 0.2.0 行号边栏**（逻辑行号与自动换行逐行对齐、当前行高亮）+ 0.16.0 纯插件出厂插件**备忘录与 JSON 编辑器** + 启动器（首页图标网格 + `>` 命令补全 + **命令结果列表**（图标 / 标题 / 小字 / 右侧按钮，鼠标单击与 Enter 同一事件、按钮回调插件动作，内置 file 打开·运行·在文件夹中打开·复制路径 / dir 打开文件夹）+ 不透明度/壁纸）+ 五页签设置页（快捷键 / 外观 / 文件搜索 / 后台任务 / 大模型）+ 热加载插件系统 + 插件市场 + 宿主多模型管理 + **插件宿主核心子系统**（每插件独立 SQLite 存储、Preload `window.kite` 桥接、后台定时任务与隐藏页执行、`>` 命令 / FileIndex）+ **GitLab 出厂插件**（OAuth 授权、项目搜索、`glb` 列表命令）+ **内置绿色版 Everything + ES**（免安装文件搜索）+ MySQL 全面升级 + Docker（实时日志/事件、容器文件、镜像工作流、扩展运行参数、批量清理、连接安全）+ Redis 深度能力（0.4.0）；CI 含前端 e2e 冒烟（`--serve` + 无头 Chrome/CDP）。
 > 下表按「不补就会挡路」到「锦上添花」排序。
 
 ## P0 — 正确性 / 安全 / 可交付
@@ -13,7 +13,7 @@
 - [x] **退出与托盘**：托盘图标 + 菜单（打开启动器 / 插件管理 / 快捷键设置 / 退出 Kite）；启动器右上角快捷键提示可点击进入设置窗口（录制 / 手动输入 / 保存生效 / 恢复自动选择）；冲突回退时发静音通知 + 设置页提示；快捷键先注册新组合再注销旧组合，失败不丢原快捷键；启动器新增「设置」命令。
 - [x] **出错兜底**：HTTP handler 统一 recover → 500 + 堆栈日志；插件渲染进程崩溃 / 加载失败显示带「重新加载」的兜底页；启动器命令 panic 转错误；页面严格 CSP + `nosniff` + `no-referrer`；插件 / 管理 / 授权 / 设置页 token 改放 URL fragment。
 
-## P1 — 启动器体验（向 uTools 靠拢）
+## P1 — 启动器体验
 
 - [x] 应用搜索支持拼音 / 首字母（`wx` → 微信），按使用频率排序（frecency）与「最近使用」。
 - [x] 内置能力：计算器、网页搜索、文件搜索（`>file:` / `>dir:` + 内置绿色版 Everything，0.12.0）；剪贴板历史（`>clip:`）与窗口切换（`>win:`）0.17.0 完成。
@@ -49,7 +49,7 @@
 ## P1 — 官网与备忘录行号（0.16.1）
 
 - [x] **备忘录 0.2.0 行号边栏（`cmd/kite/plugins/notes/`）**：编辑区左侧显示逻辑行号；隐藏镜像按正文同宽 / 同字体 / 同换行规则测量每条逻辑行的视觉高度，长文本自动换行只占一个行号且后续行号仍逐行对齐；滚动同步（`translateY = -scrollTop`，扣除滚动条宽度）；当前行高亮（`selectionchange` / 点击 / 聚焦 / 失焦，带左侧指示条）；编辑信息栏显示「更新于 时间 · N 字 · M 行」；`ResizeObserver` 在尺寸变化时重算；插件版本升至 0.2.0。
-- [x] **官网静态站（`site/`）**：零外部依赖、无构建步骤，直接打开 `site/index.html` 或托管任意静态服务器。首页含 Hero、特性 Bento、六款出厂插件、备忘录行号 / JSON 编辑器 / Docker / Redis 真实截图、`>` 命令模式、安全机制与下载区；`market.html` 插件应用市场（出厂插件卡片、分类筛选 + 搜索、registry 格式与发布指引）；`docs.html` 使用文档（安装、启动器、命令、插件与权限、市场、六款插件、设置、文件搜索、数据与隐私、FAQ）；`dev.html` 开发者文档（架构、脚手架、清单、权限表、API、utools 桥接、命令结果列表协议、后台任务、市场发布、目录结构与测试）。共享 `assets/site.css` / `assets/site.js`（移动导航、滚动显现、代码复制、目录高亮、市场筛选）与截图；`download/` 内置 `kite-setup-0.16.1-amd64.exe`。
+- [x] **官网静态站（`site/`）**：零外部依赖、无构建步骤，直接打开 `site/index.html` 或托管任意静态服务器。首页含 Hero、特性 Bento、六款出厂插件、备忘录行号 / JSON 编辑器 / Docker / Redis 真实截图、`>` 命令模式、安全机制与下载区；`market.html` 插件应用市场（出厂插件卡片、分类筛选 + 搜索、registry 格式与发布指引）；`docs.html` 使用文档（安装、启动器、命令、插件与权限、市场、六款插件、设置、文件搜索、数据与隐私、FAQ）；`dev.html` 开发者文档（架构、脚手架、清单、权限表、API、`window.kite` 桥接、命令结果列表协议、后台任务、市场发布、目录结构与测试）。共享 `assets/site.css` / `assets/site.js`（移动导航、滚动显现、代码复制、目录高亮、市场筛选）与截图；`download/` 内置 `kite-setup-0.16.1-amd64.exe`。
 - [x] **验证**：`TestBundledNotesAndJSONEditor` 增加行号脚本断言；无头 Chrome 以 24 行（含自动换行、连续空行、超长行）验证行号数量与结尾行号、视觉高度映射、当前行高亮、失焦清除与滚动同步（gutter 总高 743.47px ≈ scrollHeight 743px）；站点链接 / 跨页锚点静态检查通过；无头 Chrome 验证无重复 id、无失效资源、桌面与 390px 移动端无横向溢出，移动导航展开 / 关闭、市场筛选与搜索（docker → 1 条、无结果空态、效率工具 → 2 条）、文档目录跳转（`#json` 定位与高亮）与代码块复制按钮均通过。
 - [x] 官网部署与同步（0.17.0）：Docker 部署到虚拟机、`scripts/build-site-assets.mjs` 生成 `pluginpack` / SKILL 下载、`scripts/sync-site-release.mjs` 自动同步版本 / 大小 / SHA-256 与安装包副本；待做：自定义域名 HTTPS、对象存储 CDN、截图更新脚本。
 
@@ -58,7 +58,7 @@
 - [x] **备忘录（`cmd/kite/plugins/notes/`）**：单页三栏（列表 / 搜索 / 标题 + 正文）；自动保存（380ms 防抖写入插件 `storage`）、欢迎笔记、置顶 / 取消置顶、搜索高亮与空态、复制内容（`/api/clipboard`）、二次确认删除、`Ctrl+N` / `Ctrl+S`；`>memo:关键词` 注册命令返回带摘要列表，「打开」经新通用接口 `POST /api/plugin/open-self` 拉起并定位笔记，「复制内容」走宿主 `copy` + `keepOpen`。
 - [x] **JSON 编辑器（`cmd/kite/plugins/json-editor/`）**：离线 CodeMirror 5（`vendor/`，MIT）JSON 模式 + 自动闭合括号 / 引号 + Enter 智能缩进；对象键 / 值自动补全弹窗（文档已有键优先 + 常用键，`Ctrl+Space` 手动）；实时语法检测（状态胶囊 + 错误行高亮 + 中文错误说明 + 行列定位）；折叠 / 展开（gutter 箭头 + 折叠全部 / 展开全部）；压缩并复制、压缩转义并复制（不含首尾引号）、转 XML 并复制（`@attr` / `#text` / 数组单数标签 / 单键根折叠）；格式化 / 粘贴 / 清空；`this` 表达式安全子集解析器（无 `eval` / `new Function`）与实时求值侧栏、类型摘要、路径建议芯片、复制结果；文档与表达式持久化恢复。
 - [x] **通用宿主能力**：`POST /api/plugin/open-self`（scope `plugin` 隐式允许，仅插件 token，仅能打开自身；复用 `openOrConsentPlugin`，已开窗口聚焦、未开新建、未授权走授权页）。
-- [x] **验证**：`TestBundledNotesAndJSONEditor`、`TestPluginOpenSelfAPI`；无头 Chrome 24 项页面走查（截图 `json-editor-home.png` / `json-editor-autocomplete.png` / `notes-home.png` / `notes-edit.png`）；原生 WebView2 远程调试验证 `>memo:` 结果列表、复制动作、`open-self` 与 `utools.storage`。
+- [x] **验证**：`TestBundledNotesAndJSONEditor`、`TestPluginOpenSelfAPI`；无头 Chrome 24 项页面走查（截图 `json-editor-home.png` / `json-editor-autocomplete.png` / `notes-home.png` / `notes-edit.png`）；原生 WebView2 远程调试验证 `>memo:` 结果列表、复制动作、`open-self` 与 `kite.storage`。
 
 ## P1 — 启动器命令结果列表（0.15.0）
 
@@ -66,7 +66,7 @@
 - [x] **结果列表项协议**：`CommandItem{id, icon, title, subtitle, defaultAction, buttons:[{id,label,icon,primary,danger}]}`；启动器逐项渲染图标（内置图标名白名单或 `data:image/` URL）、标题、标题下方小字、右侧按钮；空结果显示 `message` 提示，旧协议 `{title,text}` / 字符串降级为文本块（`legacy:true`）且 Enter 仍走 `ExecuteCommand`。
 - [x] **单击与 Enter 同一事件 / 按钮动作**：鼠标单击列表项与按 Enter 都触发 `defaultAction`（缺省 `default`）；点击右侧按钮触发对应按钮 `id`；`Tab / Shift+Tab` 可在默认动作与按钮间切换焦点后回车；动作经 `Launcher.RunCommandAction(namespace, query, itemID, action)` → `commandAct` 分发（超时 30s，成功才累加使用频率）。
 - [x] **内置 `file` / `dir` 动作**：`file` 列出匹配文件（图标按扩展名归类：doc / image / code / archive / app / file；小字为路径 · 大小；按钮「打开（可执行文件为运行）/ 在文件夹中打开 / 复制路径」，单击 / Enter 直接打开文件）；`dir` 单击 / Enter 打开文件夹，按钮「打开 / 在文件夹中打开 / 复制路径」；系统打开、文件管理器定位与复制路径均按 Windows / macOS / Linux 平台实现（系统调用封装为可替换桩便于测试）。
-- [x] **插件命令列表与动作回调**：桥接层新增 `utools.onCommandAction(namespace, handler)` 与 `window.__utools_dispatchCommandAction`；`onCommand` 可返回 `{items, message}`（最多 200 项 / 8 按钮），`onCommandAction({namespace,query,itemId,action})` 返回 `{ok, error, title, text, copy, keepOpen}`；`copy` 由宿主写剪贴板并置 `copied`（不回传前端、插件无需 `clipboard` 权限），`keepOpen` 保持启动器打开并显示反馈，否则成功后自动收起；`authRequired` 转为授权提示；无 `onCommandAction` 时返回明确错误。
+- [x] **插件命令列表与动作回调**：桥接层新增 `kite.onCommandAction(namespace, handler)` 与 `window.__kite_dispatchCommandAction`；`onCommand` 可返回 `{items, message}`（最多 200 项 / 8 按钮），`onCommandAction({namespace,query,itemId,action})` 返回 `{ok, error, title, text, copy, keepOpen}`；`copy` 由宿主写剪贴板并置 `copied`（不回传前端、插件无需 `clipboard` 权限），`keepOpen` 保持启动器打开并显示反馈，否则成功后自动收起；`authRequired` 转为授权提示；无 `onCommandAction` 时返回明确错误。
 - [x] **GitLab 插件 0.2.0**：`glb` 返回项目列表（图标 `gitlab`、标题 `pathWithNamespace`、小字为简介 · ★ · 地址，按钮「打开 / 复制地址」，默认 `open`）；动作 `open` 调 `/api/shell/open-external`，`copy` 返回 `copy` 文本；隐藏页缓存为空时按 query 重新搜索匹配 `itemId`。
 - [x] **0.15.4 新插件零 Go 改动接入命令结果列表**：`kite plugin new <id>` 脚手架默认生成 `commands` 权限、`registryCommands`（命名空间由 id 派生）与 `onCommand` / `onCommandAction` 示例；`commands` 授权说明更新；`TestScaffoldPluginCommandListWithoutGoChanges` + 真实 WebView2 调试端口实测外部新插件目录（仅 `plugin.json` + `app.js`）通过 `>` 列表 / Enter 默认动作 / 复制按钮全链路，无需改 Go 代码或重启。
 - [x] **0.15.3 搜索通道重排提速**：`searchFilesWithSource` 改为 外部 HTTP → 内置 Everything → `es.exe`（限时 1.2 秒）→ 最小索引，消除 es 等待默认实例的 ~2 秒延迟（实测 `>file:kite` 13ms）；`dir:` 无结果提示只检索文件夹。
@@ -132,7 +132,7 @@
 
 ## P1 — 插件宿主核心子系统（design.md，0.11.0）
 
-- [x] **Preload 桥接与 Untrusted 插件窗口**：插件窗口 / 隐藏执行窗口统一 `Untrusted: true`；`PreloadScript` 注入 `window.utools`（storage/db/dataFs/paths/schedule/commands/auth/notification/clipboard）与统一调度入口；权限在 Go 侧按 manifest scope 强制校验（`storage` / `schedule` / `commands` / `auth` / `files`），未声明为 rejecting 桩 + 403。WebView2 首个页面（启动器）同样启用 `ThrottlingOff`，保证隐藏页不被节流。
+- [x] **Preload 桥接与 Untrusted 插件窗口**：插件窗口 / 隐藏执行窗口统一 `Untrusted: true`；`PreloadScript` 注入 `window.kite`（storage/db/dataFs/paths/schedule/commands/auth/notification/clipboard）与统一调度入口；权限在 Go 侧按 manifest scope 强制校验（`storage` / `schedule` / `commands` / `auth` / `files`），未声明为 rejecting 桩 + 403。WebView2 首个页面（启动器）同样启用 `ThrottlingOff`，保证隐藏页不被节流。
 - [x] **数据存储分层**：宿主 SQLite `kite.db`（调度 / 运行记录 / 命令频率 / 插件命令）与每插件独立 SQLite `plugin-data/<id>/data/data.db`（`kv_store` / `documents` 乐观并发 `_rev` CAS）；目录 `data/`、`tmp/`（启动清空）、`cache/`；`safeJoin` 防穿越与保留文件名；WAL + NORMAL 同步；卸载默认保留数据、管理页可选择清除私有数据。
 - [x] **后台任务调度**：`plugin_schedules` / `plugin_schedule_runs` 持久化；5/6 字段 cron（含名称 / 范围 / 步长 / 列表）、毫秒间隔（≥50ms）、一次性时间戳；`host` / `launch` / `both` 执行模式；隐藏窗口（`Untrusted` + `ThrottlingOff` + PreloadScript）等待回调注册后 `Eval` 投递并销毁；60s 超时、panic/reject → failure、每插件并发上限（默认 1，`scheduleMaxConcurrent`）、重启恢复且错过仅记 skipped 不补跑；禁用/卸载清理任务与记录。
 - [x] **`>` 命令与补全系统**：`RegistryCommand` 模型与 `command_usage` / `plugin_commands` 持久化；`ParseInput` 纯函数；显式命名空间、关键词 + 空格、内容感知（`MatchRule` regex/over/img/files/window）三形态；分档排序（常用 `usage>=3` 或 7 天内，其余 AlphaKey，阈值可配）；前缀 → 子序列 → 拼音（首字母 / 全拼前缀）→ Label 分层筛选；`AlphaKey` 拼音首字母；执行成功才累加频率；插件 `registerCommand` / `onCommand` 与活跃页 / 隐藏页执行；启动器前端 40ms 防抖、分组下拉、Hint、授权候选、过期重授权、结果面板。

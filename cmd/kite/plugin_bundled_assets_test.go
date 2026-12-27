@@ -48,8 +48,8 @@ func TestBundledNotesAndJSONEditor(t *testing.T) {
 	}
 	notesApp := read("plugins/notes/app.js")
 	for _, want := range []string{
-		`utools.onCommand("memo"`, `utools.onCommandAction("memo"`,
-		`"/api/plugin/open-self"`, `"/api/clipboard"`, `utools.storage`,
+		`kite.onCommand("memo"`, `kite.onCommandAction("memo"`,
+		`"/api/plugin/open-self"`, `"/api/clipboard"`, `kite.storage`,
 		"defaultAction", "keepOpen", "copy: content",
 		"measureVisualLines", "renderGutter", "syncGutterScroll", "lineGutterInner",
 	} {
@@ -78,7 +78,7 @@ func TestBundledNotesAndJSONEditor(t *testing.T) {
 	jeApp := read("plugins/json-editor/app.js")
 	for _, want := range []string{
 		"function evaluateExpr(", "function toXml(", "function analyzeJson(", "function jsonHint(",
-		`"/api/clipboard"`, "utools.storage", "foldAll", "unfoldAll", "function smartEnter(",
+		`"/api/clipboard"`, "kite.storage", "foldAll", "unfoldAll", "function smartEnter(",
 	} {
 		if !strings.Contains(jeApp, want) {
 			t.Errorf("json-editor app.js missing %q", want)

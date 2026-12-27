@@ -237,7 +237,7 @@ func TestCommandListPluginProtocol(t *testing.T) {
 	if !res.OK || res.Legacy || len(res.Items) != 2 || res.Message != "共 2 条笔记" || res.Namespace != "notes" || res.Query != "hello" {
 		t.Fatalf("plugin items list = %+v", res)
 	}
-	if !strings.Contains(lastScript, `__utools_dispatchCommand("notes", "hello")`) || !strings.Contains(lastReady, `__commandHandlerReady("notes")`) {
+	if !strings.Contains(lastScript, `__kite_dispatchCommand("notes", "hello")`) || !strings.Contains(lastReady, `__commandHandlerReady("notes")`) {
 		t.Fatalf("list eval script=%s ready=%s", lastScript, lastReady)
 	}
 	it := res.Items[0]
@@ -324,7 +324,7 @@ func TestCommandActPluginProtocol(t *testing.T) {
 	if !res.OK || res.Text != "已打开笔记" || !res.KeepOpen || res.Copied {
 		t.Fatalf("act open = %+v", res)
 	}
-	if !strings.Contains(lastScript, `__utools_dispatchCommandAction("notes", "hello", "n1", "open")`) {
+	if !strings.Contains(lastScript, `__kite_dispatchCommandAction("notes", "hello", "n1", "open")`) {
 		t.Fatalf("act script = %s", lastScript)
 	}
 	if u := loadCommandUsage()["notes"]; u.count != 1 {

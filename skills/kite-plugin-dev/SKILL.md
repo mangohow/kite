@@ -7,7 +7,7 @@ agent_created: true
 # Kite 插件开发
 
 Kite 插件就是一个目录：`plugin.json` + `index.html` + 静态 JS/CSS/资源。
-宿主用独立来源的 WebView 加载页面，通过 `window.utools` 桥与本地 `/api/*` 提供通用能力。**新增插件不需要改 Go 代码，也不需要重新编译 Kite**。
+宿主用独立来源的 WebView 加载页面，通过 `window.kite` 桥与本地 `/api/*` 提供通用能力。**新增插件不需要改 Go 代码，也不需要重新编译 Kite**。
 
 ## 何时用哪个流程
 
@@ -64,7 +64,7 @@ my-plugin/
 - `version`：语义化版本 `x.y.z`（可带 `-beta.1`）；修改后重新上传才是新版本，同一版本不能重复提交。
 - `permissions` 只写插件真正用到的 scope（见下表）；未声明就调用会 403，用户首次打开还会逐项授权。
 - 不要包含隐藏文件（`.env`、`.git`、`.DS_Store`）或 `node_modules`；`vendor/` 可以随包携带离线依赖。
-- 页面受严格 CSP：脚本外置、不引 CDN、不内联 `onclick`/`<script>`；只能请求同源 `/api/*` 或 `window.utools`。
+- 页面受严格 CSP：脚本外置、不引 CDN、不内联 `onclick`/`<script>`；只能请求同源 `/api/*` 或 `window.kite`。
 
 ## 2. 实现页面与宿主交互
 
@@ -87,20 +87,20 @@ async function api(path, body, method = body ? "POST" : "GET") {
 }
 ```
 
-优先用宿主注入的 `window.utools`（比手写 token 更简单）：
+优先用宿主注入的 `window.kite`（比手写 token 更简单）：
 
 ```js
 // 键值存储（插件私有；建议优先于 localStorage）
-await utools.storage.setItem("notes", [{ id: 1, text: "..." }]);
-const notes = await utools.storage.getItem("notes"); // 无值返回 undefined/null，按实际返回处理
+await kite.storage.setItem("notes", [{ id: 1, text: "..." }]);
+const notes = await kite.storage.getItem("notes"); // 无值返回 undefined/null，按实际返回处理
 
 // 剪贴板 / 通知
 await api("/api/clipboard", { text: "hello" });            // 需要 clipboard 权限
 await api("/api/notification", { title: "完成", body: "…" }); // 需要 notification 权限
 
 // 后台任务（需要 schedule 权限）
-await utools.requestSchedule({ code: "refresh", interval: 60_000, payload: {}, mode: "hidden" });
-utools.onScheduleTrigger(async ({ code, payload }) => { /* return / resolve 记为成功，throw 记为失败 */ });
+await kite.requestSchedule({ code: "refresh", interval: 60_000, payload: {}, mode: "hidden" });
+kite.onScheduleTrigger(async ({ code, payload }) => { /* return / resolve 记为成功，throw 记为失败 */ });
 ```
 
 ### 给启动器 `>` 添加命令结果列表（推荐，新增插件零 Go 改动）
@@ -108,8 +108,8 @@ utools.onScheduleTrigger(async ({ code, payload }) => { /* return / resolve 记�
 在 `plugin.json` 声明 `commands` 权限与 `registryCommands`，页面里注册回调：
 
 ```js
-utools.onCommand("memo", async (query) => {
-  const list = (await utools.storage.getItem("notes")) || [];
+kite.onCommand("memo", async (query) => {
+  const list = (await kite.storage.getItem("notes")) || [];
   const items = list
     .filter((n) => !query || n.text.includes(query))
     .map((n) => ({
@@ -126,7 +126,7 @@ utools.onCommand("memo", async (query) => {
   return { items, message: `共 ${items.length} 条` };
 });
 
-utools.onCommandAction("memo", async ({ itemId, action }) => {
+kite.onCommandAction("memo", async ({ itemId, action }) => {
   if (action === "copy") {
     return { ok: true, copy: "要写入剪贴板的内容", title: "已复制", keepOpen: true };
   }
@@ -141,13 +141,13 @@ utools.onCommandAction("memo", async ({ itemId, action }) => {
 
 | 目的 | 调用 | 所需权限 |
 |---|---|---|
-| 插件私有 KV | `utools.storage.*` 或 `/api/kv/{key}` | 无需声明（`kv` 默认授予） |
+| 插件私有 KV | `kite.storage.*` 或 `/api/kv/{key}` | 无需声明（`kv` 默认授予） |
 | 插件设置表单 | `plugin.json` 的 `settings[]` + `GET/POST /api/plugin/settings` | 无需声明 |
 | 剪贴板读写 | `GET/POST /api/clipboard` | `clipboard` |
 | 系统通知 | `POST /api/notification` | `notification` |
 | 打开链接 | `POST /api/shell/open-external {url}` | `shell` |
 | 选择文件/目录 | `POST /api/dialog/open` | `dialog` |
-| 定时后台任务 | `utools.requestSchedule` / `onScheduleTrigger` | `schedule` |
+| 定时后台任务 | `kite.requestSchedule` / `onScheduleTrigger` | `schedule` |
 | 打开自己的窗口 | `POST /api/plugin/open-self` | 无需额外权限 |
 | 调用宿主大模型 | `GET /api/llm/models`、`POST /api/llm/chat` | `llm` |
 | 文件搜索通道 | `/api/files/test` | `files` |
@@ -214,6 +214,6 @@ pluginpack-windows-amd64.exe -dir .\my-plugin -out .\dist
 ## 参考文件（按需读取）
 
 - `references/manifest.md`：`plugin.json` 全部字段、默认值、校验规则、`settings[]` 类型。
-- `references/bridge-api.md`：`window.utools` 桥、HTTP API、权限表、`api()` 模板。
+- `references/bridge-api.md`：`window.kite` 桥、HTTP API、权限表、`api()` 模板。
 - `references/command-list.md`：`>` 命令结果列表协议、动作回调、图标名、示例。
 - `references/publish.md`：打包限制、官网账号中心上传、审核状态机、registry 与常见问题。

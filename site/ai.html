@@ -84,10 +84,10 @@
 
       <article class="prose">
         <h2 id="overview">为什么用 AI + SKILL</h2>
-        <p>Kite 插件是纯静态目录（<code>plugin.json</code> + <code>index.html</code> + 本地 JS/CSS），新增插件<strong>不需要修改 Go 代码，也不需要重新编译 Kite</strong>。难点不在写界面，而在掌握宿主协议：清单字段、权限 scope、<code>window.utools</code> 桥、<code>&gt;</code> 命令结果列表的 items / action 协议、CSP 约束以及官网发布流程。</p>
+        <p>Kite 插件是纯静态目录（<code>plugin.json</code> + <code>index.html</code> + 本地 JS/CSS），新增插件<strong>不需要修改 Go 代码，也不需要重新编译 Kite</strong>。难点不在写界面，而在掌握宿主协议：清单字段、权限 scope、<code>window.kite</code> 桥、<code>&gt;</code> 命令结果列表的 items / action 协议、CSP 约束以及官网发布流程。</p>
         <p><code>kite-plugin-dev</code> SKILL 把上述规则整理成 AI 可直接加载的指南与参考文件。配合本页提供的 <code>pluginpack</code> 打包工具，AI 可以端到端完成：</p>
         <div class="pack-steps">
-          <div class="pack-step"><b class="num">1</b><h4>写插件</h4><p>AI 生成 <code>plugin.json</code>、页面、样式与脚本，遵守 CSP 与 <code>utools</code> 桥。</p></div>
+          <div class="pack-step"><b class="num">1</b><h4>写插件</h4><p>AI 生成 <code>plugin.json</code>、页面、样式与脚本，遵守 CSP 与 <code>window.kite</code> 桥。</p></div>
           <div class="pack-step"><b class="num">2</b><h4>本地验收</h4><p>用 <code>kite --serve</code> 或插件管理「本地开发绑定」实时调试。</p></div>
           <div class="pack-step"><b class="num">3</b><h4>打包 zip</h4><p>运行 <code>pluginpack</code>，输出大小、SHA-256 与包内文件清单。</p></div>
           <div class="pack-step"><b class="num">4</b><h4>上传审核</h4><p>账号中心上传 zip → 管理员审核 → 通过后签名发布到插件市场。</p></div>
@@ -186,10 +186,10 @@ async function api(path, body) {
   return res.json();
 }
 async function loadTodos() {
-  return (await window.utools.storage.getItem("todos")) || [];
+  return (await window.kite.storage.getItem("todos")) || [];
 }
-if (window.utools?.onCommand) {
-  utools.onCommand("todo", async (query) => {
+if (window.kite?.onCommand) {
+  kite.onCommand("todo", async (query) => {
     const todos = await loadTodos();
     const items = todos
       .filter((t) => !query || t.text.includes(query))
@@ -203,14 +203,14 @@ if (window.utools?.onCommand) {
       }));
     return { items, message: items.length ? `共 ${items.length} 条待办` : "没有匹配的待办" };
   });
-  utools.onCommandAction("todo", async ({ itemId, action }) => {
+  kite.onCommandAction("todo", async ({ itemId, action }) => {
     const todos = await loadTodos();
     if (action === "delete") {
-      await window.utools.storage.setItem("todos", todos.filter((t) => String(t.id) !== itemId));
+      await window.kite.storage.setItem("todos", todos.filter((t) => String(t.id) !== itemId));
       return { ok: true, text: "已删除", keepOpen: true };
     }
     const next = todos.map((t) => (String(t.id) === itemId ? { ...t, done: !t.done } : t));
-    await window.utools.storage.setItem("todos", next);
+    await window.kite.storage.setItem("todos", next);
     return { ok: true, text: "已更新", keepOpen: true, refreshList: true };
   });
 }</code></pre>
@@ -218,7 +218,7 @@ if (window.utools?.onCommand) {
 
         <h2 id="boundaries">边界与安全</h2>
         <ul class="bullets">
-          <li><strong>不改 Go 代码</strong>：纯插件只使用 <code>window.utools</code> 与 <code>/api/*</code> 通用能力；新增缓存、待办、笔记、JSON 工具等都不需要动主程序。</li>
+          <li><strong>不改 Go 代码</strong>：纯插件只使用 <code>window.kite</code> 与 <code>/api/*</code> 通用能力；新增缓存、待办、笔记、JSON 工具等都不需要动主程序。</li>
           <li><strong>权限最小化</strong>：只声明实际用到的 scope；宿主会在首次打开时逐项征求用户同意，未授权调用一律 403。</li>
           <li><strong>CSP 约束</strong>：脚本必须是本地文件，禁止内联脚本、<code>onclick</code>、CDN 外链与直接访问第三方网络。</li>
           <li><strong>发布审核</strong>：普通用户上传后为待审核状态，管理员通过才会生成 Ed25519 签名并公开；<code>id</code> 首次提交归上传账号所有，版本号不可复用。</li>

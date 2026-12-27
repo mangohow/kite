@@ -19,7 +19,7 @@ import (
 //   - app.js        带 token 鉴权的 api() 助手、KV 读写、设置读取，以及 > 命令结果列表 / 按钮动作示例
 //
 // 新插件完全由 plugin.json + 页面脚本承载：注册 registryCommands、调用
-// utools.onCommand / onCommandAction 即可使用启动器下拉列表与按钮动作，不需要修改任何 Go 代码。
+// kite.onCommand / onCommandAction 即可使用启动器下拉列表与按钮动作，不需要修改任何 Go 代码。
 //
 // 约定：
 //   - 插件 id 只能是小写字母、数字、点、下划线与连字符（与 pluginIDPattern 一致）；
@@ -351,8 +351,8 @@ $("#btnCopy").addEventListener("click", async () => {
 // 启动器输入 >__NAMESPACE__:hello（或 "__NAMESPACE__ hello"）后，宿主防抖调用这里返回列表：
 // 每项支持 icon（内置图标名或 data:image/... URL）、title、subtitle（标题下小字）、
 // defaultAction（单击列表项与按 Enter 触发的默认动作）与 buttons（右侧按钮）。
-if (window.utools && typeof window.utools.onCommand === "function") {
-  window.utools.onCommand("__NAMESPACE__", async (query) => {
+if (window.kite && typeof window.kite.onCommand === "function") {
+  window.kite.onCommand("__NAMESPACE__", async (query) => {
     const q = String(query == null ? "" : query).trim();
     if (!q) return { items: [], message: "输入关键词开始演示（例如 >__NAMESPACE__:hello）" };
     const items = [1, 2, 3].map((i) => ({
@@ -373,7 +373,7 @@ if (window.utools && typeof window.utools.onCommand === "function") {
   // 右侧按钮点击时 action = 按钮 id。返回 { ok, error?, title?, text?, copy?, keepOpen? }：
   //   copy     宿主写入系统剪贴板（插件无需 clipboard 权限），copied 为 true；
   //   keepOpen 为 true 时启动器保持打开并在结果区显示 title / text，否则成功后自动收起。
-  window.utools.onCommandAction("__NAMESPACE__", async ({ query, itemId, action }) => {
+  window.kite.onCommandAction("__NAMESPACE__", async ({ query, itemId, action }) => {
     if (action === "copy") {
       return { ok: true, copy: itemId, keepOpen: true, text: "已复制：" + itemId };
     }

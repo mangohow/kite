@@ -9,7 +9,7 @@ http://127.0.0.1:<随机端口>/plugins/<id>/index.html#token=<plugin-token>
 ```
 
 - token 位于 `#` fragment，不发送给服务器、不出现在 Referer。
-- 所有 `/api/*` 请求必须带 `X-Kite-Token: <token>`（或使用宿主注入的 `window.utools`）。
+- 所有 `/api/*` 请求必须带 `X-Kite-Token: <token>`（或使用宿主注入的 `window.kite`）。
 - 每个插件独占 `127.0.0.1:<端口>` 来源，`localStorage` / `sessionStorage` / `IndexedDB` 与其他插件隔离。
 - 严格 CSP：脚本仅本地 `.js`（禁止内联脚本 / `onclick=` / `eval`）；禁止外链 CDN；不能直连外网，联网能力由宿主 API 提供。
 
@@ -30,42 +30,42 @@ async function api(path, body, method = body ? "POST" : "GET") {
 }
 ```
 
-## window.utools 桥接（真实插件窗口 / 隐藏调度窗口）
+## window.kite 桥接（真实插件窗口 / 隐藏调度窗口）
 
-`--serve` 模式的普通浏览器里没有 `window.utools`，此时使用 `api()`；真实 Kite 窗口中两种方式都可用。桥接按 `plugin.json` 的 `permissions` 裁剪，Go 侧仍会强制鉴权。
+`--serve` 模式的普通浏览器里没有 `window.kite`，此时使用 `api()`；真实 Kite 窗口中两种方式都可用。桥接按 `plugin.json` 的 `permissions` 裁剪，Go 侧仍会强制鉴权。
 
 ```js
 // 键值存储（JSON 值；单值 ≤ 1MB；key 不存在返回 null）
-await utools.storage.setItem(key, value);
-const value = await utools.storage.getItem(key);
-await utools.storage.removeItem(key);
+await kite.storage.setItem(key, value);
+const value = await kite.storage.getItem(key);
+await kite.storage.removeItem(key);
 
 // 乐观并发文档（_rev CAS；冲突时 err.conflict = true）
-await utools.db.put({ _id: "doc-1", text: "hello" });       // 新建（无 _rev）
-await utools.db.put({ _id: "doc-1", _rev: "1", text: "hi" }); // 更新必须带当前 _rev
-const doc = await utools.db.get("doc-1");
-await utools.db.remove({ _id: "doc-1", _rev: "2" });
+await kite.db.put({ _id: "doc-1", text: "hello" });       // 新建（无 _rev）
+await kite.db.put({ _id: "doc-1", _rev: "1", text: "hi" }); // 更新必须带当前 _rev
+const doc = await kite.db.get("doc-1");
+await kite.db.remove({ _id: "doc-1", _rev: "2" });
 
 // 插件 data/ 目录内文件（相对路径，单文件 ≤ 8MB，data.db* 为保留名）
-await utools.dataFs.writeFile("notes/a.txt", "content");
-const text = await utools.dataFs.readFile("notes/a.txt");
-utools.paths.getTmpPath("preview.png");   // 同步返回 tmp/ 下安全绝对路径（启动时清理）
-utools.paths.getCachePath("cache.bin");   // 同步返回 cache/ 下安全绝对路径
+await kite.dataFs.writeFile("notes/a.txt", "content");
+const text = await kite.dataFs.readFile("notes/a.txt");
+kite.paths.getTmpPath("preview.png");   // 同步返回 tmp/ 下安全绝对路径（启动时清理）
+kite.paths.getCachePath("cache.bin");   // 同步返回 cache/ 下安全绝对路径
 
 // 后台任务（schedule）
-const code = await utools.requestSchedule({ code: "refresh", interval: 60_000, payload: {}, mode: "both" });
-utools.onScheduleTrigger(async ({ code, payload }) => { /* resolve=success, throw=failure */ });
-await utools.removeSchedule("refresh");
+const code = await kite.requestSchedule({ code: "refresh", interval: 60_000, payload: {}, mode: "both" });
+kite.onScheduleTrigger(async ({ code, payload }) => { /* resolve=success, throw=failure */ });
+await kite.removeSchedule("refresh");
 
 // 命令（commands）
-await utools.registerCommand("notes", "笔记搜索", "输入笔记关键词");
-utools.onCommand("notes", async (query) => ({ items: [], message: "" }));
-utools.onCommandAction("notes", async ({ namespace, query, itemId, action }) => ({ ok: true }));
+await kite.registerCommand("notes", "笔记搜索", "输入笔记关键词");
+kite.onCommand("notes", async (query) => ({ items: [], message: "" }));
+kite.onCommandAction("notes", async ({ namespace, query, itemId, action }) => ({ ok: true }));
 
 // 其他（按权限）
-utools.auth.getStatus("gitlab");   // / startOAuth / logout
-utools.showNotification({ title: "完成", body: "…" }); // 需要 notification
-utools.getClipboard();             // 需要 clipboard
+kite.auth.getStatus("gitlab");   // / startOAuth / logout
+kite.showNotification({ title: "完成", body: "…" }); // 需要 notification
+kite.getClipboard();             // 需要 clipboard
 ```
 
 后台任务 `code`：字母数字开头，可含 `_ . : -`，≤ 64；触发规则 `cron`（5/6 字段）或 `interval`（毫秒 ≥ 50）或 `oneShot`（Unix 毫秒）三选一；`mode`：`host`（仅活跃窗口）/ `launch`（无活跃窗口时拉起隐藏页）/ `both`（默认）。

@@ -20,7 +20,7 @@ import (
 //
 // 设计要点（design.md §1）：
 //   - 任务定义持久化在宿主 SQLite 的 plugin_schedules 表，执行记录在 plugin_schedule_runs；
-//   - 插件只通过 PreloadScript 暴露的 window.utools.requestSchedule / onScheduleTrigger 声明与响应；
+//   - 插件只通过 PreloadScript 暴露的 window.kite.requestSchedule / onScheduleTrigger 声明与响应；
 //   - 执行模式 host（仅活跃插件页）/ launch（无活跃页时创建隐藏窗口）/ both（默认）；
 //   - 插件窗口关闭后任务仍可继续（launch / both 会按需拉起隐藏页面执行后再销毁）；
 //   - 并发上限默认每插件 1 个，超过记 skipped；Eval 超时记 timeout；panic / reject 记 failure。
@@ -621,7 +621,7 @@ func scheduleEvalScript(code string, payload json.RawMessage) string {
 		payload = json.RawMessage("null")
 	}
 	codeJSON, _ := json.Marshal(code)
-	return fmt.Sprintf("window.__utools_dispatchSchedule(%s, %s)", codeJSON, string(payload))
+	return fmt.Sprintf("window.__kite_dispatchSchedule(%s, %s)", codeJSON, string(payload))
 }
 
 func evalScheduleOnMygoPage(ctx context.Context, pg *mygo.Page, s *PluginSchedule) (string, string) {
@@ -681,7 +681,7 @@ func dispatchScheduleToPlugin(ctx context.Context, s *PluginSchedule) (string, s
 // runScheduleOnHiddenPage 为无活跃页的插件创建隐藏窗口（Untrusted + ThrottlingOff + PreloadScript），
 // 等待插件注册 onScheduleTrigger 后投递 Eval，执行完成后销毁。
 func runScheduleOnHiddenPage(ctx context.Context, pluginID string, s *PluginSchedule) (string, string) {
-	readyExpr := `!!(window.utools && typeof window.__utools_dispatchSchedule === "function" && typeof window.utools.__scheduleHandlerReady === "function" && window.utools.__scheduleHandlerReady())`
+	readyExpr := `!!(window.kite && typeof window.__kite_dispatchSchedule === "function" && typeof window.kite.__scheduleHandlerReady === "function" && window.kite.__scheduleHandlerReady())`
 	script := scheduleEvalScript(s.Code, s.Payload)
 	_, err := evalInHiddenPluginPage(ctx, pluginID, readyExpr, script, scheduleFinalizeWait)
 	if err == nil {
