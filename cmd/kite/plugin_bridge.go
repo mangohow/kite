@@ -214,6 +214,7 @@ func hostBridgeScript(pluginID string) string {
   const commands = ` + choose(has("commands"), realCommands, stubCommands) + `;
   const showNotification = ` + choose(has("notification"), realNotify, stubNotify) + `;
   const getClipboard = ` + choose(has("clipboard"), realClipboard, stubClipboard) + `;
+  const runtime = ` + runtimeBridgeJS() + `;
 
   window.kite = Object.freeze({
     __kiteBridge: true,
@@ -230,6 +231,14 @@ func hostBridgeScript(pluginID string) string {
     auth: Object.freeze(auth),
     showNotification: showNotification,
     getClipboard: getClipboard,
+    http: runtime.http,
+    sse: runtime.sse,
+    ws: runtime.ws,
+    ssh: runtime.ssh,
+    agent: runtime.agent,
+    capabilities: runtime.capabilities,
+    __agentToolReady: runtime.__agentToolReady,
+    __kiteBridgeVersion: 2,
     __scheduleHandlerReady: function () { return typeof window.__kite_scheduleHandler === "function"; },
     __commandHandlerReady: function (ns) { return !!(window.__commandHandlers && typeof window.__commandHandlers[ns] === "function"); }
   });

@@ -108,6 +108,22 @@ func permissionInfo(scope string) permScopeInfo {
 		return permScopeInfo{scope, "GitLab 集成", "使用 GitLab OAuth 授权访问你的 GitLab 账号：搜索并在浏览器中打开你有权限访问的项目"}
 	case "files":
 		return permScopeInfo{scope, "文件搜索", "使用宿主文件索引（Everything / es.exe / 配置目录）搜索本机文件与文件夹"}
+	case "http":
+		return permScopeInfo{scope, "外部 HTTP 请求", "以本机网络身份向任意 http / https 地址发起请求、读取流式响应与 SSE，并可把下载内容写入本插件数据目录"}
+	case "websocket":
+		return permScopeInfo{scope, "WebSocket 连接", "连接外部 ws / wss 服务并收发文本或二进制消息"}
+	case "ssh":
+		return permScopeInfo{scope, "SSH 远程连接", "用你提供的凭据连接远程主机：执行命令、打开终端、读写 SFTP 文件、建立端口转发；可能访问远程服务器上的任意文件与命令"}
+	case "socket":
+		return permScopeInfo{scope, "TCP / UDP 连接", "直接与远程主机建立 TCP / UDP / TLS 连接并收发原始数据"}
+	case "agent":
+		return permScopeInfo{scope, "AI Agent 与工具调用", "使用你配置的大模型进行多轮对话和自动工具调用；对话内容与工具结果会发送给模型提供方，模型可请求调用本插件声明的工具"}
+	case "filesystem":
+		return permScopeInfo{scope, "授权目录读写", "在你通过系统对话框选择的目录或文件范围内读写、列目录和监听变更（未选择的路径无法访问）"}
+	case "oauth":
+		return permScopeInfo{scope, "通用 OAuth 授权", "通过浏览器完成第三方 OAuth 2.0 / OIDC 授权，令牌由 Kite 加密保管并自动注入请求，插件拿不到原始令牌"}
+	case "secrets":
+		return permScopeInfo{scope, "插件加密凭据库", "在本插件专属的加密凭据库中保存与读取密钥、令牌等敏感值"}
 	default:
 		return permScopeInfo{scope, "接口 " + scope, "访问宿主提供的 /api/" + scope + " 接口"}
 	}

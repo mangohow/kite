@@ -62,6 +62,41 @@ CREATE TABLE IF NOT EXISTS plugin_commands (
     created_at INTEGER NOT NULL,
     PRIMARY KEY (plugin_id, namespace)
 );
+CREATE TABLE IF NOT EXISTS agent_sessions (
+    id                  TEXT PRIMARY KEY,
+    plugin_id           TEXT NOT NULL,
+    model               TEXT NOT NULL DEFAULT '',
+    system_prompt       TEXT NOT NULL DEFAULT '',
+    temperature         REAL NOT NULL DEFAULT 0.3,
+    max_tokens          INTEGER NOT NULL DEFAULT 0,
+    summary             TEXT NOT NULL DEFAULT '',
+    summary_covered_seq INTEGER NOT NULL DEFAULT 0,
+    compressed_count    INTEGER NOT NULL DEFAULT 0,
+    created_at          INTEGER NOT NULL,
+    updated_at          INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_agent_sessions_plugin ON agent_sessions(plugin_id);
+CREATE TABLE IF NOT EXISTS agent_messages (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id   TEXT NOT NULL,
+    seq          INTEGER NOT NULL,
+    role         TEXT NOT NULL,
+    content      TEXT NOT NULL DEFAULT '',
+    tool_calls   TEXT NOT NULL DEFAULT '',
+    tool_call_id TEXT NOT NULL DEFAULT '',
+    name         TEXT NOT NULL DEFAULT '',
+    created_at   INTEGER NOT NULL,
+    UNIQUE(session_id, seq)
+);
+CREATE TABLE IF NOT EXISTS agent_runs (
+    id          TEXT PRIMARY KEY,
+    session_id  TEXT NOT NULL,
+    plugin_id   TEXT NOT NULL,
+    status      TEXT NOT NULL,
+    error       TEXT NOT NULL DEFAULT '',
+    started_at  INTEGER NOT NULL,
+    finished_at INTEGER NOT NULL DEFAULT 0
+);
 `
 
 // openSQLiteDB 以统一参数打开 SQLite 文件：单连接串行化写入，WAL + NORMAL

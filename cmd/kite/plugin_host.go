@@ -63,6 +63,13 @@ type PluginRegistryCommand struct {
 	Match       *MatchRule `json:"match,omitempty"`
 }
 
+// AgentToolDef 是插件向 Kite Agent 声明的可调用工具（实际处理器由页面 kite.agent.onToolCall 绑定）。
+type AgentToolDef struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
+}
+
 // PluginManifest 是 plugin.json 的内容。
 type PluginManifest struct {
 	ID          string `json:"id"`
@@ -82,6 +89,8 @@ type PluginManifest struct {
 	RegistryCommands []PluginRegistryCommand `json:"registryCommands,omitempty"`
 	// Settings 声明插件自己的配置项，宿主会在插件管理页渲染设置表单。
 	Settings []PluginSetting `json:"settings,omitempty"`
+	// AgentTools 声明可被 Kite Agent 调用的工具（元数据）；需要 agent 权限。
+	AgentTools []AgentToolDef `json:"agentTools,omitempty"`
 }
 
 var (
@@ -409,6 +418,7 @@ func loadPlugins() {
 		if m.ID == "" {
 			m.ID = id
 		}
+		m.AgentTools = normalizeAgentToolDefs(m.AgentTools)
 		return m, true
 	}
 
@@ -985,6 +995,15 @@ func authorizeAPI(r *http.Request) error {
 	case "pending":
 		return fmt.Errorf("插件 %s 尚未获得权限授权", owner)
 	}
+	// 统一流通道 /api/stream：只允许声明了流式能力 scope 的插件建立；具体 kind 在 open 时再次鉴权。
+	if scope == "stream" && owner != "" {
+		for _, perm := range pl.Permissions {
+			if perm == "*" || perm == "websocket" || perm == "ssh" || perm == "socket" || perm == "process" || perm == "agent" {
+				return nil
+			}
+		}
+		return fmt.Errorf("插件 %s 未声明可用的流式能力权限", owner)
+	}
 	// 每插件独立的 KV 存储与自己的设置读取，默认授予
 	if scope == "kv" || scope == "plugin" {
 		return nil
@@ -1045,6 +1064,7 @@ func startPluginServer() {
 	registerAuthRoutes(mux)
 	registerGitLabRoutes(mux)
 	registerCommandRoutes(mux)
+	registerRuntimeRoutes(mux)
 
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// 出错兜底：任何 handler panic 都转成 500，记录堆栈但不带出敏感数据、不拖垮主进程。

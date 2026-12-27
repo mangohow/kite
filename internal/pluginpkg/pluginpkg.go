@@ -36,7 +36,15 @@ var (
 	versionPattern = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$`)
 	permPattern    = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)
 	categoryRegexp = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,24}$`)
+	agentToolNamePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$`)
 )
+
+// AgentTool 是插件声明的 Agent 工具元数据。
+type AgentTool struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
+}
 
 // Manifest 是 plugin.json 中与官网/市场相关的字段（未知字段原样保留在 Raw 中由 Kite 读取）。
 type Manifest struct {
@@ -50,6 +58,7 @@ type Manifest struct {
 	MinAppVersion string          `json:"minAppVersion,omitempty"`
 	Category      string          `json:"category,omitempty"`
 	Permissions   []string        `json:"permissions,omitempty"`
+	AgentTools    []AgentTool     `json:"agentTools,omitempty"`
 	Raw           json.RawMessage `json:"-"`
 }
 
@@ -176,6 +185,36 @@ func ParseManifest(raw []byte) (Manifest, error) {
 		return m, errors.New("permissions 不能超过 32 项")
 	}
 	m.Permissions = cleaned
+	if len(m.AgentTools) > 32 {
+		return m, errors.New("agentTools 不能超过 32 项")
+	}
+	toolSeen := map[string]bool{}
+	for i := range m.AgentTools {
+		tool := &m.AgentTools[i]
+		tool.Name = strings.TrimSpace(tool.Name)
+		tool.Description = strings.TrimSpace(tool.Description)
+		if !agentToolNamePattern.MatchString(tool.Name) {
+			return m, fmt.Errorf("agentTools[%d].name 无效：%q", i, tool.Name)
+		}
+		if toolSeen[tool.Name] {
+			return m, fmt.Errorf("agentTools 名称重复：%s", tool.Name)
+		}
+		toolSeen[tool.Name] = true
+		if tool.Description == "" || len([]rune(tool.Description)) > 500 {
+			return m, fmt.Errorf("agentTools[%d].description 需为 1–500 字符", i)
+		}
+		if len(tool.InputSchema) > 0 {
+			var schema map[string]any
+			if err := json.Unmarshal(tool.InputSchema, &schema); err != nil || schema == nil {
+				return m, fmt.Errorf("agentTools[%d].inputSchema 必须是 JSON Schema 对象", i)
+			}
+			if len(tool.InputSchema) > 16<<10 {
+				return m, fmt.Errorf("agentTools[%d].inputSchema 超过 16KB", i)
+			}
+		} else {
+			tool.InputSchema = json.RawMessage(`{"type":"object"}`)
+		}
+	}
 	return m, nil
 }
 

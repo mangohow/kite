@@ -153,6 +153,11 @@ type AppConfig struct {
 	EsPath string `json:"esPath,omitempty"`
 	// FileSearchRoots 是宿主自建最小文件索引的搜索根目录（Everything/es 不可用时的降级）。
 	FileSearchRoots []string `json:"fileSearchRoots,omitempty"`
+	// Agent 全局配置（对所有插件生效）：上下文窗口（tokens）、压缩触发比例（%）、单次运行最大步数、工具结果最大字符数。
+	AgentContextWindow       int `json:"agentContextWindow,omitempty"`
+	AgentCompressAt          int `json:"agentCompressAt,omitempty"`
+	AgentMaxSteps            int `json:"agentMaxSteps,omitempty"`
+	AgentMaxToolResultChars  int `json:"agentMaxToolResultChars,omitempty"`
 }
 
 var (

@@ -66,6 +66,15 @@
           </span>
           <span class="tab-tx">大模型</span>
         </button>
+        <button class="tab" data-tab="agent" role="tab" type="button">
+          <span class="tab-ic">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="5" y="7" width="14" height="11" rx="3" />
+              <path d="M12 4v3M9 12h.01M15 12h.01M9.5 15.5h5" />
+            </svg>
+          </span>
+          <span class="tab-tx">Agent</span>
+        </button>
       </nav>
 
       <div class="side-foot">
@@ -398,6 +407,46 @@
               <button class="btn primary" id="btnSaveModel" type="button">保存</button>
             </div>
             <div id="llmFormMsg" class="msg" hidden></div>
+          </section>
+        </section>
+
+        <section class="tab-panel" id="panel-agent" hidden>
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <h2>Agent 上下文与限制</h2>
+                <p>全局生效：修改后所有插件的 Agent 会话都使用这里的配置</p>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="agentContextWindow">上下文窗口（tokens）</label>
+                <input id="agentContextWindow" type="number" min="1024" max="2000000" step="1000" />
+                <p class="hint">模型可接收的总上下文预算，默认 32000；范围 1024–2000000。</p>
+              </div>
+              <div class="field">
+                <label for="agentCompressAt">压缩触发比例（%）</label>
+                <input id="agentCompressAt" type="number" min="30" max="95" step="1" />
+                <p class="hint">估算上下文达到窗口的该比例时，自动把较早消息压缩为摘要，默认 70%。</p>
+              </div>
+              <div class="field">
+                <label for="agentMaxSteps">单次运行最大步数</label>
+                <input id="agentMaxSteps" type="number" min="1" max="32" step="1" />
+                <p class="hint">一次用户消息内最多进行多少轮模型 / 工具调用，默认 8。</p>
+              </div>
+              <div class="field">
+                <label for="agentMaxToolResultChars">工具结果最大字符数</label>
+                <input id="agentMaxToolResultChars" type="number" min="512" max="200000" step="1000" />
+                <p class="hint">单次工具返回给模型的最大字符数，超出会截断并保存完整工件，默认 24000。</p>
+              </div>
+            </div>
+            <div class="llm-form-actions">
+              <button class="btn ghost" id="btnResetAgent" type="button">恢复默认</button>
+              <span class="spacer"></span>
+              <button class="btn primary" id="btnSaveAgent" type="button">保存设置</button>
+            </div>
+            <div id="agentSettingsMsg" class="msg" hidden></div>
+            <p class="hint" style="margin-top:12px">保存后对所有插件立即生效（包括进行中运行的下一步）；上下文压缩只影响发送给模型的视图，完整历史仍保留在会话记录中。</p>
           </section>
         </section>
       </main>

@@ -122,3 +122,48 @@ try {
   }
 }
 ```
+
+## 运行时网络与 Agent 能力（0.18+）
+
+详细示例见官网开发者文档「运行时扩展能力」；桥接对象均可通过 `window.kite.capabilities` 检测。
+
+```js
+// HTTP/HTTPS + SSE（scope: http）
+const res = await kite.http.fetch("https://api.example.com/items", { method: "GET", headers: { "X-Test": "1" } });
+const data = await res.json();
+const meta = await kite.http.request("https://api.example.com/echo", { method: "POST", body: "hi" });
+await kite.http.download("https://example.com/report.pdf", "downloads/report.pdf");
+const sse = kite.sse.connect("https://example.com/events", { onEvent(ev) {}, onError(e) {}, autoReconnect: true });
+sse.close();
+
+// WebSocket（scope: websocket）
+const ws = await kite.ws.connect("wss://example.com/socket", { headers: {}, onMessage(ev) { ev.data; ev.binary; } });
+ws.send("text or Uint8Array"); ws.close();
+
+// SSH / SFTP（scope: ssh）
+const sess = await kite.ssh.connect({ host: "10.0.0.8", port: 22, username: "ops", passwordRef: "settings:sshPassword", hostKeyPolicy: "ask" });
+// 首次返回 host_key_unknown（err.code + err.fingerprint），确认后带 trustFingerprint 重试
+const out = await kite.ssh.exec(sess, "uptime", { onStdout(t) {}, onStderr(t) {}, timeoutMs: 30000 }); // {exitCode,stdout,stderr}
+const term = await kite.ssh.openShell(sess, { cols: 120, rows: 32 }); term.onData((t) => {}); term.write("ls\r"); term.resize(140, 40); term.close();
+await kite.ssh.sftp.mkdir(sess, "/tmp/work", { recursive: true });
+await kite.ssh.sftp.writeText(sess, "/tmp/work/a.txt", "hello");
+const files = await kite.ssh.sftp.list(sess, "/tmp/work");
+const bytes = await kite.ssh.sftp.download(sess, "/tmp/work/a.txt"); // Uint8Array
+await kite.ssh.sftp.upload(sess, "/tmp/work/b.bin", bytes);
+await kite.ssh.close(sess);
+
+// Agent（scope: agent）
+kite.agent.onToolCall("lookup", async (args, ctx) => ({ content: "结果文本" }));
+const session = await kite.agent.createSession({ model: "", system: "你是运维助手" });
+const run = kite.agent.run(session.id, "帮我分析磁盘使用率", {
+  onEvent(ev) { /* message.delta / tool.call / tool.result / context.compressed / message.completed / run.error */ },
+});
+const final = await run.result; // { content, finishReason }
+run.cancel();
+await kite.agent.compress(session.id);
+```
+
+- Agent 上下文窗口、压缩触发比例、最大步数、工具结果最大字符数在 Kite「设置 → Agent」统一配置，对所有插件生效（`GET/POST /api/agent/settings` 仅宿主 token 可用）。
+- `kite.agent.run` 事件与返回：`run.started` / `message.delta` / `tool.call` / `tool.result` / `context.compressed` / `message.completed` / `run.completed` / `run.error`。
+- `kite.ssh.connect` 使用 `passwordRef` / `privateKeyRef` / `passphraseRef` 引用插件设置中的 `password` 字段（如 `"settings:sshPassword"`），不需要把明文写进页面代码。
+- HTTP 代理只允许 `http://` / `https://`；WebSocket 只允许 `ws://` / `wss://`；插件 token 不会被转发到上游。

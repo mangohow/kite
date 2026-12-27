@@ -18,6 +18,7 @@
 | `permissions` | 否 | 需要访问的 API scope 数组（≤ 32 项，自动去重）。见下方 scope 表。 |
 | `commands` | 否 | 启动器普通搜索命中的命令：`{id,title,subtitle,keywords}`。 |
 | `registryCommands` | 否 | `>` 命令：`{namespace,label,hint,keywords?,authService?,match?}`；需要 `commands` 权限。`namespace` 规则 `^[a-z0-9][a-z0-9._-]{0,31}$`。 |
+| `agentTools` | 否 | Agent 工具声明（最多 32 项，需要 `agent` 权限）：`{name,description,inputSchema?}`；`name` 规则 `^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$`，描述 1–500 字，`inputSchema` 最大 16KB；实际处理器在页面用 `kite.agent.onToolCall(name, fn)` 绑定。 |
 | `settings` | 否 | 管理页「设置」弹窗表单字段，见下。 |
 
 ## permissions scope（Kite 能力）
@@ -35,6 +36,10 @@
 | `auth` | 第三方 OAuth 状态与流程：`/api/auth/status`、`kite.auth.*` |
 | `llm` | 调用 Kite 配置的大模型：`GET /api/llm/models`、`POST /api/llm/chat`（拿不到 Key / Base URL） |
 | `files` | `/api/files/test` 文件搜索通道自检 |
+| `http` | 外部 HTTP/HTTPS 请求、流式响应、SSE、下载到插件 `data/`（`kite.http` / `kite.sse`） |
+| `websocket` | 外部 WebSocket/WSS 连接与文本/二进制收发（`kite.ws`） |
+| `ssh` | SSH 会话、exec / 交互终端、SFTP 读写与列目录、known_hosts 主机校验（`kite.ssh`） |
+| `agent` | 多轮 Agent 会话、流式事件、工具调用；`plugin.json` 的 `agentTools` 声明可被模型调用的工具（`kite.agent`） |
 | `mysql` / `redis` / `docker` / `gitlab` | 使用 Kite 客户端提供的对应协议 API（一般出厂插件才需要） |
 
 > 仅 Kite 内置页面可用的接口 `/api/plugins/*`、`/api/market/*`、`/api/appearance`、`/api/update/*` 对插件 token 一律 403。`/api/plugin/open-self` 与 `/api/plugin/settings` 不需要额外 scope，只对插件自身 token 开放。

@@ -70,6 +70,7 @@
           <li><a href="#bridge">window.kite 桥接</a></li>
           <li><a href="#command-list">命令结果列表协议</a></li>
           <li><a href="#schedule">后台定时任务</a></li>
+          <li><a href="#runtime">运行时扩展能力</a></li>
           <li><a href="#publish">打包与发布到市场</a></li>
           <li><a href="#structure">发布前检查清单</a></li>
         </ul>
@@ -237,6 +238,10 @@
               <tr><td><code>auth</code></td><td><code>/api/auth/*</code></td><td>第三方 OAuth 授权状态、发起与登出（令牌只保存在 Kite 客户端）</td></tr>
               <tr><td><code>files</code></td><td><code>/api/files/test</code></td><td>文件搜索通道测试</td></tr>
               <tr><td><code>gitlab</code></td><td><code>/api/gitlab/projects</code></td><td>通过 Kite 客户端保存的 OAuth 令牌搜索 GitLab 项目</td></tr>
+              <tr><td><code>http</code></td><td><code>/api/http/*</code></td><td>外部 HTTP/HTTPS 请求、流式响应、SSE，以及下载文件到插件数据目录</td></tr>
+              <tr><td><code>websocket</code></td><td><code>/api/stream</code>（kind: ws）</td><td>连接外部 WebSocket / WSS，收发文本与二进制消息</td></tr>
+              <tr><td><code>ssh</code></td><td><code>/api/ssh/*</code>、<code>/api/stream</code>（kind: ssh.*）</td><td>SSH 会话、命令执行、交互终端、SFTP 文件操作与主机指纹校验</td></tr>
+              <tr><td><code>agent</code></td><td><code>/api/agent/*</code></td><td>多轮 Agent 会话、SSE 事件流与插件自定义工具调用</td></tr>
             </tbody>
           </table>
         </div>
@@ -462,6 +467,42 @@ kite.onScheduleTrigger(async ({ code, payload }) =&gt; {
           <li>Kite 重启后恢复全部已启用任务；停机期间错过的触发默认<strong>不补跑</strong>，只写一条 <code>skipped</code>；错过的一次性任务会自动禁用。</li>
           <li>禁用或卸载插件时，其任务定义与运行记录一并清理；用户可在「设置 → 后台任务」启停、立即运行或查看记录。</li>
         </ul>
+
+        <h2 id="runtime">运行时扩展能力</h2>
+        <p>0.18 起运行时提供通用的连接与 AI 能力：插件按需声明 scope 后即可用静态页面实现 SSH 管理、外部 API / SSE、WebSocket 与 Agent 工具。所有能力都由 <code>window.kite</code> 桥接封装，并继续受权限授权与用户同意约束。</p>
+        <div class="feature-grid">
+          <div class="feature-item">
+            <h4><span class="dot"></span>HTTP &amp; SSE（<code>http</code>）</h4>
+            <p><code>kite.http.fetch</code> 返回原生 Response（支持流式读取与 SSE）、<code>kite.http.request</code> 返回 JSON、<code>kite.http.download</code> 流式写入插件 <code>data/</code>；<code>kite.sse.connect</code> 解析事件并支持自动重连。</p>
+          </div>
+          <div class="feature-item">
+            <h4><span class="dot"></span>WebSocket（<code>websocket</code>）</h4>
+            <p><code>kite.ws.connect</code> 可携带自定义请求头与子协议连接外部 <code>ws://</code> / <code>wss://</code>，支持文本、二进制消息、关闭码与回环背压通道。</p>
+          </div>
+          <div class="feature-item">
+            <h4><span class="dot"></span>SSH / SFTP（<code>ssh</code>）</h4>
+            <p><code>kite.ssh.connect</code>（密码 / 私钥 / <code>settings:</code> 凭据引用 + known_hosts 指纹校验）；<code>exec</code> 流式输出、<code>openShell</code> 交互终端（PTY）、<code>sftp</code> 列目录 / 读写 / 重命名 / 删除 / 上传下载。</p>
+          </div>
+          <div class="feature-item">
+            <h4><span class="dot"></span>Agent 与工具调用（<code>agent</code>）</h4>
+            <p><code>plugin.json</code> 声明 <code>agentTools</code>，页面用 <code>kite.agent.onToolCall</code> 绑定处理器；<code>kite.agent.run</code> 返回 SSE 事件（模型增量、工具调用、压缩、完成），支持多轮会话、取消与自动上下文压缩。</p>
+          </div>
+        </div>
+        <div class="code-block">
+          <div class="code-bar"><span>示例：Agent 工具 + SSH 执行</span></div>
+          <pre><code>kite.agent.onToolCall("run_cmd", async ({ host, command }) => {
+  const sess = await kite.ssh.connect({
+    host, port: 22, username: "ops",
+    passwordRef: "settings:sshPassword",   // 引用插件设置中的 password 字段
+    hostKeyPolicy: "ask",                  // 首次返回 err.fingerprint，确认后带 trustFingerprint 重试
+  });
+  try {
+    const r = await kite.ssh.exec(sess, command, { timeoutMs: 30000 });
+    return { content: r.stdout + r.stderr, isError: r.exitCode !== 0 };
+  } finally { await kite.ssh.close(sess); }
+});</code></pre>
+        </div>
+        <p>Agent 的上下文窗口、压缩触发比例、最大步数与工具结果上限在 Kite <strong>「设置 → Agent」</strong> 统一配置，修改后对所有插件生效；完整 API 示例可下载「AI 辅助插件开发」页的 <code>kite-plugin-dev</code> SKILL。</p>
 
         <h2 id="publish">打包与发布到市场</h2>
         <p>发布一个插件只需要三步：本地生成并调试插件目录 → 用 <code>pluginpack</code> 打包成 zip → 上传到官网账号中心等待审核。整个流程不需要改动或重新安装 Kite 客户端。</p>

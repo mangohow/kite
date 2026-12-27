@@ -1,7 +1,12 @@
 # Kite Runtime 能力扩展设计
 
-> 状态：设计稿（待评审 / 分阶段实施）
+> 状态：M0–M3 已实现（HTTP/SSE、WebSocket、SSH/SFTP、Agent + 工具调用 + 上下文压缩 + 设置页全局配置）；M4（filesystem / oauth / secrets / socket / process）待实现
 > 目标版本：0.18+
+>
+> 实现差异说明：
+> - WebSocket 与 SSH exec/shell 通过统一 `/api/stream` 复用通道；SFTP 小文件走 JSON base64、大文件走 HTTP 流式下载/上传；
+> - Agent 工具执行复用隐藏页调度；Agent 全局配置存于 `kite` 设置页「Agent」页签（对应 AppConfig `agentContextWindow` / `agentCompressAt` / `agentMaxSteps` / `agentMaxToolResultChars`），对所有插件即时生效；
+> - SSH 端口转发 / 跳板机与 Agent 内置 runtime 工具暂未实现，留待后续迭代。
 > 面向读者：Kite 维护者、插件开发者
 
 ## 1. 背景与目标

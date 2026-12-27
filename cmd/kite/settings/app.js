@@ -284,6 +284,7 @@ const panels = {
   files: $("#panel-files"),
   schedules: $("#panel-schedules"),
   llm: $("#panel-llm"),
+  agent: $("#panel-agent"),
 };
 let appearanceLoaded = false;
 let filesLoaded = false;
@@ -297,6 +298,7 @@ function setTab(name) {
   if (tab === "files" && !filesLoaded) void loadFiles();
   if (tab === "schedules") void loadSchedules();
   if (tab === "llm") void loadLLM();
+  if (tab === "agent") void loadAgentSettings();
   return tab;
 }
 window.__kiteSettingsTab = setTab;
@@ -1383,3 +1385,76 @@ $("#schedList").addEventListener("click", async (e) => {
 // 初始页签：hash 里的 tab=llm / tab=appearance 直接打开对应页签。
 setTab(params.get("tab") || "general");
 if (TOKEN) void loadAppearance();
+
+// ---------- Agent 全局设置 ----------
+const agentSettingsDefaults = { contextWindow: 32000, compressAt: 70, maxSteps: 8, maxToolResultChars: 24000 };
+let agentSettingsLoaded = false;
+function agentSettingsMsg(text, kind) {
+  const el = $("#agentSettingsMsg");
+  if (!el) return;
+  if (!text) { el.hidden = true; return; }
+  el.className = "msg " + (kind === "err" ? "err" : "ok");
+  el.textContent = text;
+  el.hidden = false;
+}
+function applyAgentSettings(data) {
+  if (!data) return;
+  const d = data.defaults || agentSettingsDefaults;
+  Object.assign(agentSettingsDefaults, d);
+  const set = (id, v) => { const el = $(id); if (el) el.value = v; };
+  set("#agentContextWindow", data.contextWindow || agentSettingsDefaults.contextWindow);
+  set("#agentCompressAt", data.compressAt || agentSettingsDefaults.compressAt);
+  set("#agentMaxSteps", data.maxSteps || agentSettingsDefaults.maxSteps);
+  set("#agentMaxToolResultChars", data.maxToolResultChars || agentSettingsDefaults.maxToolResultChars);
+}
+async function loadAgentSettings() {
+  if (agentSettingsLoaded) return;
+  try {
+    const r = await api("/api/agent/settings");
+    applyAgentSettings(r);
+    agentSettingsLoaded = true;
+  } catch (e) {
+    agentSettingsMsg("读取 Agent 设置失败：" + e.message, "err");
+  }
+}
+async function saveAgentSettings() {
+  const btn = $("#btnSaveAgent");
+  const payload = {
+    contextWindow: Math.round(Number($("#agentContextWindow").value)),
+    compressAt: Math.round(Number($("#agentCompressAt").value)),
+    maxSteps: Math.round(Number($("#agentMaxSteps").value)),
+    maxToolResultChars: Math.round(Number($("#agentMaxToolResultChars").value)),
+  };
+  if (!Number.isFinite(payload.contextWindow) || !Number.isFinite(payload.compressAt) || !Number.isFinite(payload.maxSteps) || !Number.isFinite(payload.maxToolResultChars)) {
+    agentSettingsMsg("请填写有效的数字", "err");
+    return;
+  }
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api("/api/agent/settings", payload);
+    applyAgentSettings(r);
+    agentSettingsMsg("已保存，所有插件的 Agent 将使用新配置", "ok");
+  } catch (e) {
+    agentSettingsMsg("保存失败：" + e.message, "err");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+if ($("#btnSaveAgent")) $("#btnSaveAgent").addEventListener("click", () => void saveAgentSettings());
+if ($("#btnResetAgent")) $("#btnResetAgent").addEventListener("click", async () => {
+  const d = agentSettingsDefaults;
+  const el = (id, v) => { const x = $(id); if (x) x.value = v; };
+  el("#agentContextWindow", d.contextWindow); el("#agentCompressAt", d.compressAt);
+  el("#agentMaxSteps", d.maxSteps); el("#agentMaxToolResultChars", d.maxToolResultChars);
+  agentSettingsLoaded = false;
+  try {
+    const r = await api("/api/agent/settings", {
+      contextWindow: d.contextWindow, compressAt: d.compressAt, maxSteps: d.maxSteps, maxToolResultChars: d.maxToolResultChars,
+    });
+    applyAgentSettings(r);
+    agentSettingsMsg("已恢复默认值并保存", "ok");
+  } catch (e) {
+    agentSettingsMsg("恢复默认失败：" + e.message, "err");
+  }
+});
+if (params.get("tab") === "agent") void loadAgentSettings();
