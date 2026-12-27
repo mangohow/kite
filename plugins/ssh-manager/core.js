@@ -248,6 +248,13 @@
       },
     };
 
+    box.querySelectorAll('[data-modal-close]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (opts.dismissable !== false) modal.close(null);
+      });
+    });
+
     if (opts.footer && opts.footer.length) {
       const foot = box.querySelector('.modal-foot');
       opts.footer.forEach((b, idx) => {

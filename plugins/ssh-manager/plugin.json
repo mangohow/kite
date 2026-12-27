@@ -1,7 +1,7 @@
 {
   "id": "ssh-manager",
   "name": "SSH Manager",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "生产级 SSH 连接管理器：多标签终端（内置 VT100/xterm 模拟器）、分组连接库、跳板机、加密凭据库、SFTP 文件管理与流式传输队列、远程文本编辑与多套终端主题。",
   "author": "Kite",
   "icon": "icon.svg",

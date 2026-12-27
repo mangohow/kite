@@ -30,6 +30,7 @@
   const DEFAULT_SETTINGS = {
     fontSize: 14,
     fontFamilyId: 'cascadia',
+    uiTheme: 'dark',
     themeId: 'kite-dark',
     cursorStyle: 'block',
     cursorBlink: true,
@@ -155,6 +156,7 @@
     const st = await storage.get(K_SETTINGS, null);
     state.settings = Object.assign({}, DEFAULT_SETTINGS, st && typeof st === 'object' ? st : {});
     state.settings.fontSize = Math.max(9, Math.min(28, Number(state.settings.fontSize) || 14));
+    if (state.settings.uiTheme !== 'light') state.settings.uiTheme = 'dark';
     state.loaded = true;
     return state;
   }

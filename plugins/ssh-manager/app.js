@@ -128,6 +128,11 @@
   App.copyToClipboard = copyToClipboard;
   App.readClipboard = readClipboard;
 
+  function applyUiTheme() {
+    const mode = state.settings.uiTheme === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.uiTheme = mode;
+  }
+
   function applyTerminalPrefs() {
     const prefs = S.terminalPrefs();
     const theme = window.KiteTermThemes.get(prefs.themeId);
@@ -1142,6 +1147,40 @@
     if (App.sftp) App.sftp.onTabStateChange(tab);
   }
 
+  function openTabMenu(tab, x, y) {
+    if (!tab) return;
+    const idx = state.tabs.indexOf(tab);
+    if (idx < 0) return;
+    const left = state.tabs.slice(0, idx);
+    const right = state.tabs.slice(idx + 1);
+    const all = state.tabs.slice();
+    C.showMenu(x, y, [
+      { label: '复制 Session', icon: 'copy', onClick: () => duplicateSession(tab) },
+      { separator: true },
+      { label: '关闭左侧所有 Session', icon: 'chevronLeft', disabled: left.length === 0, onClick: () => void closeTabs(left) },
+      { label: '关闭右侧所有 Session', icon: 'chevronRight', disabled: right.length === 0, onClick: () => void closeTabs(right) },
+      { separator: true },
+      { label: '关闭所有 Session', icon: 'x', danger: true, disabled: all.length === 0, onClick: () => void closeTabs(all) },
+    ]);
+  }
+
+  function duplicateSession(tab) {
+    if (!tab) return;
+    const live = S.getConn(tab.connId);
+    const src = live || tab.conn;
+    if (!src) return;
+    const nt = openConnection(src);
+    if (nt) C.toast('已复制 Session：' + tab.title, 'success', 1500);
+  }
+
+  async function closeTabs(list) {
+    const targets = (list || []).filter((t) => t && !t.closing);
+    for (const t of targets) {
+      if (!t || t.closing) continue;
+      await closeTab(t);
+    }
+  }
+
   async function closeTab(tab) {
     if (!tab || tab.closing) return;
     const running = App.transfers ? App.transfers.activeCountForTab(tab.id) : 0;
@@ -1513,6 +1552,10 @@
       '</nav>' +
       '<div class="settings-content">' +
       '<section data-spane="terminal">' +
+      '<div class="set-section"><div class="set-sec-head"><h3>界面外观</h3><span>切换工作区的暗色 / 亮色配色，不影响终端主题</span></div><div class="seg" id="setUiTheme">' +
+      '<button type="button" class="seg-btn" data-ui-theme="dark">暗色</button>' +
+      '<button type="button" class="seg-btn" data-ui-theme="light">亮色</button>' +
+      '</div></div>' +
       '<div class="set-section"><div class="set-sec-head"><h3>终端主题</h3><span>点击即时应用到所有已打开终端</span></div><div class="theme-grid" id="setThemes">' +
       themes
         .map(
@@ -1598,7 +1641,7 @@
       '<div class="set-section"><div class="set-sec-head"><h3>重置</h3></div><div class="set-reset-row"><span>恢复终端外观默认值（主题、字体、字号、光标、滚动缓冲），不影响连接库与凭据。</span><button type="button" class="btn subtle sm" id="setResetPrefs">' + icon('refresh', 13) + '<span>恢复外观默认</span></button></div></div>' +
       '</section>' +
       '<section data-spane="about" hidden>' +
-      '<div class="about-head"><img src="icon.svg" width="52" height="52" alt="" /><div><b>Kite SSH Manager <span class="ver">v0.1.0</span></b><p>生产级 SSH 连接管理器插件：纯静态前端 + Kite Runtime 能力，无需改动客户端代码。</p></div></div>' +
+      '<div class="about-head"><img src="icon.svg" width="52" height="52" alt="" /><div><b>Kite SSH Manager <span class="ver">v0.1.1</span></b><p>生产级 SSH 连接管理器插件：纯静态前端 + Kite Runtime 能力，无需改动客户端代码。</p></div></div>' +
       '<div class="about-grid"><div><h4>使用的权限</h4><ul class="about-list">' +
       '<li><b>ssh</b><span>SSH 会话、命令执行、交互终端、SFTP 与端口转发</span></li>' +
       '<li><b>storage</b><span>保存连接配置、偏好设置与启动器命令待办</span></li>' +
@@ -1639,11 +1682,13 @@
     }
 
     function touch() {
+      applyUiTheme();
       applyTerminalPrefs();
       scheduleSaveSettings();
     }
     function syncPrefsControls() {
       const cur = state.settings;
+      wrap.querySelectorAll('#setUiTheme [data-ui-theme]').forEach((b) => b.classList.toggle('active', b.dataset.uiTheme === (cur.uiTheme === 'light' ? 'light' : 'dark')));
       themesEl.querySelectorAll('.theme-card').forEach((c) => c.classList.toggle('active', c.dataset.theme === cur.themeId));
       const ff = q('#setFontFamily');
       if (ff) ff.value = cur.fontFamilyId;
@@ -1666,6 +1711,13 @@
       if (ph) ph.textContent = policyHint(cur.defaultKeyPolicy);
     }
 
+    wrap.querySelectorAll('#setUiTheme [data-ui-theme]').forEach((b) => {
+      b.addEventListener('click', () => {
+        state.settings.uiTheme = b.dataset.uiTheme === 'light' ? 'light' : 'dark';
+        wrap.querySelectorAll('#setUiTheme [data-ui-theme]').forEach((x) => x.classList.toggle('active', x === b));
+        touch();
+      });
+    });
     themesEl.addEventListener('click', (e) => {
       const card = e.target.closest('[data-theme]');
       if (!card) return;
@@ -1712,6 +1764,7 @@
     });
     q('#setResetPrefs').addEventListener('click', () => {
       const d = S.DEFAULT_SETTINGS;
+      state.settings.uiTheme = d.uiTheme;
       state.settings.themeId = d.themeId;
       state.settings.fontFamilyId = d.fontFamilyId;
       state.settings.fontSize = d.fontSize;
@@ -1837,7 +1890,7 @@
 
     const modal = C.openModal({
       title: '设置',
-      subtitle: '终端外观 · 数据与备份 · 关于',
+      subtitle: '界面与终端外观 · 数据与备份 · 关于',
       icon: 'settings',
       width: 880,
       boxClass: 'modal-settings',
@@ -2057,6 +2110,14 @@
         const t = App.getTab(tabEl.dataset.tabId);
         if (t) void closeTab(t);
       });
+      tabsEl.addEventListener('contextmenu', (e) => {
+        const tabEl = e.target.closest('[data-tab-id]');
+        if (!tabEl) return;
+        const t = App.getTab(tabEl.dataset.tabId);
+        if (!t) return;
+        e.preventDefault();
+        openTabMenu(t, e.clientX, e.clientY);
+      });
     }
 
     // 视图工具
@@ -2131,6 +2192,7 @@
       console.error('kite-ssh: load failed', e);
     }
     applySidebarCollapsed();
+    applyUiTheme();
     applyTerminalPrefs();
     renderConnList();
     renderTabs();

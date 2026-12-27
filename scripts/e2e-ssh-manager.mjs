@@ -593,9 +593,83 @@ async function main() {
   await waitFor(() => page.ev(`!document.querySelector('.modal-settings')`), 4000, 'closed settings about');
   pass('设置 → 关于：展示版本、权限说明与快捷键列表');
 
+  // ---------- 设置弹窗 X 关闭 & 亮色界面主题 ----------
+  await page.ev(`document.querySelector('#btnSettings').click()`);
+  await waitFor(() => page.ev(`!!document.querySelector('.modal-settings')`), 5000, 'settings modal for X');
+  await page.ev(`document.querySelector('.modal-settings .modal-x').click()`);
+  await waitFor(() => page.ev(`!document.querySelector('.modal-settings')`), 4000, 'closed settings via X');
+  pass('设置弹窗右上角 X 可以正常关闭');
+
+  await page.ev(`document.querySelector('#btnSettings').click()`);
+  await waitFor(() => page.ev(`!!document.querySelector('.modal-settings #setUiTheme')`), 5000, 'settings ui theme');
+  await page.ev(`document.querySelector('#setUiTheme [data-ui-theme="light"]').click()`);
+  await sleep(350);
+  const lightInfo = await page.ev(`(() => ({ ui: document.documentElement.dataset.uiTheme, saved: KiteSSHApp.state.settings.uiTheme, bg: getComputedStyle(document.body).backgroundColor }))()`);
+  console.log('LIGHT_THEME ' + JSON.stringify(lightInfo));
+  assert(lightInfo.ui === 'light' && lightInfo.saved === 'light', 'light theme applied: ' + JSON.stringify(lightInfo));
+  await page.shot('16-settings-light.png');
+  await page.ev(`document.querySelector('.modal-settings .modal-x').click()`);
+  await waitFor(() => page.ev(`!document.querySelector('.modal-settings')`), 4000, 'closed settings light');
+  await sleep(250);
+  await page.shot('17-light-workspace.png');
+  pass('设置 → 界面外观切换亮色主题并即时保存');
+  await page.ev(`document.querySelector('#btnSettings').click()`);
+  await waitFor(() => page.ev(`!!document.querySelector('.modal-settings #setUiTheme')`), 5000, 'settings ui theme back');
+  await page.ev(`document.querySelector('#setUiTheme [data-ui-theme="dark"]').click()`);
+  await page.ev(`document.querySelector('.modal-settings .modal-x').click()`);
+  await waitFor(() => page.ev(`!document.querySelector('.modal-settings')`), 4000, 'closed settings dark');
+  pass('切回暗色主题');
+
   // 清理远程测试文件
   await typeTerm('rm -f /root/kite-e2e.txt /root/diag.txt\n');
   await sleep(500);
+
+  // ---------- 标签页右键菜单 ----------
+  const tabMenuTexts = await page.ev(`(() => {
+    const tabEl = [...document.querySelectorAll('.tab')][0];
+    tabEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 240, clientY: 70 }));
+    return [...document.querySelectorAll('.ctx-menu .ctx-item')].map((x) => x.textContent.replace(/\\s+/g, ' ').trim());
+  })()`);
+  console.log('TAB_MENU ' + JSON.stringify(tabMenuTexts));
+  assert(tabMenuTexts.some((x) => x.includes('复制 Session')) && tabMenuTexts.some((x) => x.includes('关闭左侧所有 Session')) && tabMenuTexts.some((x) => x.includes('关闭右侧所有 Session')) && tabMenuTexts.some((x) => x.includes('关闭所有 Session')), 'tab menu items: ' + JSON.stringify(tabMenuTexts));
+  await page.ev(`(() => { const b=[...document.querySelectorAll('.ctx-menu .ctx-item')].find((x)=>x.textContent.includes('复制 Session')); b.click(); return true; })()`);
+  await waitFor(() => page.ev(`(() => { const ts=KiteSSHApp.state.tabs; return ts.length===2 && ts[1].state==='connected' && KiteSSHApp.getActiveTab().id===ts[1].id; })()`), 15000, 'duplicated session connected');
+  const dupInfo = await page.ev(`(() => { const ts=KiteSSHApp.state.tabs; return { n: ts.length, sameConn: ts[0].connId===ts[1].connId, titles: ts.map((t)=>t.title) }; })()`);
+  console.log('DUP_SESSION ' + JSON.stringify(dupInfo));
+  assert(dupInfo.n === 2 && dupInfo.sameConn, 'duplicate session: ' + JSON.stringify(dupInfo));
+  pass('标签页右键 → 复制 Session：新建同连接会话并自动连接');
+
+  const leftClose = await page.ev(`(() => {
+    const tabEl = [...document.querySelectorAll('.tab')][1];
+    tabEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 360, clientY: 70 }));
+    const b=[...document.querySelectorAll('.ctx-menu .ctx-item')].find((x)=>x.textContent.includes('关闭左侧所有 Session'));
+    if (!b || b.disabled) return 'missing';
+    b.click();
+    return 'ok';
+  })()`);
+  assert(leftClose === 'ok', 'close left clicked');
+  await waitFor(() => page.ev(`(() => { const ts=KiteSSHApp.state.tabs; return ts.length===1 && ts[0].state==='connected'; })()`), 12000, 'left sessions closed');
+  pass('标签页右键 → 关闭左侧所有 Session');
+
+  await page.ev(`(() => { const tabEl=[...document.querySelectorAll('.tab')][0]; tabEl.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:240,clientY:70})); return true; })()`);
+  await page.ev(`(() => { const b=[...document.querySelectorAll('.ctx-menu .ctx-item')].find((x)=>x.textContent.includes('复制 Session')); b.click(); return true; })()`);
+  await waitFor(() => page.ev(`(() => { const ts=KiteSSHApp.state.tabs; return ts.length===2 && ts[1].state==='connected'; })()`), 15000, 'duplicated for right close');
+  const rightClose = await page.ev(`(() => {
+    const tabEl = [...document.querySelectorAll('.tab')][0];
+    tabEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 240, clientY: 70 }));
+    const b=[...document.querySelectorAll('.ctx-menu .ctx-item')].find((x)=>x.textContent.includes('关闭右侧所有 Session'));
+    if (!b || b.disabled) return 'missing';
+    b.click();
+    return 'ok';
+  })()`);
+  assert(rightClose === 'ok', 'close right clicked');
+  await waitFor(() => page.ev(`(() => { const ts=KiteSSHApp.state.tabs; return ts.length===1 && ts[0].state==='connected'; })()`), 12000, 'right sessions closed');
+  pass('标签页右键 → 关闭右侧所有 Session');
+
+  await page.ev(`(() => { const tabEl=[...document.querySelectorAll('.tab')][0]; tabEl.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:240,clientY:70})); return true; })()`);
+  await page.ev(`(() => { const b=[...document.querySelectorAll('.ctx-menu .ctx-item')].find((x)=>x.textContent.includes('关闭所有 Session')); b.click(); return true; })()`);
+  await waitFor(() => page.ev(`KiteSSHApp.state.tabs.length === 0 && !document.querySelector('#welcome').hidden`), 12000, 'all sessions closed');
+  pass('标签页右键 → 关闭所有 Session，回到欢迎页');
 
   // ---------- 启动器 >ssh: 命令 ----------
   const third = spawn(exeCopy, [], { env, stdio: 'ignore' });

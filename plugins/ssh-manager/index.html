@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-ui-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -14,7 +14,6 @@
           <img class="brand-logo" src="icon.svg" alt="" width="32" height="32" />
           <div class="brand-tx">
             <b>Kite SSH</b>
-            <span>连接管理器</span>
           </div>
         </div>
         <form class="quick-connect" id="quickForm" autocomplete="off">
@@ -27,7 +26,6 @@
             aria-label="快速连接"
             placeholder="快速连接  user@host:port   或粘贴 ssh 命令"
           />
-          <span class="qc-kbd"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>K</kbd></span>
           <button type="submit" class="qc-go" id="qcGo">连接</button>
         </form>
         <div class="top-actions">
@@ -55,12 +53,12 @@
           </div>
           <div class="conn-list" id="connList"></div>
           <div class="side-foot">
-            <button type="button" class="side-link" id="btnTransfersSide" title="查看传输队列">
-              <span data-ic="transfer" data-ic-size="15"></span><span>传输队列</span>
+            <button type="button" class="side-link" id="btnTransfersSide" title="传输队列" aria-label="传输队列">
+              <span data-ic="transfer" data-ic-size="15"></span>
               <span class="badge" id="transferBadgeSide" hidden>0</span>
             </button>
-            <button type="button" class="side-link" id="btnCollapseSide" title="折叠侧栏">
-              <span data-ic="chevronLeft" data-ic-size="15"></span><span>折叠</span>
+            <button type="button" class="side-link" id="btnCollapseSide" title="折叠侧栏" aria-label="折叠侧栏">
+              <span data-ic="chevronLeft" data-ic-size="15"></span>
             </button>
           </div>
         </aside>
@@ -105,11 +103,6 @@
                       </button>
                     </div>
                     <div class="wl-recent" id="wlRecent"></div>
-                    <div class="wl-keys">
-                      <span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>T</kbd> 新建连接</span>
-                      <span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>F</kbd> 终端查找</span>
-                      <span><kbd>Ctrl</kbd><kbd>Tab</kbd> 切换标签</span>
-                    </div>
                   </div>
                   <div class="wl-right">
                     <div class="wl-art">
@@ -132,11 +125,6 @@
                         <span>120 × 32</span>
                         <span>UTF-8</span>
                       </div>
-                    </div>
-                    <div class="wl-badges">
-                      <span class="wl-badge"><span data-ic="lock" data-ic-size="14"></span>凭据加密存储</span>
-                      <span class="wl-badge"><span data-ic="transfer" data-ic-size="14"></span>流式上传下载</span>
-                      <span class="wl-badge"><span data-ic="spark" data-ic-size="14"></span>8 套终端主题</span>
                     </div>
                   </div>
                 </div>
@@ -257,7 +245,6 @@
             <div class="sb-right">
               <span class="sb-item" id="sbDims">—</span>
               <span class="sb-item sb-hidden-sm">UTF-8</span>
-              <span class="sb-item sb-hidden-sm">xterm-256color</span>
               <button type="button" class="sb-item sb-btn" id="sbFont" title="点击调整终端字体">14px</button>
             </div>
           </footer>
