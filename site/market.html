@@ -50,7 +50,7 @@
       <div class="container">
         <div class="crumb"><a href="index.html">首页</a><span class="sep">/</span><span>插件应用市场</span></div>
         <h1>插件应用市场</h1>
-        <p class="lead">这里列出随 Kite 出厂的六款插件。它们都是自包含的插件目录：既可以随安装包直接使用，也能单个打包成 zip 发布到插件市场——安装、更新、回滚都不需要修改任何 Go 代码。市场本身只是一份静态的 <code style="font-family: var(--mono)">registry.json</code> 加上签名过的 zip 包。</p>
+        <p class="lead">这里列出随 Kite 出厂的六款插件。它们都是自包含的插件目录：既可以随安装包直接使用，也能单个打包成 zip 发布到插件市场——安装、更新、回滚都不需要修改 Kite 客户端。市场本身只是一份静态的 <code style="font-family: var(--mono)">registry.json</code> 加上签名过的 zip 包。</p>
         <div class="hero-chips">
           <span>纯静态分发</span>
           <span>Ed25519 强制签名</span>
@@ -78,12 +78,12 @@
         </div>
         <p style="margin: 0 0 18px; font-size: 13.5px; color: var(--muted)">当前显示 <strong id="mktCount" style="color: var(--text)">6</strong> 款插件 · 完整使用说明见 <a href="docs.html" style="color: var(--brand); font-weight: 600">使用文档</a> · 上传与打包见 <a href="packaging.html" style="color: var(--brand); font-weight: 600">打包规范</a></p>
 
-        <!-- 官网后端：社区提交并通过管理员审核的插件 -->
+        <!-- 官网在线服务：社区提交并通过管理员审核的插件 -->
         <section id="liveSection" hidden>
           <div class="market-section-title">
             <div>
               <h2>社区已发布插件 <span class="status-pill live">已审核</span></h2>
-              <p>来自 Kite 官网后端：普通用户上传、管理员审核通过后公开；每个版本都带 SHA-256 与 Ed25519 签名。</p>
+              <p>来自 Kite 官网在线服务：普通用户上传、管理员审核通过后公开；每个版本都带 SHA-256 与 Ed25519 签名。</p>
             </div>
             <span class="count" id="liveSummary"></span>
           </div>
@@ -245,7 +245,7 @@
             </div>
             <p>通过 OAuth（PKCE + 回环回调）授权 GitLab 账号，在插件页或启动器 <code>&gt;glb:</code> 结果列表里搜索项目，一键在浏览器打开或复制地址。</p>
             <ul class="feat">
-              <li>令牌只保存在宿主，到期自动刷新</li>
+              <li>令牌只保存在 Kite 客户端，到期自动刷新</li>
               <li>支持自建 GitLab 地址与 OAuth 应用配置</li>
               <li><code>&gt;glb:关键词</code> 列表 + 打开 / 复制地址</li>
             </ul>
@@ -288,19 +288,19 @@
           <div class="feature-grid">
             <div class="feature-item">
               <h4><span class="dot"></span>纯插件型：备忘录、JSON 编辑器</h4>
-              <p>只使用通用宿主能力——storage 存储、/api/clipboard、/api/storage、命令注册与 /api/plugin/open-self，全部业务逻辑都在插件目录的 HTML / JS 里，零 Go 代码。</p>
+              <p>只使用通用能力——私有存储、/api/clipboard、/api/storage、命令结果列表与 /api/plugin/open-self，全部业务逻辑都在插件目录的 HTML / JS 里，无需改动客户端。</p>
             </div>
             <div class="feature-item">
-              <h4><span class="dot"></span>宿主能力型：MySQL、Redis、Docker、GitLab</h4>
-              <p>网络协议客户端由宿主以通用权限 scope（<code>mysql</code> / <code>redis</code> / <code>docker</code> / <code>gitlab</code>）提供；任何插件声明权限并经用户授权后都能调用。接口不绑定插件 id，GitLab OAuth 配置也会从声明 <code>auth + gitlab</code> 的已安装插件动态读取，社区 fork 换个 id 同样可用。</p>
+              <h4><span class="dot"></span>客户端能力型：MySQL、Redis、Docker、GitLab</h4>
+              <p>网络协议客户端由 Kite 客户端以通用权限 scope（<code>mysql</code> / <code>redis</code> / <code>docker</code> / <code>gitlab</code>）提供；任何插件声明权限并经用户授权后都能调用。接口不绑定插件 id，GitLab OAuth 配置也会从声明 <code>auth + gitlab</code> 的已安装插件动态读取，社区 fork 换个 id 同样可用。</p>
             </div>
             <div class="feature-item">
               <h4><span class="dot"></span>发布零改动：目录即安装包</h4>
-              <p><code>plugin.json</code> 声明 <code>minAppVersion</code> 标出最低宿主版本；<code>marketbuild</code> 把目录打包并生成带 <code>sha256</code> + Ed25519 签名的 registry。从市场安装的插件标记来源为 market，启动时不会被内置版本自动覆盖，回滚后也保留市场来源。</p>
+              <p><code>plugin.json</code> 声明 <code>minAppVersion</code> 标出最低客户端版本；插件打包成 zip 并上传官网账号中心，审核通过后由官网生成带 <code>sha256</code> + Ed25519 签名的 registry 条目。从市场安装的插件标记来源为 market，启动时不会被内置版本自动覆盖，回滚后也保留市场来源。</p>
             </div>
             <div class="feature-item">
               <h4><span class="dot"></span>内置文件搜索不进市场</h4>
-              <p><code>&gt;file:</code> / <code>&gt;dir:</code> 与内置绿色版 Everything 属于宿主内置能力，不通过插件市场分发；其余六款插件都可以单独上架、按需安装。</p>
+              <p><code>&gt;file:</code> / <code>&gt;dir:</code> 与内置绿色版 Everything 属于 Kite 内置能力，不通过插件市场分发；其余六款插件都可以单独上架、按需安装。</p>
             </div>
           </div>
 
@@ -310,7 +310,7 @@
             <li>填入 <code>registry.json</code> 地址；在「发布者签名公钥」填入一个或多个 Ed25519 公钥（逗号分隔），点击「保存设置」。没有配置公钥时市场安装会被拒绝。</li>
             <li>点击「刷新市场」查看可用插件与更新；有更新的条目会显示版本对比与「更新到 vX」，也可以点「全部更新」。</li>
           </ol>
-          <p>除了市场，插件管理页还支持<strong>从本地 zip 安装</strong>（不强制签名，但同样需要权限授权）与<strong>本地开发绑定</strong>（指向源码目录，改动即时热加载，绑定期间不会被市场版本覆盖）。</p>
+          <p>除了市场，插件管理页还支持<strong>从本地 zip 安装</strong>（不强制签名，但同样需要权限授权）与<strong>本地开发绑定</strong>（指向本机插件目录，改动即时热加载，绑定期间不会被市场版本覆盖）。</p>
 
           <h2 id="registry-format">registry.json 条目格式</h2>
           <div class="code-block">
@@ -335,24 +335,21 @@
           <p><code>sha256</code> 与 <code>signature</code> 必填；<code>minAppVersion</code> 可选，高于当前 Kite 版本时管理页会提示不兼容并禁用安装。</p>
 
           <h2 id="publish">自己发布一个插件</h2>
-          <p>生成插件骨架、本地调试完成后，用内置的两个 Go 工具完成签名与打包：</p>
+          <p>生成插件骨架、本地调试完成后，用 <code>pluginpack</code> 打包 zip，再到官网账号中心提交审核：</p>
           <div class="code-block">
             <div class="code-bar"><span>终端</span></div>
             <pre><code>kite plugin new my-plugin
+pluginpack-windows-amd64.exe -dir .\my-plugin -out .\dist
+# 输出 my-plugin-0.1.0.zip 与 SHA-256，可在 AI 辅助开发页下载打包工具
 
-go run ./cmd/kitesign keygen        # 生成 PRIVATE_KEY（保密）与 PUBLIC_KEY（公开）
-
-go run ./cmd/marketbuild -plugins cmd/kite/plugins -out dist-market \
-  -base-url https://example.com/kite-market -key "$KITESIGN_KEY"
-
-# 把 dist-market 里的 registry.json 与各插件 zip 上传到静态托管即可</code></pre>
+# 登录官网 → 账号中心 → 上传插件 zip → 等待管理员审核并签名发布</code></pre>
           </div>
-          <p>更完整的字段说明、签名命令与 GitHub Actions 自动发布流程，请见 <a href="dev.html#publish">开发者文档 · 打包与发布到市场</a>。</p>
+          <p>更完整的字段说明、审核流程与版本规则，请见 <a href="packaging.html">插件打包规范</a>；自建静态市场需按 <code>registry.json</code> 格式自行完成 Ed25519 签名，客户端校验规则与官方市场一致。</p>
 
           <div class="doc-next">
             <div>
               <b>想做一个自己的插件？</b>
-              <span>用 <code>kite plugin new</code> 生成骨架，零 Go 代码即可接入 &gt; 命令结果列表。</span>
+              <span>用 <code>kite plugin new</code> 生成骨架，无需改动客户端即可接入 &gt; 命令结果列表。</span>
             </div>
             <a class="btn btn-primary" href="dev.html">阅读开发者文档
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m0 0-5-5m5 5-5 5" /></svg>
@@ -370,7 +367,7 @@ go run ./cmd/marketbuild -plugins cmd/kite/plugins -out dist-market \
               <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="url(#kiteLogo)" /><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="7" /></svg>
               Kite <small>Windows</small>
             </a>
-            <p>为 Windows 打造的极速启动器与插件平台。纯 Go、无 cgo，使用 MyGo 构建；数据默认留在本机。</p>
+            <p>为 Windows 打造的极速启动器与插件平台。使用 Go 与 MyGo 构建；数据默认保留在本机。</p>
           </div>
           <div class="foot-col">
             <h4>产品</h4>

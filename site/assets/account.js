@@ -55,7 +55,7 @@
     show(authSection, true);
     if (!K.hasBackend || !K.api) {
       show($("#authOfflineNote"), true);
-      setMsg($("#loginMsg"), "当前为纯静态页面，未连接官网后端。", "error");
+      setMsg($("#loginMsg"), "当前为纯静态页面，未连接官网服务。", "error");
     }
   }
 
@@ -91,7 +91,7 @@
       else showAuth();
     }).catch(function (err) {
       showAuth();
-      setMsg($("#loginMsg"), err && err.message ? err.message : "连接官网后端失败", "error");
+      setMsg($("#loginMsg"), err && err.message ? err.message : "连接官网服务失败", "error");
     });
   }
 

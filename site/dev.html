@@ -50,9 +50,9 @@
       <div class="container">
         <div class="crumb"><a href="index.html">首页</a><span class="sep">/</span><span>开发者文档</span></div>
         <h1>开发者文档</h1>
-        <p class="lead">用 HTML + JavaScript 写一个插件，放进插件目录就能运行——热加载、独立存储、权限隔离全部由宿主提供；需要新能力时再扩展 Go 后端也不迟。</p>
+        <p class="lead">用 HTML + JavaScript 写一个插件，放进插件目录就能运行——热加载、独立存储、权限隔离全部由 Kite 客户端提供；不需要改动客户端，也不用重新打包。</p>
         <div class="hero-chips">
-          <span>零 Go 代码接入</span>
+          <span>零客户端改动</span>
           <span>window.kite 桥接</span>
           <span>命令结果列表协议</span>
           <span>Ed25519 签名市场</span>
@@ -73,7 +73,7 @@
           <li><a href="#command-list">命令结果列表协议</a></li>
           <li><a href="#schedule">后台定时任务</a></li>
           <li><a href="#publish">打包与发布到市场</a></li>
-          <li><a href="#structure">目录结构与测试</a></li>
+          <li><a href="#structure">发布前检查清单</a></li>
         </ul>
         <div class="toc-group">
           <div class="toc-links">
@@ -86,15 +86,15 @@
 
       <article class="prose">
         <h2 id="arch">架构与安全模型</h2>
-        <p>Kite 的主程序是单个 Go 包（<code>cmd/kite</code>），纯 Go、无 cgo，使用 MyGo 提供窗口、托盘、全局快捷键与 WebView2；启动器前端由 Vite + TypeScript 构建。插件系统遵循四条原则：</p>
+        <p>Kite 客户端使用 Go 与 MyGo 框架构建，界面基于 WebView2；插件系统遵循四条原则：</p>
         <div class="feature-grid">
           <div class="feature-item">
             <h4><span class="dot"></span>插件即目录</h4>
-            <p>一个插件就是一个目录（<code>plugin.json</code> + 任意静态页面），放在 <code>%APPDATA%\kite\plugins\&lt;id&gt;\</code>，或由管理页安装 zip。宿主监听目录变化，约 350ms 防抖后自动热加载。</p>
+            <p>一个插件就是一个目录（<code>plugin.json</code> + 任意静态页面），放在 <code>%APPDATA%\kite\plugins\&lt;id&gt;\</code>，或由管理页安装 zip。Kite 监听目录变化，约 350ms 防抖后自动热加载。</p>
           </div>
           <div class="feature-item">
             <h4><span class="dot"></span>最小权限</h4>
-            <p>插件窗口以 <code>Untrusted: true</code> 创建，不能调用 Go 绑定。宿主通过 PreloadScript 注入 <code>window.kite</code>，所有能力都要带插件 token 访问本地 HTTP API，由 Go 侧按 <code>permissions</code> 强制鉴权。</p>
+            <p>插件页面在受限隔离环境中运行，并启用严格 CSP。Kite 自动注入 <code>window.kite</code> 桥接对象，所有能力都要带插件 token 访问本机 HTTP API，由客户端按 <code>permissions</code> 强制鉴权。</p>
           </div>
           <div class="feature-item">
             <h4><span class="dot"></span>独立 origin</h4>
@@ -102,17 +102,17 @@
           </div>
           <div class="feature-item">
             <h4><span class="dot"></span>数据分层存储</h4>
-            <p>宿主 SQLite <code>kite.db</code> 保存调度与命令使用记录；每个插件拥有独立 SQLite（<code>kv_store</code> + <code>documents</code>）、<code>data/</code>、<code>tmp/</code> 与 <code>cache/</code>；旧的 <code>/api/kv</code> 接口继续兼容。</p>
+            <p>Kite 保存调度与命令使用记录；每个插件拥有独立的存储空间（键值 + 文档）、<code>data/</code>、<code>tmp/</code> 与 <code>cache/</code> 目录；旧的 <code>/api/kv</code> 接口继续兼容。</p>
           </div>
         </div>
-        <h3>插件能力边界：纯插件 vs 宿主能力 scope</h3>
-        <p>插件包永远只是目录里的静态文件（<code>plugin.json</code> + HTML / JS / 资源），不需要也不包含 Go 代码。区别只在于它调用了哪些宿主 API：</p>
+        <h3>插件能力边界：纯插件 vs 客户端能力 scope</h3>
+        <p>插件包永远只是目录里的静态文件（<code>plugin.json</code> + HTML / JS / 资源），不包含任何原生代码，也无法直接访问文件系统或网络。区别只在于它调用了哪些客户端 API：</p>
         <ul class="bullets">
           <li><strong>纯插件</strong>（如备忘录、JSON 编辑器）：只用通用能力——<code>kite.storage</code> / <code>/api/storage</code>、<code>/api/clipboard</code>、<code>commands</code>、<code>/api/plugin/open-self</code>，业务逻辑全部在前端脚本里。</li>
-          <li><strong>宿主能力 scope</strong>（<code>mysql</code> / <code>redis</code> / <code>docker</code> / <code>gitlab</code> 等）：网络协议客户端位于宿主（浏览器沙箱无法直接开 SSH / TCP 套接字），按 <code>permissions</code> 声明并由用户授权后调用；接口只按 scope 鉴权，<strong>不绑定插件 id</strong>，GitLab OAuth 配置也从声明 <code>auth + gitlab</code> 的已安装插件动态读取，因此市场安装的版本或换了 id 的社区 fork 同样可用。</li>
-          <li><strong>上架只改插件目录</strong>：发布新插件或更新已有插件不需要改 Go 代码；<code>marketbuild</code> 把目录打成 zip 并生成带 Ed25519 签名的 <code>registry.json</code>，清单用 <code>minAppVersion</code> 声明最低宿主版本。市场安装的插件不会被内置同步覆盖，回滚保留市场来源。</li>
+          <li><strong>客户端能力 scope</strong>（<code>mysql</code> / <code>redis</code> / <code>docker</code> / <code>gitlab</code> 等）：网络协议客户端位于 Kite 客户端（浏览器沙箱无法直接开 SSH / TCP 套接字），按 <code>permissions</code> 声明并由用户授权后调用；接口只按 scope 鉴权，<strong>不绑定插件 id</strong>，GitLab OAuth 配置也从声明 <code>auth + gitlab</code> 的已安装插件动态读取，因此市场安装的版本或换了 id 的社区 fork 同样可用。</li>
+          <li><strong>上架零客户端改动</strong>：发布新插件或更新已有插件不需要修改 Kite；用 <code>pluginpack</code> 打成 zip 并上传官网账号中心，管理员审核通过后由官网生成带 Ed25519 签名的 <code>registry.json</code> 条目。清单用 <code>minAppVersion</code> 声明最低客户端版本。市场安装的插件不会被内置版本覆盖，回滚保留市场来源。</li>
         </ul>
-        <p>完整的实现细节（含每个后端子系统的边界条件）见仓库中的 <code>docs/PLUGIN_DEV.md</code>；本页覆盖接入插件所需的核心契约。</p>
+        <p>本页覆盖接入插件所需的核心契约；更完整的提示词模板与参考资料可下载 <a href="ai.html#downloads">kite-plugin-dev SKILL</a>，打包与字段限制见<a href="packaging.html">插件打包规范</a>。</p>
 
         <h2 id="quickstart">30 秒上手</h2>
         <p>用内置脚手架生成一个可运行的插件骨架：</p>
@@ -138,12 +138,12 @@
         </div>
         <h3>两种本地调试方式</h3>
         <ol class="steps">
-          <li><strong>本地开发绑定</strong>：打开插件管理页，在「本地开发绑定」填入插件 id <code>my-plugin</code> 与源码目录（含 <code>plugin.json</code>），点击绑定。改动文件约 350ms 后热加载；唤出启动器输入 <code>&gt;my-plugin:hello</code> 即可看到结果列表。</li>
+          <li><strong>本地开发绑定</strong>：打开插件管理页，在「本地开发绑定」填入插件 id <code>my-plugin</code> 与本机插件目录（含 <code>plugin.json</code>），点击绑定。改动文件约 350ms 后热加载；唤出启动器输入 <code>&gt;my-plugin:hello</code> 即可看到结果列表。</li>
           <li><strong>无界面服务 <code>--serve</code></strong>：运行 <code>kite.exe --serve</code>，日志会打印每个插件的独立 URL（形如 <code>http://127.0.0.1:&lt;端口&gt;/plugins/my-plugin/index.html#token=…</code>）。用浏览器直接打开即可调试页面；注意该模式没有 <code>window.kite</code>，页面请使用 <code>fetch</code> + token 或 <code>api()</code> 助手，且系统剪贴板与隐藏窗口相关能力不可用。</li>
         </ol>
         <div class="callout">
           <svg class="co-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8h.01M11 12h1v4h1" /></svg>
-          <p>新插件不需要修改 <code>cmd/kite/</code> 下的任何 Go 代码，也不需要重新编译 Kite：宿主只读取插件目录里的 <code>plugin.json</code> 与页面脚本。</p>
+          <p>新插件不需要修改 Kite 客户端，也不需要重新安装：Kite 只读取插件目录里的 <code>plugin.json</code> 与页面脚本，保存即热加载。</p>
         </div>
 
         <h2 id="manifest">plugin.json 清单</h2>
@@ -179,7 +179,7 @@
               <tr><td><code>id</code></td><td>小写字母 / 数字 / <code>.</code> <code>_</code> <code>-</code>，同时是目录名与数据隔离键。</td></tr>
               <tr><td><code>permissions</code></td><td>需要访问的 API scope（见<a href="#permissions">权限模型</a>）；未声明的 scope 返回 403；<code>kv</code> 默认可用。</td></tr>
               <tr><td><code>commands</code></td><td>启动器普通命令，出现在搜索结果的「插件」分组中。</td></tr>
-              <tr><td><code>registryCommands</code></td><td>向 <code>&gt;</code> 命令系统声明命名空间（需要 <code>commands</code> 权限）：<code>namespace</code> 需匹配 <code>^[a-z0-9][a-z0-9._-]{0,31}$</code>；可选 <code>keywords</code>（关键词直达）、<code>hint</code>（参数提示）、<code>authService</code>（未授权时展示授权候选并返回 <code>authRequired</code>）、<code>match</code>（内容感知规则）。宿主在启动 / 热重载 / 启停时自动同步。</td></tr>
+              <tr><td><code>registryCommands</code></td><td>向 <code>&gt;</code> 命令系统声明命名空间（需要 <code>commands</code> 权限）：<code>namespace</code> 需匹配 <code>^[a-z0-9][a-z0-9._-]{0,31}$</code>；可选 <code>keywords</code>（关键词直达）、<code>hint</code>（参数提示）、<code>authService</code>（未授权时展示授权候选并返回 <code>authRequired</code>）、<code>match</code>（内容感知规则）。Kite 在启动 / 热重载 / 启停时自动同步。</td></tr>
               <tr><td><code>icon</code></td><td>插件目录内的图标路径（svg / png / jpg / webp），显示在启动器、管理页与授权页。</td></tr>
               <tr><td><code>homepage</code></td><td>插件主页 / 文档地址，管理页可一键在浏览器中打开。</td></tr>
               <tr><td><code>minAppVersion</code></td><td>要求的最低 Kite 版本；当前版本低于它时插件不加载。</td></tr>
@@ -197,22 +197,22 @@
               <tr><td><code>mysql</code></td><td><code>/api/mysql/*</code></td><td>MySQL 连接、库表、查询、DDL 与 AI 生成 SQL</td></tr>
               <tr><td><code>redis</code></td><td><code>/api/redis/*</code></td><td>Redis 单机 / 哨兵 / 集群、浏览与编辑、INFO / 慢查询、命令台</td></tr>
               <tr><td><code>docker</code></td><td><code>/api/docker/*</code></td><td>Docker 连接（SSH / TCP·TLS）、容器 / 镜像 / 卷 / 网络、日志 / 监控 / exec</td></tr>
-              <tr><td><code>llm</code></td><td><code>/api/llm/models</code>、<code>/api/llm/chat</code></td><td>调用宿主「设置 → 大模型」中配置的模型；拿不到 Key 与 Base URL</td></tr>
+              <tr><td><code>llm</code></td><td><code>/api/llm/models</code>、<code>/api/llm/chat</code></td><td>调用 Kite「设置 → 大模型」中配置的模型；拿不到 Key 与 Base URL</td></tr>
               <tr><td><code>kv</code></td><td><code>/api/kv/*</code></td><td>默认授予的每插件独立 KV 存储</td></tr>
               <tr><td><code>clipboard</code></td><td><code>GET / POST /api/clipboard</code></td><td>读取 / 写入系统剪贴板</td></tr>
               <tr><td><code>notification</code></td><td><code>POST /api/notification</code></td><td>发送系统通知</td></tr>
               <tr><td><code>shell</code></td><td><code>POST /api/shell/open-external</code></td><td>用系统默认程序打开 http(s) / mailto 链接</td></tr>
               <tr><td><code>dialog</code></td><td><code>POST /api/dialog/open</code></td><td>打开文件 / 目录选择框</td></tr>
-              <tr><td><code>storage</code></td><td><code>/api/storage/*</code></td><td>私有 SQLite（KV 与文档）、<code>dataFs</code>、<code>tmp</code> / <code>cache</code> 路径</td></tr>
+              <tr><td><code>storage</code></td><td><code>/api/storage/*</code></td><td>独立私有存储（KV 与文档）、<code>dataFs</code>、<code>tmp</code> / <code>cache</code> 路径</td></tr>
               <tr><td><code>schedule</code></td><td><code>/api/schedule/*</code></td><td>后台定时任务注册与取消</td></tr>
               <tr><td><code>commands</code></td><td><code>/api/commands/register</code></td><td>向启动器 <code>&gt;</code> 命令系统注册插件命令</td></tr>
-              <tr><td><code>auth</code></td><td><code>/api/auth/*</code></td><td>第三方 OAuth 授权状态、发起与登出（令牌只留在宿主）</td></tr>
+              <tr><td><code>auth</code></td><td><code>/api/auth/*</code></td><td>第三方 OAuth 授权状态、发起与登出（令牌只保存在 Kite 客户端）</td></tr>
               <tr><td><code>files</code></td><td><code>/api/files/test</code></td><td>文件搜索通道测试</td></tr>
-              <tr><td><code>gitlab</code></td><td><code>/api/gitlab/projects</code></td><td>通过宿主 OAuth 令牌搜索 GitLab 项目</td></tr>
+              <tr><td><code>gitlab</code></td><td><code>/api/gitlab/projects</code></td><td>通过 Kite 客户端保存的 OAuth 令牌搜索 GitLab 项目</td></tr>
             </tbody>
           </table>
         </div>
-        <p><code>/api/plugins/*</code>、<code>/api/market/*</code>、<code>/api/appearance</code> 等管理接口只允许宿主页面调用，插件 token 一律 403。</p>
+        <p><code>/api/plugins/*</code>、<code>/api/market/*</code>、<code>/api/appearance</code> 等管理接口只允许 Kite 内置页面调用，插件 token 一律 403。</p>
         <h3>页面安全约束（CSP）</h3>
         <div class="code-block">
           <div class="code-bar"><span>插件页面响应头（摘要）</span></div>
@@ -224,7 +224,7 @@ X-Content-Type-Options: nosniff</code></pre>
         <ul class="bullets">
           <li>脚本必须放在本地 <code>.js</code> 文件中，不能写内联 <code>&lt;script&gt;</code>、<code>onclick=</code> 或使用 <code>eval</code>；</li>
           <li>不能引用 CDN 上的字体、样式、脚本或图片；图标请内联 SVG 或使用 <code>data:</code> 图片；</li>
-          <li>只能向同源（宿主 API）发请求；需要联网能力时，应由宿主新增 API 并声明对应权限。</li>
+          <li>只能向同源（Kite 提供的 API）发请求；需要联网能力时，应由 Kite 客户端提供对应的权限 scope。</li>
         </ul>
 
         <h2 id="api">页面调用 API</h2>
@@ -270,7 +270,7 @@ await api("/api/kv/theme", undefined, "DELETE");         // 删除</code></pre>
           <pre><code>const { settings } = await api("/api/plugin/settings");           // 默认值 + 用户保存值
 await api("/api/plugin/settings", { values: { greeting: "晚上好" } }); // 按 schema 校验后保存</code></pre>
         </div>
-        <h3>常用宿主能力</h3>
+        <h3>常用客户端能力</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th>接口</th><th>说明</th></tr></thead>
@@ -279,16 +279,16 @@ await api("/api/plugin/settings", { values: { greeting: "晚上好" } }); // 按
               <tr><td><code>POST /api/notification</code></td><td><code>{ title, body, silent }</code> 发送系统通知</td></tr>
               <tr><td><code>POST /api/shell/open-external</code></td><td><code>{ url }</code> 用默认浏览器打开</td></tr>
               <tr><td><code>POST /api/dialog/open</code></td><td><code>{ title, directory, multiple, filters }</code> 返回 <code>{ paths }</code></td></tr>
-              <tr><td><code>POST /api/plugin/open-self</code></td><td>从隐藏页或命令动作中打开 / 聚焦插件自己的窗口</td></tr>
+              <tr><td><code>POST /api/plugin/open-self</code></td><td>从命令动作或后台调度中打开 / 聚焦插件自己的窗口</td></tr>
               <tr><td><code>GET /api/llm/models</code></td><td>列出可用模型 <code>{ models: [{ id, name, model, default }], defaultId }</code></td></tr>
               <tr><td><code>POST /api/llm/chat</code></td><td><code>{ prompt, system?, model? }</code> 或 <code>{ messages, model?, temperature?, maxTokens? }</code> → <code>{ content, model, usage? }</code></td></tr>
-              <tr><td><code>GET /api/schedules</code></td><td>仅宿主设置页：插件后台任务、下次运行与统计</td></tr>
+              <tr><td><code>GET /api/schedules</code></td><td>仅 Kite 设置页：插件后台任务、下次运行与统计</td></tr>
             </tbody>
           </table>
         </div>
 
         <h2 id="bridge">window.kite 桥接</h2>
-        <p>在 Kite 打开的插件窗口与隐藏调度页中，宿主通过 PreloadScript 注入 <code>window.kite</code>。桥接层按 <code>permissions</code> 裁剪，未声明的能力在 JS 侧是 rejecting 桩，宿主接口也会直接返回 403。<strong><code>--serve</code> 模式用浏览器调试时没有这个对象</strong>，请改用 <code>fetch</code> + token。</p>
+        <p>在 Kite 打开的插件窗口与后台调度页中，Kite 会自动注入 <code>window.kite</code> 桥接对象。桥接层按 <code>permissions</code> 裁剪，未声明的能力在 JS 侧是不可用的桩函数，客户端接口也会直接返回 403。<strong><code>--serve</code> 模式用浏览器调试时没有这个对象</strong>，请改用 <code>fetch</code> + token。</p>
         <div class="code-block">
           <div class="code-bar"><span>window.kite 能力总览</span></div>
           <pre><code>kite.requestSchedule({ code, cron | interval(ms) | oneShot(ms时间戳), payload, mode })
@@ -310,10 +310,10 @@ kite.showNotification(msg | { title, body, silent })                // 需要 no
 kite.getClipboard()                                                 // 需要 clipboard</code></pre>
         </div>
         <ul class="bullets">
-          <li><strong>storage</strong>：单值 ≤ 1MB，保存在插件独立 SQLite 的 <code>kv_store</code>；<code>getItem</code> 不存在时返回 <code>null</code>。</li>
+          <li><strong>storage</strong>：单值 ≤ 1MB，保存在插件独立存储中；<code>getItem</code> 不存在时返回 <code>null</code>。</li>
           <li><strong>db</strong>：<code>put</code> 新建需带 <code>_id</code>；更新必须带当前 <code>_rev</code>，冲突时抛出的错误带 <code>err.conflict = true</code>（HTTP 409）。</li>
           <li><strong>dataFs</strong>：只接受 <code>data/</code> 内的相对路径，拒绝绝对路径、盘符、<code>..</code>、NUL 与保留的数据库文件名；单文件上限 8MB，写入采用临时文件 + rename 原子替换。</li>
-          <li><strong>tmp / cache</strong>：<code>tmp/</code> 在宿主启动时清空，<code>cache/</code> 不会被自动清理。</li>
+          <li><strong>tmp / cache</strong>：<code>tmp/</code> 在 Kite 启动时清空，<code>cache/</code> 不会被自动清理。</li>
         </ul>
 
         <h2 id="command-list">命令结果列表协议</h2>
@@ -386,9 +386,9 @@ kite.onCommandAction("memo", async ({ query, itemId, action }) =&gt; {
             <tbody>
               <tr><td><code>ok</code></td><td>动作是否成功；只有 <code>ok: true</code> 才累加该命令的使用频率。</td></tr>
               <tr><td><code>error</code></td><td>失败原因；启动器保持打开并显示错误。</td></tr>
-              <tr><td><code>copy</code></td><td>由宿主写入系统剪贴板（插件不需要 <code>clipboard</code> 权限），并标记为已复制。</td></tr>
+              <tr><td><code>copy</code></td><td>由 Kite 写入系统剪贴板（插件不需要 <code>clipboard</code> 权限），并标记为已复制。</td></tr>
               <tr><td><code>keepOpen</code></td><td>为 <code>true</code> 时保持启动器打开并把 <code>text</code> 显示在结果区；否则成功后自动收起启动器。</td></tr>
-              <tr><td><code>authRequired</code> / <code>authExpired</code></td><td>命令依赖 OAuth 服务时返回，宿主转换为授权失败并展示授权候选，不累加使用频率。</td></tr>
+              <tr><td><code>authRequired</code> / <code>authExpired</code></td><td>命令依赖 OAuth 服务时返回，Kite 转换为授权失败并展示授权候选，不累加使用频率。</td></tr>
             </tbody>
           </table>
         </div>
@@ -396,12 +396,12 @@ kite.onCommandAction("memo", async ({ query, itemId, action }) =&gt; {
         <ul class="bullets">
           <li>鼠标单击列表项与按 <code>Enter</code> 触发同一个 <code>defaultAction</code>；右侧按钮与 <code>Tab</code> / <code>Shift+Tab</code> 聚焦后回车触发各自按钮 <code>id</code>。</li>
           <li>列表请求带 140ms 防抖；启动器按请求序号丢弃过期响应，因此处理器可以放心地异步查询。</li>
-          <li><strong>隐藏页每次调用都是新页面</strong>（无活跃插件窗口时宿主拉起隐藏页执行）：<code>onCommandAction</code> 需要根据 <code>query + itemId</code> 自行还原数据，可参考 GitLab 插件在缓存为空时按 query 重新搜索。</li>
+          <li><strong>不要在内存里缓存上次 onCommand 的结果</strong>：没有活跃插件窗口时，命令动作可能在新的后台页面中执行；<code>onCommandAction</code> 应根据 <code>query + itemId</code> 自行还原数据，可参考 GitLab 插件在缓存为空时按 query 重新搜索。</li>
           <li><code>namespace</code> 与内置 <code>file</code> / <code>dir</code> 及其他插件的命名空间共享命名表，冲突会被拒绝。</li>
         </ul>
 
         <h2 id="schedule">后台定时任务</h2>
-        <p>插件声明 <code>schedule</code> 权限后，可以通过宿主集中调度后台任务；任务定义与运行记录持久化在宿主 <code>kite.db</code>，插件只负责声明和响应回调。</p>
+        <p>插件声明 <code>schedule</code> 权限后，可以通过 Kite 集中调度后台任务；任务定义与运行记录由 Kite 持久化保存，插件只负责声明和响应回调。</p>
         <div class="code-block">
           <div class="code-bar"><span>注册与回调</span></div>
           <pre><code>await kite.requestSchedule({
@@ -431,34 +431,22 @@ kite.onScheduleTrigger(async ({ code, payload }) =&gt; {
         <ul class="bullets">
           <li>单次执行超时 60 秒，超时记为 <code>timeout</code>；页面在触发前关闭 / 崩溃导致投递失败记为 <code>failure</code>。</li>
           <li>每插件同时执行上限默认 1（<code>config.json</code> 的 <code>scheduleMaxConcurrent</code> 可调 1–32），超出记为 <code>skipped</code>。</li>
-          <li>宿主重启后恢复全部已启用任务；停机期间错过的触发默认<strong>不补跑</strong>，只写一条 <code>skipped</code>；错过的一次性任务会自动禁用。</li>
+          <li>Kite 重启后恢复全部已启用任务；停机期间错过的触发默认<strong>不补跑</strong>，只写一条 <code>skipped</code>；错过的一次性任务会自动禁用。</li>
           <li>禁用或卸载插件时，其任务定义与运行记录一并清理；用户可在「设置 → 后台任务」启停、立即运行或查看记录。</li>
         </ul>
 
         <h2 id="publish">打包与发布到市场</h2>
-        <p>插件市场是纯静态分发：一份 <code>registry.json</code> 加上各个插件 zip 包，放到任何 HTTPS 静态托管即可。每个市场条目必须强制签名。</p>
+        <p>发布一个插件只需要三步：本地生成并调试插件目录 → 用 <code>pluginpack</code> 打包成 zip → 上传到官网账号中心等待审核。整个流程不需要改动或重新安装 Kite 客户端。</p>
+        <ol class="steps">
+          <li><strong>生成骨架与本地调试</strong>：<code>kite plugin new my-plugin</code> 创建目录，在 Kite 插件管理「本地开发绑定」指向该目录；保存后自动热加载。</li>
+          <li><strong>打包 zip</strong>：运行 <code>pluginpack-windows-amd64.exe -dir .\my-plugin -out .\dist</code>（工具可在 <a href="ai.html#downloads">AI 辅助开发页</a>或<a href="packaging.html#package">打包规范</a>下载 / 查看），得到 <code>&lt;id&gt;-&lt;version&gt;.zip</code> 与 SHA-256。</li>
+          <li><strong>提交审核</strong>：登录官网<a href="account.html">账号中心</a>上传 zip 并填写更新说明；版本进入 <code>pending</code>，管理员审核通过后由官网签名并公开到插件市场。</li>
+        </ol>
         <div class="callout">
           <svg class="co-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8h.01M11 12h1v4h1" /></svg>
-          <p>不想自己托管市场？可以把单个插件包上传到 Kite 官网的<strong>账号中心</strong>，由管理员审核通过后由官网签名发布；zip 结构、<code>plugin.json</code> 字段与校验规则见<a href="packaging.html">插件打包规范</a>，单插件打包工具为 <code>go run ./cmd/pluginpack</code>。</p>
+          <p>插件市场是静态分发：一份 <code>registry.json</code> 加上各个插件 zip 包，放到任何 HTTPS 静态托管即可。官方市场清单由官网自动生成；每个条目都带 <code>sha256</code> 与 Ed25519 <code>signature</code>，Kite 安装前强制校验。完整的 zip 结构、字段与大小限制见<a href="packaging.html">插件打包规范</a>。</p>
         </div>
-        <h3>1. 生成签名密钥（只需一次）</h3>
-        <div class="code-block">
-          <div class="code-bar"><span>终端</span></div>
-          <pre><code>go run ./cmd/kitesign keygen
-# 输出 PRIVATE_KEY（保密，放在 CI Secret）与 PUBLIC_KEY（公开，填到管理页「发布者签名公钥」）</code></pre>
-        </div>
-        <h3>2. 构建市场产物</h3>
-        <div class="code-block">
-          <div class="code-bar"><span>终端</span></div>
-          <pre><code># 本地构建带签名的 registry.json 与各插件 zip
-go run ./cmd/marketbuild -plugins cmd/kite/plugins -out dist-market \
-  -base-url https://example.com/kite-market -key "$KITESIGN_KEY"
-
-# 仅本地预览（未签名，Kite 会拒绝安装）
-go run ./cmd/marketbuild -plugins cmd/kite/plugins -out dist-market -base-url http://127.0.0.1:8080</code></pre>
-        </div>
-        <p>仓库内置 GitHub Actions 工作流 <code>.github/workflows/market.yml</code>：在 Secrets 配置 <code>KITESIGN_KEY</code>（可选 Variables 配置 <code>MARKET_BASE_URL</code>），推送 <code>market-v*</code> 标签或手动触发即可生成 <code>kite-market</code> 产物（<code>registry.json</code> + <code>&lt;id&gt;-&lt;version&gt;.zip</code>）。</p>
-        <h3>3. registry.json 条目格式</h3>
+        <h3>registry.json 条目格式</h3>
         <div class="code-block">
           <div class="code-bar"><span>registry.json</span></div>
           <pre><code>{
@@ -470,10 +458,10 @@ go run ./cmd/marketbuild -plugins cmd/kite/plugins -out dist-market -base-url ht
       "description": "一句话说明",
       "author": "you",
       "permissions": ["clipboard"],
-      "minAppVersion": "0.5.0",
+      "minAppVersion": "0.16.0",
       "downloadUrl": "https://example.com/kite-market/my-plugin-0.1.0.zip",
       "sha256": "&lt;zip 的 sha256，64 位小写十六进制&gt;",
-      "signature": "&lt;对 &quot;&lt;id&gt;\\n&lt;version&gt;\\n&lt;sha256&gt;&quot; 的 Ed25519 签名 base64&gt;"
+      "signature": "&lt;对 &quot;&lt;id&gt;\n&lt;version&gt;\n&lt;sha256&gt;&quot; 的 Ed25519 签名 base64&gt;"
     }
   ]
 }</code></pre>
@@ -482,45 +470,18 @@ go run ./cmd/marketbuild -plugins cmd/kite/plugins -out dist-market -base-url ht
           <svg class="co-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-2.9 8.2-7 10-4.1-1.8-7-5.4-7-10V6z" /></svg>
           <p><code>sha256</code> 与 <code>signature</code> 都是必填。Kite 安装时依次校验：签名与摘要格式 → 下载 zip → 校验 <code>sha256</code> → 核对 <code>plugin.json</code> 的 <code>id</code> 与条目一致 → 拒绝 zip-slip 路径 → 解压到临时目录 → 原子替换 <code>plugins/&lt;id&gt;/</code> 并触发热加载。安装前旧版本会备份到 <code>plugin-backups/&lt;id&gt;/&lt;version&gt;/</code>（保留最近 3 份）。</p>
         </div>
-        <p>单条签名与校验也可以手动完成：</p>
-        <div class="code-block">
-          <div class="code-bar"><span>终端</span></div>
-          <pre><code>go run ./cmd/kitesign sign   -key &lt;PRIVATE_KEY&gt; -id my-plugin -version 0.1.0 -sha256 &lt;zip 的 sha256&gt;
-go run ./cmd/kitesign verify -pub &lt;PUBLIC_KEY&gt;  -id my-plugin -version 0.1.0 -sha256 &lt;...&gt; -sig &lt;...&gt;</code></pre>
-        </div>
+        <p>自建静态市场时，按以上格式自行生成 <code>registry.json</code> 并对每条 <code>&lt;id&gt;\n&lt;version&gt;\n&lt;sha256&gt;</code> 做 Ed25519 签名；把清单地址与对应公钥填入 Kite 客户端市场设置即可。</p>
 
-        <h2 id="structure">目录结构与测试</h2>
-        <div class="code-block">
-          <div class="code-bar"><span>仓库结构（节选）</span></div>
-          <pre><code>kite/
-├── cmd/
-│   ├── kite/                  # 主程序（Go 主包）
-│   │   ├── main.go            #   启动器窗口、全局热键、IPC、托盘
-│   │   ├── plugin_*.go        #   插件宿主 / 市场 / 授权 / 通用 API / 设置 / 脚手架
-│   │   ├── plugin_storage.go / host_db.go / plugin_schedule.go / cron.go
-│   │   ├── plugin_bridge.go / plugin_hidden.go / plugin_commands.go / plugin_filesearch.go
-│   │   ├── plugin_mysql*.go / plugin_redis.go / plugin_docker*.go / plugin_llm.go
-│   │   ├── manager/ consent/ settings/   # 内嵌宿主页面
-│   │   └── plugins/           # 出厂插件源码（mysql / redis / docker / gitlab / notes / json-editor）
-│   ├── kitesign/              # 签名工具（keygen / sign / verify）
-│   └── marketbuild/           # 市场打包工具
-├── src/ + index.html          # 启动器前端（Vite + TypeScript）
-├── docs/PLUGIN_DEV.md         # 完整插件开发指南
-├── market/                    # registry 示例与市场说明
-└── scripts/e2e-smoke.mjs      # 前端 e2e 冒烟（--serve + 无头 Chrome / CDP）</code></pre>
-        </div>
-        <h3>常用命令</h3>
-        <div class="code-block">
-          <div class="code-bar"><span>开发与验证</span></div>
-          <pre><code>bun install &amp;&amp; bun run generate   # 改了 Go 导出方法后重新生成 src/mygo.ts
-bun run dev                      # 开发（热重载）
-./node_modules/.bin/mygo build   # 完整构建：kite.exe 与 NSIS 安装包
-
-go vet ./...
-go test ./...
-KITE_BIN="build/windows-amd64/kite.exe" node scripts/e2e-smoke.mjs</code></pre>
-        </div>
-        <p>更多细节——包括权限判定、隐藏页执行流程、OAuth PKCE 回环、文件搜索通道与各后端子系统的边界条件——请阅读仓库内的 <code>docs/PLUGIN_DEV.md</code>。</p>
+        <h2 id="structure">发布前检查清单</h2>
+        <p>上传官网前建议逐项自查，避免审核被拒或安装后运行异常：</p>
+        <ul class="bullets">
+          <li><strong>包结构</strong>：zip 根目录直接是 <code>plugin.json</code> 与 <code>index.html</code>，没有多包一层文件夹；没有 <code>.env</code>、<code>.git</code> 等隐藏文件，也没有 <code>node_modules</code>。</li>
+          <li><strong>清单字段</strong>：<code>id</code>、<code>name</code>、<code>version</code>、<code>author</code>、<code>permissions</code> 等填写完整；<code>version</code> 相对上次已提交版本已提升；<code>minAppVersion</code> 不高于当前 Kite 版本。</li>
+          <li><strong>权限最小化</strong>：每个权限 scope 都确有必要，并向用户清楚说明用途；未声明的能力不应在脚本中调用。</li>
+          <li><strong>页面安全</strong>：脚本、样式都放在本地文件中，无内联 <code>&lt;script&gt;</code> / <code>onclick</code> / CDN 外链；不尝试直接访问文件系统或第三方网络。</li>
+          <li><strong>真实环境验收</strong>：在 Kite 客户端中完成首次授权、空状态、错误提示、<code>&gt;</code> 命令结果列表与按钮动作测试；改完代码重新打包并确认 SHA-256 更新。</li>
+          <li><strong>更新说明</strong>：准备简洁的更新说明（新增功能、修复问题、是否涉及权限变化），随 zip 一起提交。</li>
+        </ul>
 
         <div class="doc-next">
           <div>
@@ -542,7 +503,7 @@ KITE_BIN="build/windows-amd64/kite.exe" node scripts/e2e-smoke.mjs</code></pre>
               <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="url(#kiteLogo)" /><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="7" /></svg>
               Kite <small>Windows</small>
             </a>
-            <p>为 Windows 打造的极速启动器与插件平台。纯 Go、无 cgo，使用 MyGo 构建；数据默认留在本机。</p>
+            <p>为 Windows 打造的极速启动器与插件平台。使用 Go 与 MyGo 构建；数据默认保留在本机。</p>
           </div>
           <div class="foot-col">
             <h4>产品</h4>

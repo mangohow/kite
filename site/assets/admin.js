@@ -47,7 +47,7 @@
   function init() {
     showGuard("正在检查管理员权限…", "请稍候。", "");
     if (!K.api) {
-      showGuard("需要官网后端", "当前是纯静态页面，无法使用管理后台。请通过官网后端（cmd/site）访问，并使用管理员账号登录。", "前往账号中心");
+      showGuard("需要官网服务", "当前是纯静态页面，无法使用管理后台。请通过官网在线服务访问，并使用管理员账号登录。", "前往账号中心");
       return;
     }
     K.api("/api/auth/me").then(function (r) {
@@ -65,7 +65,7 @@
       content.hidden = false;
       loadAll();
     }).catch(function (err) {
-      showGuard("无法连接官网后端", (err && err.message) || "请检查后端服务是否运行。", "前往账号中心");
+      showGuard("无法连接官网服务", (err && err.message) || "请检查网络后重试。", "前往账号中心");
     });
   }
 

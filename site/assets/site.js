@@ -1,4 +1,4 @@
-/* Kite 官网交互脚本：无第三方依赖，可离线运行；接入官网后端后自动增强账号区与下载区 */
+/* Kite 官网交互脚本：无第三方依赖，可离线运行；接入官网在线服务后自动增强账号区与下载区 */
 (function () {
   "use strict";
 
@@ -24,7 +24,7 @@
   }
   var hasBackend = /^https?:$/.test(location.protocol);
 
-  // 统一 API 助手：同源 Cookie 会话 + X-Kite-Site 请求头（后端写操作要求）
+  // 统一 API 助手：同源 Cookie 会话 + X-Kite-Site 请求头（写操作要求）
   function api(path, opts) {
     opts = opts || {};
     var init = { method: opts.method || "GET", headers: { "X-Kite-Site": "1" }, credentials: "same-origin" };
@@ -109,7 +109,7 @@
     });
   }
 
-  /* ---------- 顶栏账号区（官网后端可用时） ---------- */
+  /* ---------- 顶栏账号区（官网服务可用时） ---------- */
   function renderAuthSlot(user) {
     var slot = $("#authSlot");
     if (!slot) return;
@@ -142,7 +142,7 @@
     });
   });
 
-  /* ---------- 首页下载区：从官网后端同步最新安装包 ---------- */
+  /* ---------- 首页下载区：从官网服务同步最新安装包 ---------- */
   var dlLinks = $$("[data-dl-link]");
   if (hasBackend && dlLinks.length) {
     api("/api/installers").then(function (data) {
@@ -154,7 +154,7 @@
       $$("[data-dl-size-short]").forEach(function (el) { el.textContent = "安装包 " + (it.size / 1048576).toFixed(1) + " MB"; });
       $$("[data-dl-sha]").forEach(function (el) { el.textContent = it.sha256; });
       $$("[data-dl-link]").forEach(function (a) { a.setAttribute("href", "/api/installers/latest/download"); a.setAttribute("download", it.filename); });
-    }).catch(function () { /* 静态部署无后端：保留静态下载链接 */ });
+    }).catch(function () { /* 静态部署无在线服务：保留静态下载链接 */ });
   }
 
   /* ---------- 滚动显现 ---------- */

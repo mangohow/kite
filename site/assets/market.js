@@ -1,4 +1,4 @@
-/* 插件应用市场：出厂内置卡片 + 官网后端已审核社区插件，统一筛选与搜索 */
+/* 插件应用市场：出厂内置卡片 + 官网已审核社区插件，统一筛选与搜索 */
 (function () {
   "use strict";
   var K = window.KiteSite || {};
@@ -132,7 +132,7 @@
     list.forEach(function (p) { gridLive.appendChild(buildLiveCard(p)); });
     apply();
   }).catch(function () {
-    // 纯静态部署 / 后端不可用：保持原有出厂插件列表，不显示社区区
+    // 纯静态部署 / 官网服务不可用：保持原有出厂插件列表，不显示社区区
     if (liveLoading) liveLoading.hidden = true;
     liveLoaded = false;
     if (sectionLive) sectionLive.hidden = true;

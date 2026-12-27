@@ -71,7 +71,7 @@
                 <span data-dl-version>v0.17.0</span>
                 <span>Windows 10 / 11 x64</span>
                 <span data-dl-size-short>安装包 10.3 MB</span>
-                <span>纯 Go · 无 cgo</span>
+                <span>Go + MyGo 构建</span>
               </div>
             </div>
 
@@ -99,7 +99,7 @@
             <div class="stat"><b>6<em>款</em></b><span>出厂插件，装好就能用</span></div>
             <div class="stat"><b>4<em>级</em></b><span>文件搜索通道自动回退</span></div>
             <div class="stat"><b>100<em>%</em></b><span>本地优先，数据留在自己电脑</span></div>
-            <div class="stat"><b>10.2<em>MB</em></b><span>轻量安装包，纯 Go 无 cgo</span></div>
+            <div class="stat"><b>10.2<em>MB</em></b><span>轻量安装包，Go + MyGo 构建</span></div>
           </div>
         </div>
       </section>
@@ -110,7 +110,7 @@
           <div class="section-head reveal">
             <span class="eyebrow">Features</span>
             <h2>把常用的事，压缩到一次输入</h2>
-            <p>Kite 不只是一个搜索框：它是启动器、文件搜索、插件宿主与一组顺手的开发者工具，全部围绕键盘操作设计。</p>
+            <p>Kite 不只是一个搜索框：它是启动器、文件搜索、插件平台与一组顺手的开发者工具，全部围绕键盘操作设计。</p>
           </div>
 
           <div class="bento">
@@ -175,11 +175,11 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4h4v3a2 2 0 0 0 2 2h3v4h-3a2 2 0 0 0-2 2v3h-4v-3a2 2 0 0 0-2-2H5v-4h3a2 2 0 0 0 2-2z" /></svg>
               </span>
               <h3>插件即目录，改完即生效</h3>
-              <p>每个插件只是用户目录下的一个文件夹。新增、修改、删除都会在约 350ms 内热加载，无需重启 Kite；每个插件拥有独立 origin 隔离存储、专属 token，窗口以 Untrusted 模式运行并启用严格 CSP。</p>
+              <p>每个插件只是用户目录下的一个文件夹。新增、修改、删除都会在约 350ms 内热加载，无需重启 Kite；每个插件拥有独立 origin 隔离存储与专属 token，页面在受限隔离环境中运行并启用严格 CSP。</p>
               <ul class="ticks">
                 <li>fsnotify 热加载</li>
                 <li>window.kite 桥接</li>
-                <li>私有 SQLite 存储</li>
+                <li>独立私有存储</li>
               </ul>
             </article>
 
@@ -209,8 +209,8 @@
               <span class="ico">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" /><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z" /></svg>
               </span>
-              <h3>宿主大模型与后台任务</h3>
-              <p>在设置里配置多个 OpenAI 兼容模型（DeepSeek、OpenAI、通义千问、Ollama 一键预设），MySQL 的 AI 助手直接调用；插件的定时任务由宿主集中调度，可在设置页启停、立即运行并查看每次执行记录。</p>
+              <h3>大模型与后台任务</h3>
+              <p>在设置里配置多个 OpenAI 兼容模型（DeepSeek、OpenAI、通义千问、Ollama 一键预设），MySQL 的 AI 助手直接调用；插件的定时任务由 Kite 集中调度，可在设置页启停、立即运行并查看每次执行记录。</p>
               <ul class="ticks">
                 <li>多模型与默认模型</li>
                 <li>cron / 固定间隔 / 一次性任务</li>
@@ -227,7 +227,7 @@
           <div class="section-head reveal">
             <span class="eyebrow">Built-in Plugins</span>
             <h2>出厂自带，开箱即用</h2>
-            <p>六款插件随安装包提供；它们也都是自包含的插件目录，可以单独发布到插件市场按需安装、更新与回滚——全程不需要修改 Kite 的 Go 代码。</p>
+            <p>六款插件随安装包提供；它们也都是自包含的插件目录，可以单独发布到插件市场按需安装、更新与回滚——全程不需要修改 Kite 客户端。</p>
           </div>
 
           <div class="plugins-grid">
@@ -353,7 +353,7 @@
               </div>
               <p>通过 OAuth（PKCE + 回环回调）授权 GitLab 账号，在插件页或启动器 <code>&gt;glb:</code> 结果列表里搜索项目，回车在浏览器打开，或一键复制项目地址。</p>
               <ul class="feat">
-                <li>令牌只保存在宿主，到期自动刷新</li>
+                <li>令牌只保存在 Kite 客户端，到期自动刷新</li>
                 <li>支持自建 GitLab 地址与 OAuth 应用</li>
                 <li><code>&gt;glb:关键词</code> 列表 + 打开 / 复制</li>
               </ul>
@@ -439,7 +439,7 @@
                 <div class="cmd-item"><code>&gt;fi</code><span>列出全部命令，输入前缀、子序列或拼音首字母继续筛选</span></div>
               </div>
               <div class="cmd-note">
-                <b>单击列表项与按 Enter 是同一个事件。</b>右侧按钮各自独立，<span class="kbd">Tab</span> 可在默认动作与按钮之间切换焦点后回车；列表请求经过 <b>140ms 防抖</b>，过期响应自动丢弃。新插件只需在 <code>plugin.json</code> 声明 <code>registryCommands</code> 并实现 <code>onCommand</code> / <code>onCommandAction</code>，<b>无需修改 Go 代码</b>。
+                <b>单击列表项与按 Enter 是同一个事件。</b>右侧按钮各自独立，<span class="kbd">Tab</span> 可在默认动作与按钮之间切换焦点后回车；列表请求经过 <b>140ms 防抖</b>，过期响应自动丢弃。新插件只需在 <code>plugin.json</code> 声明 <code>registryCommands</code> 并实现 <code>onCommand</code> / <code>onCommandAction</code>，<b>无需改动客户端</b>。
               </div>
             </div>
             <div class="frame reveal d1">
@@ -478,14 +478,14 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="10" rx="2.2" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v2.5" /></svg>
               </span>
               <h3>本地加密存储</h3>
-              <p>连接密码、SSH 私钥口令、TLS 私钥与 API Key 以密文保存：Windows 使用 DPAPI，其余环境回退 AES-256-GCM（<code>secret.key</code> 仅当前用户可读）。OAuth 令牌只留在宿主。</p>
+              <p>连接密码、SSH 私钥口令、TLS 私钥与 API Key 以密文保存：Windows 使用 DPAPI，其余环境回退 AES-256-GCM（<code>secret.key</code> 仅当前用户可读）。OAuth 令牌只保存在 Kite 客户端。</p>
             </article>
             <article class="sec-card reveal d3">
               <span class="ico">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5 12 4l8 4.5-8 4.5z" /><path d="M4 8.5V16l8 4.5V13M20 8.5V16l-8 4.5" /></svg>
               </span>
               <h3>隔离运行与回滚</h3>
-              <p>插件窗口以 Untrusted 模式运行，禁用内联脚本与外链资源；每个插件独立 origin 隔离存储。每次市场安装 / 更新前自动备份旧版本（保留 3 份），可随时回滚。</p>
+              <p>插件页面在受限隔离环境中运行，禁用内联脚本与外链资源；每个插件独立 origin 隔离存储。每次市场安装 / 更新前自动备份旧版本（保留 3 份），可随时回滚。</p>
             </article>
           </div>
         </div>
@@ -549,7 +549,7 @@
               <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="url(#kiteLogo)" /><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="7" /></svg>
               Kite <small>Windows</small>
             </a>
-            <p>为 Windows 打造的极速启动器与插件平台。纯 Go、无 cgo，使用 MyGo 构建；数据默认留在本机。</p>
+            <p>为 Windows 打造的极速启动器与插件平台。使用 Go 与 MyGo 构建；数据默认保留在本机。</p>
           </div>
           <div class="foot-col">
             <h4>产品</h4>

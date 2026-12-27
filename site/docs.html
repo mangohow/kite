@@ -150,7 +150,7 @@
           <li>复制类动作会保持启动器打开并在结果区给出反馈；打开类动作成功后启动器自动收起。</li>
           <li>插件命令未授权时，启动器会先展示「授权 XX」候选，授权成功后自动加载列表。</li>
         </ul>
-        <p>新插件接入这套结果列表不需要修改 Go 代码，详见<a href="dev.html#command-list">开发者文档 · 命令结果列表协议</a>。</p>
+        <p>新插件接入这套结果列表不需要修改 Kite 客户端，详见<a href="dev.html#command-list">开发者文档 · 命令结果列表协议</a>。</p>
 
         <h2 id="plugins">插件管理与权限</h2>
         <p>在启动器搜索 <code>插件</code> 或 <code>plugin</code> 进入插件管理页。插件存放在用户目录 <code>%APPDATA%\kite\plugins\&lt;id&gt;\</code>，与主程序分离；新增、修改、删除插件目录或文件后约 350ms 自动热加载，<strong>无需重启 Kite</strong>。</p>
@@ -160,7 +160,7 @@
           <li><strong>授权并打开 / 重新授权</strong>：声明了权限的插件首次打开（或权限清单变化）会先弹出独立授权窗口，逐项说明每个权限的用途；拒绝记为「已拒绝」，未获授权的插件调用任何接口都返回 403。</li>
           <li><strong>设置 / 禁用 / 卸载</strong>：设置弹窗由 <code>plugin.json</code> 的 <code>settings[]</code> 自动渲染；禁用后插件从启动器隐藏、已开窗口关闭，但数据保留。</li>
           <li><strong>恢复出厂插件</strong>：重新覆盖安装随包提供的六款插件；主动卸载过的插件不会在升级时自动装回。</li>
-          <li><strong>本地开发绑定</strong>：把某个插件 id 指向本机源码目录（含 <code>plugin.json</code>），保存后即热加载，绑定期间不会被市场版本覆盖。</li>
+          <li><strong>本地开发绑定</strong>：把某个插件 id 指向本机插件目录（含 <code>plugin.json</code>），保存后即热加载，绑定期间不会被市场版本覆盖。</li>
           <li><strong>从本地 zip 安装</strong>：由你主动选择，不强制签名；安装后同样需要权限授权。</li>
         </ul>
         <div class="callout">
@@ -184,7 +184,7 @@
         <p>想发布自己的插件？请阅读<a href="dev.html#publish">开发者文档 · 打包与发布到市场</a>，或直接浏览<a href="market.html">插件应用市场页</a>。</p>
         <div class="callout">
           <svg class="co-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8h.01M11 12h1v4h1" /></svg>
-          <p><strong>官方插件市场与账号体系：</strong>官网后端（<code>cmd/site</code>）提供账号注册 / 登录、安装包上传下载与插件发布审核。普通用户在「账号中心」上传插件 zip 后进入待审核队列，管理员审核通过后才会签名并公开到市场；打包格式见<a href="packaging.html">插件打包规范</a>。</p>
+          <p><strong>官方插件市场与账号体系：</strong>Kite 官网提供账号注册 / 登录、安装包下载与插件发布审核。普通用户在「账号中心」上传插件 zip 后进入待审核队列，管理员审核通过后才会签名并公开到市场；打包格式见<a href="packaging.html">插件打包规范</a>。</p>
         </div>
 
         <h2 id="notes">备忘录</h2>
@@ -267,7 +267,7 @@ JSON.stringify(this.tags, null, 2)</code></pre></div>
         <h2 id="gitlab">GitLab</h2>
         <ul class="bullets">
           <li>在 GitLab 插件页配置 <code>GitLab 地址</code>、<code>Client ID</code>、<code>Client Secret</code> 与授权范围（也可用环境变量 <code>KITE_GITLAB_BASE_URL</code>、<code>KITE_GITLAB_CLIENT_ID</code>、<code>KITE_GITLAB_CLIENT_SECRET</code>、<code>KITE_GITLAB_SCOPES</code> 覆盖）。</li>
-          <li>点击授权后通过浏览器完成 OAuth（PKCE + 回环回调）；令牌只保存在宿主并在到期前自动刷新，插件页面无法读取原始令牌。</li>
+          <li>点击授权后通过浏览器完成 OAuth（PKCE + 回环回调）；令牌只保存在 Kite 客户端并在到期前自动刷新，插件页面无法读取原始令牌。</li>
           <li>插件页可搜索项目与查看「我的最近项目」。</li>
           <li>启动器输入 <code>&gt;glb:关键词</code>：结果列表显示项目路径、简介、星标与地址，「打开」在浏览器打开项目，「复制地址」复制项目链接；未授权时先显示授权候选。</li>
         </ul>
@@ -301,13 +301,13 @@ JSON.stringify(this.tags, null, 2)</code></pre></div>
           <li><strong>外部 Everything HTTP</strong>：如果你已在 <code>config.json</code> 或设置页高级项中配置了外部 Everything HTTP 地址，会优先使用。</li>
           <li><strong>内置绿色版 Everything HTTP</strong>：本机回环通常 10ms 量级，覆盖全部本地固定磁盘。</li>
           <li><strong>es.exe</strong>：仅在内置 HTTP 不可用时回退（配置路径 → PATH → 内置 <code>es.exe</code>），单次限时 1.2 秒，避免默认实例无响应拖慢搜索。</li>
-          <li><strong>宿主最小索引</strong>：只遍历你在设置中配置的目录（最多 50,000 条），作为最后兜底。</li>
+          <li><strong>Kite 最小索引</strong>：只遍历你在设置中配置的目录（最多 50,000 条），作为最后兜底。</li>
         </ol>
         <p>怀疑搜索不生效时，到「设置 → 文件搜索」点「检测通道」查看四个通道的状态，再用「测试搜索」执行一次真实搜索——结果会标明命中的来源通道。</p>
 
         <h2 id="data">数据与隐私</h2>
         <ul class="bullets">
-          <li>数据目录默认是 <code>%APPDATA%\kite</code>：<code>config.json</code> 保存设置、已授权插件与快捷键；<code>kite.db</code> 保存后台任务、命令使用记录等宿主数据；<code>plugin-data\&lt;id&gt;\</code> 是每个插件的独立数据；<code>plugins\&lt;id&gt;\</code> 是插件代码；<code>everything\</code> 是内置 Everything。</li>
+          <li>数据目录默认是 <code>%APPDATA%\kite</code>：<code>config.json</code> 保存设置、已授权插件与快捷键；<code>kite.db</code> 保存后台任务、命令使用记录等 Kite 数据；<code>plugin-data\&lt;id&gt;\</code> 是每个插件的独立数据；<code>plugins\&lt;id&gt;\</code> 是插件代码；<code>everything\</code> 是内置 Everything。</li>
           <li>连接密码、SSH 私钥口令、TLS 私钥与模型 API Key 等敏感字段以密文写入配置：Windows 使用 DPAPI，其它环境回退 AES-256-GCM（<code>secret.key</code> 仅当前用户可读）。插件调用连接列表只看到 <code>hasPassword</code> / <code>hasKey</code>。</li>
           <li>设置环境变量 <code>KITE_DATA_DIR=&lt;目录&gt;</code> 可使用隔离的数据目录（便携模式、多实例或测试）；<code>KITE_EVERYTHING_BUNDLED=0</code> 可关闭内置 Everything；<code>KITE_KEEP_OPEN=1</code> 让启动器在调试时失焦不隐藏。</li>
           <li>备份很简单：退出 Kite 后复制整个数据目录即可；升级安装默认保留原有数据。</li>
@@ -334,7 +334,7 @@ JSON.stringify(this.tags, null, 2)</code></pre></div>
           </div>
           <div class="feature-item">
             <h4><span class="dot"></span>支持 macOS 或 Linux 吗？</h4>
-            <p>当前官网提供的安装包是 Windows 10 / 11 x64 版本；主程序用 Go 与 MyGo 编写，但其它平台的原生打包尚未提供。</p>
+            <p>当前官网提供的安装包是 Windows 10 / 11 x64 版本；客户端使用 Go 与 MyGo 构建，但其它平台的安装包尚未提供。</p>
           </div>
           <div class="feature-item">
             <h4><span class="dot"></span>备忘录数据存在哪里？</h4>
@@ -362,7 +362,7 @@ JSON.stringify(this.tags, null, 2)</code></pre></div>
               <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="url(#kiteLogo)" /><circle cx="24" cy="24" r="13" fill="none" stroke="#fff" stroke-width="7" /></svg>
               Kite <small>Windows</small>
             </a>
-            <p>为 Windows 打造的极速启动器与插件平台。纯 Go、无 cgo，使用 MyGo 构建；数据默认留在本机。</p>
+            <p>为 Windows 打造的极速启动器与插件平台。使用 Go 与 MyGo 构建；数据默认保留在本机。</p>
           </div>
           <div class="foot-col">
             <h4>产品</h4>
