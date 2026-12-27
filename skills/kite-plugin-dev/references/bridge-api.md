@@ -2,16 +2,16 @@
 
 ## 页面加载与 token
 
-插件窗口由宿主以独立来源加载：
+插件页面由 Kite 客户端以独立来源加载：
 
 ```
 http://127.0.0.1:<随机端口>/plugins/<id>/index.html#token=<plugin-token>
 ```
 
 - token 位于 `#` fragment，不发送给服务器、不出现在 Referer。
-- 所有 `/api/*` 请求必须带 `X-Kite-Token: <token>`（或使用宿主注入的 `window.kite`）。
+- 所有 `/api/*` 请求必须带 `X-Kite-Token: <token>`（或使用 Kite 注入的 `window.kite`）。
 - 每个插件独占 `127.0.0.1:<端口>` 来源，`localStorage` / `sessionStorage` / `IndexedDB` 与其他插件隔离。
-- 严格 CSP：脚本仅本地 `.js`（禁止内联脚本 / `onclick=` / `eval`）；禁止外链 CDN；不能直连外网，联网能力由宿主 API 提供。
+- 严格 CSP：脚本仅本地 `.js`（禁止内联脚本 / `onclick=` / `eval`）；禁止外链 CDN；不能直连外网，联网能力由 Kite API 提供。
 
 ```js
 const TOKEN =
@@ -32,7 +32,7 @@ async function api(path, body, method = body ? "POST" : "GET") {
 
 ## window.kite 桥接（真实插件窗口 / 隐藏调度窗口）
 
-`--serve` 模式的普通浏览器里没有 `window.kite`，此时使用 `api()`；真实 Kite 窗口中两种方式都可用。桥接按 `plugin.json` 的 `permissions` 裁剪，Go 侧仍会强制鉴权。
+`--serve` 模式的普通浏览器里没有 `window.kite`，此时使用 `api()`；真实 Kite 窗口中两种方式都可用。桥接按 `plugin.json` 的 `permissions` 裁剪，Kite 客户端接口仍会强制鉴权。
 
 ```js
 // 键值存储（JSON 值；单值 ≤ 1MB；key 不存在返回 null）
@@ -68,7 +68,7 @@ kite.showNotification({ title: "完成", body: "…" }); // 需要 notification
 kite.getClipboard();             // 需要 clipboard
 ```
 
-后台任务 `code`：字母数字开头，可含 `_ . : -`，≤ 64；触发规则 `cron`（5/6 字段）或 `interval`（毫秒 ≥ 50）或 `oneShot`（Unix 毫秒）三选一；`mode`：`host`（仅活跃窗口）/ `launch`（无活跃窗口时拉起隐藏页）/ `both`（默认）。
+后台任务 `code`：字母数字开头，可含 `_ . : -`，≤ 64；触发规则 `cron`（5/6 字段）或 `interval`（毫秒 ≥ 50）或 `oneShot`（Unix 毫秒）三选一；`mode`：`host`（仅活跃窗口）/ `launch`（无活跃窗口时在后台拉起页面执行）/ `both`（默认）。
 
 ## 常用 HTTP 接口
 
@@ -98,7 +98,7 @@ kite.getClipboard();             // 需要 clipboard
 ```js
 const { models, defaultId } = await api("/api/llm/models"); // 只暴露 id / 名称 / 模型名，不含 Key / Base URL
 const r = await api("/api/llm/chat", { modelId: defaultId, messages: [{ role: "user", content: "你好" }] });
-// 流式：SSE；见 docs/PLUGIN_DEV.md「调用宿主大模型」
+// 返回示例：{ content, model, profileId, profileName, usage? }
 ```
 
 ### 错误语义

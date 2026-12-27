@@ -20,11 +20,11 @@
 | `registryCommands` | 否 | `>` 命令：`{namespace,label,hint,keywords?,authService?,match?}`；需要 `commands` 权限。`namespace` 规则 `^[a-z0-9][a-z0-9._-]{0,31}$`。 |
 | `settings` | 否 | 管理页「设置」弹窗表单字段，见下。 |
 
-## permissions scope（宿主能力）
+## permissions scope（Kite 能力）
 
 | scope | 能做什么 |
 |---|---|
-| `storage` | 插件私有 SQLite：`window.kite.storage` / `kite.db` / `kite.dataFs` 与 `/api/storage/*` |
+| `storage` | 插件独立私有存储：`window.kite.storage` / `kite.db` / `kite.dataFs` 与 `/api/storage/*` |
 | `kv` | `/api/kv/*`（默认授予，可不声明；新插件建议改用 `storage`） |
 | `clipboard` | 读写系统剪贴板：`GET/POST /api/clipboard`、`kite.getClipboard()` |
 | `notification` | 系统通知：`POST /api/notification`、`kite.showNotification` |
@@ -33,11 +33,11 @@
 | `schedule` | 后台定时任务：`kite.requestSchedule` / `removeSchedule` / `onScheduleTrigger` |
 | `commands` | `>` 命令：`registryCommands`、`kite.registerCommand` / `onCommand` / `onCommandAction` |
 | `auth` | 第三方 OAuth 状态与流程：`/api/auth/status`、`kite.auth.*` |
-| `llm` | 调用宿主配置的大模型：`GET /api/llm/models`、`POST /api/llm/chat`（拿不到 Key / Base URL） |
+| `llm` | 调用 Kite 配置的大模型：`GET /api/llm/models`、`POST /api/llm/chat`（拿不到 Key / Base URL） |
 | `files` | `/api/files/test` 文件搜索通道自检 |
-| `mysql` / `redis` / `docker` / `gitlab` | 使用宿主提供的对应协议客户端 API（一般出厂插件才需要） |
+| `mysql` / `redis` / `docker` / `gitlab` | 使用 Kite 客户端提供的对应协议 API（一般出厂插件才需要） |
 
-> 宿主页面专属接口 `/api/plugins/*`、`/api/market/*`、`/api/appearance`、`/api/update/*` 对插件 token 一律 403。`/api/plugin/open-self` 与 `/api/plugin/settings` 不需要额外 scope，只对插件自身 token 开放。
+> 仅 Kite 内置页面可用的接口 `/api/plugins/*`、`/api/market/*`、`/api/appearance`、`/api/update/*` 对插件 token 一律 403。`/api/plugin/open-self` 与 `/api/plugin/settings` 不需要额外 scope，只对插件自身 token 开放。
 
 ## settings[] 字段
 
@@ -55,7 +55,7 @@
 支持 `type`：`string`、`text`（多行）、`number`、`boolean`、`select`（`options: [{label, value}]`）、`password`。
 
 - `key` 在插件内唯一；`default` 用于未保存时的有效值。
-- `password` 值经 DPAPI / AES-256-GCM 加密保存；`GET /api/plugin/settings` 返回 `secretsSet` 而不回显；`POST` 时留空表示保持原值。
+- `password` 值以密文保存；`GET /api/plugin/settings` 返回 `secretsSet` 而不回显；`POST` 时留空表示保持原值。
 - 读取 / 保存：
   ```js
   const { settings } = await api("/api/plugin/settings");
