@@ -1769,3 +1769,26 @@ body.home .site-head .auth-btn:hover { color: #fff; background: rgba(255, 255, 2
 .prose a.btn-primary { color: #fff; font-weight: 600; }
 .prose a.btn-primary:hover { color: #fff; }
 .prose a.btn-ghost { color: var(--text-2); font-weight: 600; }
+
+/* ---------- 顶栏账号区固定在整页最右侧，居中容器内容保持不动 ---------- */
+.site-head .head-auth {
+  position: absolute;
+  top: 0;
+  right: 24px;
+  height: 68px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  z-index: 2;
+}
+.site-head .head-auth:empty { display: none; }
+@media (max-width: 1400px) and (min-width: 901px) {
+  .site-head { padding-left: 150px; padding-right: 150px; }
+}
+@media (max-width: 900px) {
+  .site-head .head-auth { right: 12px; }
+  .site-head .head-in { padding-right: 96px; }
+}
+@media (max-width: 680px) {
+  .site-head .head-auth { height: 64px; }
+}
