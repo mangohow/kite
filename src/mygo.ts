@@ -24,6 +24,8 @@ export interface Command {
 
 /** Launcher 的导出方法会被 mygo generate 变成前端的类型化函数。 */
 export const Launcher = {
+  /** AddQuickLaunch 把系统已安装应用添加到快捷启动（同一应用不会重复添加）。 */
+  addQuickLaunch: bind<[string], string>("Launcher.AddQuickLaunch", (appID: string) => [appID]),
   /** Appearance 返回启动器外观设置（不透明度、壁纸与自定义壁纸 data URL），供前端初始化时读取。 */
   appearance: bind<[], string>("Launcher.Appearance", () => []),
   /** CheckUpdate 供启动器前端（可选）直接检查更新。 */
@@ -32,8 +34,16 @@ export const Launcher = {
   executeCommand: bind<[string, string], string>("Launcher.ExecuteCommand", (namespace: string, query: string) => [namespace, query]),
   /** Hide 让前端可以在按 Esc 时收起窗口。 */
   hide: bind<[], boolean>("Launcher.Hide", () => []),
+  /** InstalledApps 返回可添加到快捷启动的系统已安装应用（ID 与名称，不含图标以减小载荷）。 */
+  installedApps: bind<[], string>("Launcher.InstalledApps", () => []),
   /** ListCommand 加载命令在某关键词下的结果列表（JSON），供启动器下拉列表渲染。 */
   listCommand: bind<[string, string], string>("Launcher.ListCommand", (namespace: string, query: string) => [namespace, query]),
+  /** PickQuickLaunchProgram 通过系统文件对话框选择一个可执行文件并加入快捷启动。 */
+  pickQuickLaunchProgram: bind<[], string>("Launcher.PickQuickLaunchProgram", () => []),
+  /** QuickLaunches 返回当前快捷启动条目列表。 */
+  quickLaunches: bind<[], string>("Launcher.QuickLaunches", () => []),
+  /** RemoveQuickLaunch 移除一个快捷启动条目。 */
+  removeQuickLaunch: bind<[string], string>("Launcher.RemoveQuickLaunch", (id: string) => [id]),
   /** Resolve 解析命令输入并返回补全候选 / 模式（JSON 字符串）。 */
   resolve: bind<[string], string>("Launcher.Resolve", (raw: string) => [raw]),
   /** Run 执行一条命令。任何意外 panic 都转成错误结果返回给界面，避免拖垮主进程。 */

@@ -154,10 +154,12 @@ type AppConfig struct {
 	// FileSearchRoots 是宿主自建最小文件索引的搜索根目录（Everything/es 不可用时的降级）。
 	FileSearchRoots []string `json:"fileSearchRoots,omitempty"`
 	// Agent 全局配置（对所有插件生效）：上下文窗口（tokens）、压缩触发比例（%）、单次运行最大步数、工具结果最大字符数。
-	AgentContextWindow       int `json:"agentContextWindow,omitempty"`
-	AgentCompressAt          int `json:"agentCompressAt,omitempty"`
-	AgentMaxSteps            int `json:"agentMaxSteps,omitempty"`
-	AgentMaxToolResultChars  int `json:"agentMaxToolResultChars,omitempty"`
+	AgentContextWindow      int `json:"agentContextWindow,omitempty"`
+	AgentCompressAt         int `json:"agentCompressAt,omitempty"`
+	AgentMaxSteps           int `json:"agentMaxSteps,omitempty"`
+	AgentMaxToolResultChars int `json:"agentMaxToolResultChars,omitempty"`
+	// QuickLaunches 是启动器「快捷启动」列表：已安装应用或可执行文件的快捷入口。
+	QuickLaunches []QuickLaunchEntry `json:"quickLaunches,omitempty"`
 }
 
 var (

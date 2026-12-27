@@ -11,6 +11,16 @@ const result = document.querySelector<HTMLPreElement>("#result")!;
 const hotkey = document.querySelector<HTMLDivElement>("#hotkey")!;
 const bgLayer = document.querySelector<HTMLDivElement>("#kite-bg")!;
 const cmdPanel = document.querySelector<HTMLDivElement>("#cmdPanel")!;
+const qlModal = document.querySelector<HTMLDivElement>("#qlModal")!;
+const qlSearch = document.querySelector<HTMLInputElement>("#qlSearch")!;
+const qlClose = document.querySelector<HTMLButtonElement>("#qlClose")!;
+const qlPick = document.querySelector<HTMLButtonElement>("#qlPick")!;
+const qlAddedWrap = document.querySelector<HTMLDivElement>("#qlAddedWrap")!;
+const qlAdded = document.querySelector<HTMLDivElement>("#qlAdded")!;
+const qlAddedCount = document.querySelector<HTMLSpanElement>("#qlAddedCount")!;
+const qlApps = document.querySelector<HTMLDivElement>("#qlApps")!;
+const qlAppsCount = document.querySelector<HTMLSpanElement>("#qlAppsCount")!;
+const qlMsg = document.querySelector<HTMLDivElement>("#qlMsg")!;
 
 type CmdCandidate = {
   namespace: string;
@@ -210,6 +220,10 @@ const ICONS: Record<string, string> = {
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M7.5 15.5h9"/></svg>',
   delete:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.8 7l.8 12.2a1.5 1.5 0 0 0 1.5 1.3h5.8a1.5 1.5 0 0 0 1.5-1.3L17.2 7"/><path d="M10 11v5.5M14 11v5.5"/></svg>',
+  plus:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>',
+  bookmark:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4.5h11a1 1 0 0 1 1 1V20l-6.5-4-6.5 4V5.5a1 1 0 0 1 1-1z"/></svg>',
 };
 
 // 初始化静态界面翻译
@@ -262,9 +276,11 @@ function paintHome() {
   home.hidden = false;
   resultsWrap.hidden = true;
   const indexed: Indexed[] = commands.map((c, i) => ({ c, i }));
+  const quick = indexed.filter((x) => x.c.kind === "quick" || x.c.kind === "quickAdd");
   const frequent = indexed.filter((x) => x.c.kind === "frequent");
   const pinned = indexed.filter((x) => x.c.kind === "pinned");
-  const tools = indexed.filter((x) => x.c.kind !== "frequent" && x.c.kind !== "pinned");
+  const tools = indexed.filter((x) => !["quick", "quickAdd", "frequent", "pinned"].includes(x.c.kind));
+  fillSection("secQuick", "tilesQuick", quick);
   fillSection("secFrequent", "tilesFrequent", frequent);
   fillSection("secPinned", "tilesPinned", pinned);
   fillSection("secTools", "tilesTools", tools);
@@ -306,6 +322,9 @@ const KIND_LABEL: Record<string, string> = {
   plugin: "插件",
   app: "本机应用",
   web: "网页",
+  quick: "快捷启动",
+  quickAdd: "快捷启动",
+  bookmark: "Chrome 书签",
 };
 
 function activeRoot(): HTMLElement {
@@ -389,9 +408,177 @@ async function refresh(q: string) {
 }
 
 async function run(id: string) {
+  if (id === "quick" || id === "quick:add") {
+    openQuickModal();
+    return;
+  }
   result.hidden = false;
   result.textContent = await Launcher.run(id);
 }
+
+/* ---------- 快捷启动：添加快捷面板 ---------- */
+type QuickLaunchEntryView = { id: string; name: string; kind: string; appId?: string; path?: string };
+type InstalledAppOption = { id: string; name: string };
+type QuickLaunchPayload = { ok?: boolean; error?: string; cancelled?: boolean; duplicate?: boolean; entries?: QuickLaunchEntryView[] };
+
+let qlEntries: QuickLaunchEntryView[] = [];
+let qlAppOptions: InstalledAppOption[] = [];
+let qlBusy = false;
+
+function qlSetMsg(text: string) {
+  qlMsg.hidden = text === "";
+  qlMsg.textContent = text;
+}
+
+function qlEntryAdded(kind: string, id: string): boolean {
+  return qlEntries.some((e) => (kind === "app" ? e.kind === "app" && e.appId === id : e.kind === "exe" && (e.path || "").toLowerCase() === id.toLowerCase()));
+}
+
+function renderQuickModal() {
+  const addedHtml = qlEntries
+    .map(
+      (e) => `<div class="ql-row">
+        <span class="ql-ic">${e.kind === "exe" ? QL_ICON_EXE : QL_ICON_APP}</span>
+        <span class="ql-tx"><b>${esc(e.name)}</b><small>${esc(e.kind === "exe" ? e.path || "" : t("已安装应用"))}</small></span>
+        <button type="button" class="ql-btn danger" data-remove="${esc(e.id)}" data-i18n="移除">${esc(t("移除"))}</button>
+      </div>`,
+    )
+    .join("");
+  qlAdded.innerHTML = addedHtml || `<div class="ql-empty">${esc(t("还没有添加快捷启动"))}</div>`;
+  qlAddedWrap.hidden = qlEntries.length === 0;
+  qlAddedCount.textContent = qlEntries.length ? String(qlEntries.length) : "";
+
+  const f = qlSearch.value.trim().toLowerCase();
+  const filtered = qlAppOptions.filter((a) => !f || a.name.toLowerCase().includes(f) || a.id.toLowerCase().includes(f));
+  const shown = filtered.slice(0, 300);
+  qlAppsCount.textContent = filtered.length > shown.length ? `${shown.length} / ${filtered.length}` : String(filtered.length);
+  qlApps.innerHTML = shown.length
+    ? shown
+        .map((a) => {
+          const added = qlEntryAdded("app", a.id);
+          return `<div class="ql-row${added ? " is-added" : ""}">
+            <span class="ql-ic">${QL_ICON_APP}</span>
+            <span class="ql-tx"><b>${esc(a.name)}</b><small>${esc(a.id)}</small></span>
+            ${
+              added
+                ? `<span class="ql-added-tx">${esc(t("已添加"))}</span>`
+                : `<button type="button" class="ql-btn primary" data-add="${esc(a.id)}" data-i18n="添加">${esc(t("添加"))}</button>`
+            }
+          </div>`;
+        })
+        .join("")
+    : `<div class="ql-empty">${esc(f ? t("没有匹配的已安装程序") : t("没有读取到已安装的程序，可使用「从可执行文件添加…」"))}</div>`;
+}
+
+async function openQuickModal() {
+  qlModal.hidden = false;
+  qlBusy = false;
+  qlSearch.value = "";
+  qlSetMsg("");
+  qlEntries = [];
+  qlAppOptions = [];
+  renderQuickModal();
+  try {
+    const [appsRaw, entriesRaw] = await Promise.all([Launcher.installedApps(), Launcher.quickLaunches()]);
+    qlAppOptions = ((JSON.parse(appsRaw) as { apps?: InstalledAppOption[] }).apps || []).slice();
+    qlEntries = ((JSON.parse(entriesRaw) as { entries?: QuickLaunchEntryView[] }).entries || []).slice();
+    renderQuickModal();
+    qlSearch.focus();
+  } catch (e) {
+    qlSetMsg(t("读取已安装程序失败：{0}", String(e)));
+  }
+}
+
+function closeQuickModal() {
+  qlModal.hidden = true;
+  qlSetMsg("");
+  input.focus();
+}
+
+async function quickModalAdd(appId: string) {
+  if (qlBusy) return;
+  qlBusy = true;
+  qlSetMsg("");
+  try {
+    const out = JSON.parse(await Launcher.addQuickLaunch(appId)) as QuickLaunchPayload;
+    if (out.entries) qlEntries = out.entries;
+    if (out.error) qlSetMsg(out.error);
+    renderQuickModal();
+    if (out.ok) void refresh(input.value);
+  } catch (e) {
+    qlSetMsg(t("添加失败：{0}", String(e)));
+  } finally {
+    qlBusy = false;
+  }
+}
+
+async function quickModalRemove(id: string) {
+  if (qlBusy) return;
+  qlBusy = true;
+  qlSetMsg("");
+  try {
+    const out = JSON.parse(await Launcher.removeQuickLaunch(id)) as QuickLaunchPayload;
+    if (out.entries) qlEntries = out.entries;
+    if (out.error) qlSetMsg(out.error);
+    renderQuickModal();
+    if (out.ok) void refresh(input.value);
+  } catch (e) {
+    qlSetMsg(t("移除失败：{0}", String(e)));
+  } finally {
+    qlBusy = false;
+  }
+}
+
+async function quickModalPickFile() {
+  if (qlBusy) return;
+  qlBusy = true;
+  qlSetMsg("");
+  try {
+    const out = JSON.parse(await Launcher.pickQuickLaunchProgram()) as QuickLaunchPayload;
+    if (out.entries) qlEntries = out.entries;
+    if (out.error) qlSetMsg(out.error);
+    else if (out.duplicate) qlSetMsg(t("该程序已在快捷启动中"));
+    else if (!out.cancelled) qlSetMsg(out.ok ? t("已添加快捷启动") : "");
+    renderQuickModal();
+    if (out.ok) void refresh(input.value);
+  } catch (e) {
+    qlSetMsg(t("添加失败：{0}", String(e)));
+  } finally {
+    qlBusy = false;
+  }
+}
+
+const QL_ICON_APP =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>';
+const QL_ICON_EXE =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M7.5 10l3 2.5-3 2.5M12.5 15h4"/></svg>';
+
+qlClose.addEventListener("click", closeQuickModal);
+qlModal.addEventListener("click", (e) => {
+  if (e.target === qlModal) closeQuickModal();
+});
+qlSearch.addEventListener("input", renderQuickModal);
+qlPick.addEventListener("click", () => void quickModalPickFile());
+qlAdded.addEventListener("click", (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLElement>("[data-remove]");
+  if (btn) void quickModalRemove(btn.dataset.remove || "");
+});
+qlApps.addEventListener("click", (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLElement>("[data-add]");
+  if (btn) void quickModalAdd(btn.dataset.add || "");
+});
+window.addEventListener(
+  "keydown",
+  (e) => {
+    if (qlModal.hidden) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeQuickModal();
+    }
+  },
+  true,
+);
 
 /* ---------- 命令模式补全下拉（design.md §3） ---------- */
 
@@ -775,7 +962,7 @@ home.addEventListener("contextmenu", (e) => {
   if (!tile) return;
   e.preventDefault();
   const c = commands[Number(tile.dataset.i)];
-  if (!c) return;
+  if (!c || c.kind === "quickAdd") return;
   void Launcher.togglePin(c.id).then(() => refresh(input.value));
 });
 
@@ -911,6 +1098,7 @@ input.addEventListener("keydown", (e) => {
 });
 
 events.shown.on(() => {
+  if (!qlModal.hidden) closeQuickModal();
   if (refreshTimer !== undefined) {
     clearTimeout(refreshTimer);
     refreshTimer = undefined;

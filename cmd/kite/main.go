@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -69,25 +68,12 @@ var builtins = []Command{
 	{ID: "plugins", Title: "插件管理", Subtitle: "安装 · 卸载 · 更新 · 插件市场", Keyword: "plugin plugins 插件 市场 market", Kind: "cmd", Icon: "puzzle"},
 	{ID: "settings", Title: "设置", Subtitle: "全局快捷键 · 启动器偏好", Keyword: "settings setting 设置 偏好 快捷键 shortcut hotkey", Kind: "cmd", Icon: "settings"},
 	{ID: "llm", Title: "大模型", Subtitle: "管理多个大模型 · 供插件调用", Keyword: "llm ai 大模型 模型 model 智能 对话 设置", Kind: "cmd", Icon: "llm"},
+	{ID: "quick", Title: "快捷启动", Subtitle: "把常用程序添加到启动器首页", Keyword: "quick 快捷启动 添加 程序 应用 app 快捷方式", Kind: "cmd", Icon: "plus"},
 }
 
 // appIconData 返回应用的真实图标（PNG data URL），按应用 id 缓存。
 func appIconData(a mygo.InstalledApp) string {
-	iconCacheMu.Lock()
-	if v, ok := iconCache[a.ID]; ok {
-		iconCacheMu.Unlock()
-		return v
-	}
-	iconCacheMu.Unlock()
-
-	u := ""
-	if png, err := mygo.Shell.FileIcon(a.Path, 64); err == nil && len(png) > 0 {
-		u = "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
-	}
-	iconCacheMu.Lock()
-	iconCache[a.ID] = u
-	iconCacheMu.Unlock()
-	return u
+	return cachedFileIconData(a.ID, a.Path)
 }
 
 var (
@@ -136,7 +122,7 @@ func toAppEntry(a mygo.InstalledApp) appEntry {
 
 // loadApps 在后台列出本机已安装的应用，供搜索使用。
 func loadApps() {
-	list, err := mygo.Shell.InstalledApps()
+	list, err := shellInstalledAppsFunc()
 	if err != nil {
 		log.Printf("kite: list installed apps: %v", err)
 		return
@@ -325,6 +311,24 @@ func resolveCommandByID(id string) (Command, bool) {
 	if id == "" {
 		return Command{}, false
 	}
+	if strings.HasPrefix(id, "quick:") {
+		eid := strings.TrimPrefix(id, "quick:")
+		if eid == "add" {
+			return Command{}, false
+		}
+		if e, ok := findQuickLaunchEntry(eid); ok {
+			return quickLaunchCommand(e), true
+		}
+		return Command{}, false
+	}
+	if strings.HasPrefix(id, "bookmark:") {
+		raw, ok := decodeChromeBookmarkID(id)
+		if !ok || !isWebBookmarkURL(raw) {
+			return Command{}, false
+		}
+		b, _ := findChromeBookmarkByID(id)
+		return chromeBookmarkCommand(b), true
+	}
 	if strings.HasPrefix(id, "plugin:") {
 		for _, c := range pluginCommands() {
 			if c.ID == id {
@@ -425,6 +429,7 @@ func (Launcher) Search(query string) []Command {
 		out = append(out, pinnedCommands()...)
 		out = append(out, builtins...)
 		out = append(out, pluginCommands()...)
+		out = append(out, quickLaunchCommands()...)
 		return out
 	}
 
@@ -449,6 +454,9 @@ func (Launcher) Search(query string) []Command {
 			out = append(out, c)
 		}
 	}
+	// 快捷启动条目优先于普通已安装应用；同名应用结果在下面去重。
+	out = append(out, quickLaunchSearch(q, 8)...)
+	quickApps := quickLaunchAppIDs()
 
 	type matched struct {
 		e     appEntry
@@ -457,6 +465,9 @@ func (Launcher) Search(query string) []Command {
 	appsMu.RLock()
 	var ms []matched
 	for _, e := range apps {
+		if quickApps[e.app.ID] {
+			continue
+		}
 		if appMatches(e, q) {
 			ms = append(ms, matched{e, appScore(e.app.ID)})
 		}
@@ -483,6 +494,9 @@ func (Launcher) Search(query string) []Command {
 		})
 	}
 
+	// Chrome 书签搜索（按标题 / URL 匹配）
+	out = append(out, searchChromeBookmarks(q, chromeBookmarkSearchLimit)...)
+
 	// 网页搜索兜底
 	out = append(out, Command{
 		ID:       "web:" + raw,
@@ -506,6 +520,16 @@ func (Launcher) Run(id string) (out string) {
 }
 
 func runCommand(id string) string {
+	if strings.HasPrefix(id, "quick:") {
+		eid := strings.TrimPrefix(id, "quick:")
+		if eid == "add" {
+			return "请在启动器页面点击「添加快捷启动」打开选择面板"
+		}
+		return launchQuickLaunch(eid)
+	}
+	if strings.HasPrefix(id, "bookmark:") {
+		return openChromeBookmark(id)
+	}
 	if strings.HasPrefix(id, "web:") {
 		q := strings.TrimPrefix(id, "web:")
 		if launcherWindow != nil {
@@ -567,6 +591,8 @@ func runCommand(id string) string {
 			launcherWindow.Hide()
 		}
 		return "已打开大模型设置"
+	case "quick":
+		return "请在启动器首页点击「添加快捷启动」选择程序"
 	case "time":
 		return time.Now().Format("2006-01-02 15:04:05")
 	case "about":
@@ -595,7 +621,7 @@ func launchApp(id string) string {
 	if launcherWindow != nil {
 		launcherWindow.Hide()
 	}
-	if err := mygo.Shell.LaunchApp(found.app); err != nil {
+	if err := quickLaunchLaunchAppFunc(found.app); err != nil {
 		return "启动失败: " + err.Error()
 	}
 	recordAppUse(id)
@@ -650,6 +676,7 @@ func showLauncher() {
 	log.Printf("kite: show on display %s", d.Label)
 	_ = Shown.Emit(launcherWindow, true)
 	go loadApps()
+	go loadChromeBookmarks(false)
 }
 
 // openLauncherFromTray 是托盘图标左键单击 / 双击的入口：

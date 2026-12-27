@@ -24,6 +24,10 @@
       <div id="cmdPanel" class="cmd-panel" hidden></div>
 
       <main class="home" id="home">
+        <section class="home-sec" id="secQuick" hidden>
+          <div class="sec-head"><h3 data-i18n="快捷启动">快捷启动</h3><span class="sec-tip" data-i18n="添加常用程序，一键启动">添加常用程序，一键启动</span></div>
+          <div class="tiles" id="tilesQuick"></div>
+        </section>
         <section class="home-sec" id="secFrequent" hidden>
           <div class="sec-head"><h3 data-i18n="常用">常用</h3></div>
           <div class="tiles" id="tilesFrequent"></div>
@@ -51,6 +55,26 @@
       </main>
 
       <pre id="result" class="result" hidden></pre>
+
+      <div id="qlModal" class="ql-mask" hidden>
+        <div class="ql-box" role="dialog" aria-modal="true" aria-label="添加快捷启动">
+          <div class="ql-head">
+            <b data-i18n="添加快捷启动">添加快捷启动</b>
+            <button id="qlClose" class="ql-x" type="button" aria-label="关闭" title="关闭">×</button>
+          </div>
+          <div class="ql-tools">
+            <input id="qlSearch" type="text" autocomplete="off" spellcheck="false" placeholder="搜索已安装的程序…" data-i18n-ph="搜索已安装的程序…" />
+            <button id="qlPick" class="ql-btn" type="button" data-i18n="从可执行文件添加…">从可执行文件添加…</button>
+          </div>
+          <div class="ql-sec" id="qlAddedWrap" hidden>
+            <div class="ql-sec-title"><span data-i18n="已添加快捷启动">已添加快捷启动</span><span class="ql-count" id="qlAddedCount"></span></div>
+            <div id="qlAdded" class="ql-list"></div>
+          </div>
+          <div class="ql-sec-title"><span data-i18n="已安装的程序">已安装的程序</span><span class="ql-count" id="qlAppsCount"></span></div>
+          <div id="qlApps" class="ql-list"></div>
+          <div id="qlMsg" class="ql-msg" hidden></div>
+        </div>
+      </div>
 
       <footer class="footer">
         <div class="hints">

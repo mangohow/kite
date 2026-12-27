@@ -238,6 +238,8 @@ kbd {
 .ic-calc { background: linear-gradient(135deg, #0ea5e9, #22c55e); }
 .ic-globe { background: linear-gradient(135deg, #0ea5e9, #6366f1); }
 .ic-docker { background: linear-gradient(135deg, #0ea5e9, #2563eb); }
+.ic-plus { background: linear-gradient(135deg, #10b981, #22c55e); }
+.ic-bookmark { background: linear-gradient(135deg, #f59e0b, #f97316); }
 
 /* ============ 搜索结果列表 ============ */
 .results-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 6px 8px 0; }
@@ -711,3 +713,89 @@ kbd {
 #kite-bg[data-wp] ~ #app .cmd-btn.primary { background: rgba(163, 183, 255, 0.24); border-color: rgba(163, 183, 255, 0.5); color: #fff; }
 #kite-bg[data-wp] ~ #app .cmd-legacy { background: rgba(12, 18, 30, 0.72); border-color: rgba(255, 255, 255, 0.18); color: #f1f5fb; }
 #kite-bg[data-wp] ~ #app .cmd-count { color: rgba(255, 255, 255, 0.62); }
+
+/* ============ 快捷启动选择面板 ============ */
+.ql-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 22px;
+  background: rgba(8, 12, 22, 0.42);
+  backdrop-filter: blur(6px);
+  animation: rise 0.14s ease both;
+}
+.ql-box {
+  width: min(560px, 100%);
+  max-height: min(440px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--card, #fff);
+  color: var(--fg, #14161c);
+  border: 1px solid var(--border-strong, rgba(15, 23, 42, 0.14));
+  box-shadow: 0 22px 60px rgba(8, 12, 22, 0.34);
+}
+.ql-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ql-head b { font-size: 14px; font-weight: 650; }
+.ql-x {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted, #6f7787);
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ql-x:hover { background: var(--hover, #eceef3); color: var(--fg, #14161c); }
+.ql-tools { display: flex; gap: 8px; align-items: center; }
+#qlSearch {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border, rgba(15, 23, 42, 0.08));
+  background: var(--bg, #f7f8fb);
+  color: var(--fg, #14161c);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+#qlSearch:focus { border-color: var(--accent, #4f6bfe); }
+.ql-btn {
+  flex: none;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong, rgba(15, 23, 42, 0.14));
+  background: var(--card, #fff);
+  color: var(--fg, #14161c);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ql-btn:hover { background: var(--hover, #eceef3); }
+.ql-btn.primary { border-color: transparent; background: linear-gradient(135deg, var(--accent, #4f6bfe), var(--accent-2, #7c5cff)); color: #fff; }
+.ql-btn.danger { color: #dc2626; }
+.ql-tools .ql-btn { height: 34px; }
+.ql-sec-title { display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 600; color: var(--muted, #6f7787); margin-top: 2px; }
+.ql-count { margin-left: auto; font-weight: 400; color: var(--muted, #6f7787); }
+.ql-list { flex: 1; min-height: 60px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding-right: 2px; }
+.ql-row { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 9px; }
+.ql-row:hover { background: var(--hover, #eceef3); }
+.ql-row.is-added { opacity: 0.72; }
+.ql-ic { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 8px; background: var(--hover, #eceef3); color: var(--muted, #6f7787); }
+.ql-ic svg { width: 15px; height: 15px; }
+.ql-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ql-tx b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ql-tx small { font-size: 11px; color: var(--muted, #6f7787); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ql-added-tx { font-size: 11.5px; color: var(--muted, #6f7787); padding-right: 6px; }
+.ql-empty { padding: 14px 8px; font-size: 12px; color: var(--muted, #6f7787); text-align: center; }
+.ql-msg { font-size: 12px; color: #b45309; padding: 2px 4px; }
