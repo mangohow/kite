@@ -58,6 +58,7 @@ func runtimeBridgeJS() string {
       if (opts.timeoutMs !== undefined) meta.timeoutMs = opts.timeoutMs;
       if (opts.maxRedirects !== undefined) meta.maxRedirects = opts.maxRedirects;
       if (opts.insecureSkipVerify) meta.insecureSkipVerify = true;
+      if (opts.auth) meta.auth = String(opts.auth);
       let body = opts.body;
       if (body && typeof Blob !== "undefined" && body instanceof Blob) body = await body.arrayBuffer();
       if (typeof body === "string") body = encoder.encode(body);
@@ -72,7 +73,7 @@ func runtimeBridgeJS() string {
       opts = opts || {};
       const headers = opts.headers || {};
       const body = {
-        url: String(url), method: opts.method || "GET", headers: headers,
+        url: String(url), method: opts.method || "GET", headers: headers, auth: opts.auth,
         timeoutMs: opts.timeoutMs !== undefined ? opts.timeoutMs : opts.timeout,
         maxRedirects: opts.maxRedirects, insecureSkipVerify: !!opts.insecureSkipVerify,
         maxBytes: opts.maxBytes,
@@ -88,7 +89,7 @@ func runtimeBridgeJS() string {
       if (!hasScope("http")) return denied("http");
       opts = opts || {};
       return await request("/api/http/download", { method: "POST", body: {
-        url: String(url), dest: String(dest || ""), method: opts.method || "GET", headers: opts.headers || {},
+        url: String(url), dest: String(dest || ""), method: opts.method || "GET", headers: opts.headers || {}, auth: opts.auth,
         timeoutMs: opts.timeoutMs !== undefined ? opts.timeoutMs : opts.timeout,
         maxBytes: opts.maxBytes, maxRedirects: opts.maxRedirects, insecureSkipVerify: !!opts.insecureSkipVerify,
       } });
@@ -589,9 +590,245 @@ func runtimeBridgeJS() string {
     },
   };
 
+  /* ---------- 加密凭据库（secrets） ---------- */
+  const secrets = {
+    list: async function () {
+      if (!hasScope("secrets")) return denied("secrets");
+      const r = await request("/api/secrets/list");
+      return (r && r.keys) || [];
+    },
+    get: async function (key) {
+      if (!hasScope("secrets")) return denied("secrets");
+      const r = await request("/api/secrets/get", { method: "POST", body: { key: String(key) } });
+      return r ? r.value : "";
+    },
+    set: async function (key, value) {
+      if (!hasScope("secrets")) return denied("secrets");
+      return await request("/api/secrets/set", { method: "POST", body: { key: String(key), value: String(value) } });
+    },
+    remove: async function (key) {
+      if (!hasScope("secrets")) return denied("secrets");
+      return await request("/api/secrets/remove", { method: "POST", body: { key: String(key) } });
+    },
+    has: async function (key) {
+      const keys = await secrets.list();
+      return keys.some(function (k) { return k && k.key === key; });
+    },
+  };
+
+  /* ---------- 授权目录读写（filesystem） ---------- */
+  const fs = {
+    pick: async function (opts) {
+      if (!hasScope("filesystem")) return denied("filesystem");
+      opts = opts || {};
+      const r = await request("/api/fs/pick", { method: "POST", body: {
+        mode: opts.mode || "file", access: opts.access || "read", title: opts.title || "",
+        multiple: !!opts.multiple, defaultPath: opts.defaultPath || "",
+      } });
+      return (r && r.grants) || [];
+    },
+    grants: async function () {
+      if (!hasScope("filesystem")) return denied("filesystem");
+      const r = await request("/api/fs/grants");
+      return (r && r.grants) || [];
+    },
+    revoke: async function (grantId) {
+      if (!hasScope("filesystem")) return denied("filesystem");
+      return await request("/api/fs/revoke", { method: "POST", body: { grantId: String(grantId) } });
+    },
+    list: async function (grantId, path, opts) {
+      if (!hasScope("filesystem")) return denied("filesystem");
+      opts = opts || {};
+      const r = await request("/api/fs/list", { method: "POST", body: {
+        grantId: String(grantId), path: path || "", recursive: !!opts.recursive, maxEntries: opts.maxEntries,
+      } });
+      const entries = (r && r.entries) || [];
+      try { entries.truncated = !!(r && r.truncated); } catch (_) {}
+      return entries;
+    },
+    stat: async function (grantId, path) {
+      if (!hasScope("filesystem")) return denied("filesystem");
+      const r = await request("/api/fs/stat", { method: "POST", body: { grantId: String(grantId), path: path || "" } });
+      return r && r.entry;
+    },
+    readText: async function (grantId, path, opts) {
+      if (!hasScope("filesystem")) return denied("filesystem");
+      opts = opts || {};
+      const r = await request("/api/fs/read", { method: "POST", body: {
+        grantId: String(grantId), path: path || "", binary: false, maxBytes: opts.maxBytes,
+      } });
+      if (r && r.encoding === "utf8") return r.text || "";
+      return decodeText(b64ToBytes((r && r.base64) || ""));
+    },
+    readBytes: async function (grantId, path, opts) {
+      if (!hasScope("filesystem")) return denied("filesystem");
+      opts = opts || {};
+      const r = await request("/api/fs/read", { method: "POST", body: {
+        grantId: String(grantId), path: path || "", binary: true, maxBytes: opts.maxBytes,
+      } });
+      return b64ToBytes((r && r.base64) || "");
+    },
+    writeText: async function (grantId, path, text, opts) {
+      if (!hasScope("filesystem")) return denied("filesystem");
+      opts = opts || {};
+      const body = { grantId: String(grantId), path: path || "", text: String(text), append: !!opts.append };
+      if (opts.createDirs !== undefined) body.createDirs = !!opts.createDirs;
+      return await request("/api/fs/write", { method: "POST", body: body });
+    },
+    writeBytes: async function (grantId, path, data, opts) {
+      if (!hasScope("filesystem")) return denied("filesystem");
+      opts = opts || {};
+      const body = { grantId: String(grantId), path: path || "", contentBase64: b64FromBytes(toBytes(data)), append: !!opts.append };
+      if (opts.createDirs !== undefined) body.createDirs = !!opts.createDirs;
+      return await request("/api/fs/write", { method: "POST", body: body });
+    },
+    mkdir: async function (grantId, path, opts) {
+      if (!hasScope("filesystem")) return denied("filesystem");
+      return await request("/api/fs/mkdir", { method: "POST", body: {
+        grantId: String(grantId), path: path || "", recursive: !!(opts && opts.recursive),
+      } });
+    },
+    rename: async function (grantId, from, to) {
+      if (!hasScope("filesystem")) return denied("filesystem");
+      return await request("/api/fs/rename", { method: "POST", body: { grantId: String(grantId), from: from || "", to: to || "" } });
+    },
+    remove: async function (grantId, path, opts) {
+      if (!hasScope("filesystem")) return denied("filesystem");
+      opts = opts || {};
+      return await request("/api/fs/remove", { method: "POST", body: {
+        grantId: String(grantId), path: path || "", recursive: !!opts.recursive, permanent: !!opts.permanent,
+      } });
+    },
+    download: async function (grantId, path, opts) {
+      if (!hasScope("filesystem")) return denied("filesystem");
+      opts = opts || {};
+      const res = await fetch(withQuery("/api/fs/download", { grantId: String(grantId), path: path || "" }), {
+        headers: { "X-Kite-Token": CFG.token }, signal: opts.signal,
+      });
+      if (!res.ok) {
+        let msg = "读取文件失败 HTTP " + res.status;
+        try { const j = await res.json(); if (j && j.error) msg = j.error; } catch (_) {}
+        throw new Error(msg);
+      }
+      return new Uint8Array(await res.arrayBuffer());
+    },
+    upload: async function (grantId, path, data, opts) {
+      if (!hasScope("filesystem")) return denied("filesystem");
+      opts = opts || {};
+      const res = await fetch(withQuery("/api/fs/upload", { grantId: String(grantId), path: path || "" }), {
+        method: "POST", headers: { "X-Kite-Token": CFG.token, "Content-Type": "application/octet-stream" },
+        body: toBytes(data), signal: opts.signal,
+      });
+      const j = await res.json().catch(function () { return null; });
+      if (!res.ok) throw new Error((j && j.error) || ("上传失败 HTTP " + res.status));
+      return j;
+    },
+    watch: async function (grantId, path, opts) {
+      if (!hasScope("filesystem")) return denied("filesystem");
+      opts = opts || {};
+      const ch = await openStream("fs.watch", {
+        grantId: String(grantId), path: path || "", recursive: !!opts.recursive,
+      }, {
+        onData: function (data, binary, stream) {
+          if (stream !== "fs") return;
+          let payload = data;
+          if (typeof data !== "string") payload = decodeText(data);
+          try { payload = JSON.parse(payload); } catch (_) { return; }
+          if (opts.onEvent) { try { opts.onEvent(payload); } catch (_) {} }
+        },
+        onClose: function (msg) {
+          if (opts.onClose) { try { opts.onClose({ code: msg.code || 0, reason: msg.reason || "" }); } catch (_) {} }
+        },
+        onError: function (err) {
+          if (opts.onError) { try { opts.onError(err); } catch (_) {} }
+        },
+      });
+      return {
+        id: ch.id,
+        close: function () { ch.close(); },
+      };
+    },
+  };
+
+  /* ---------- 通用 OAuth 2.0 / OIDC（oauth） ---------- */
+  const oauth = {
+    authorize: async function (cfg) {
+      if (!hasScope("oauth")) return denied("oauth");
+      cfg = Object.assign({}, cfg || {});
+      if (typeof cfg.scopes === "string") cfg.scopes = cfg.scopes.split(/\s+/).filter(Boolean);
+      return await request("/api/oauth/authorize", { method: "POST", body: cfg });
+    },
+    status: async function (provider) {
+      if (!hasScope("oauth")) return denied("oauth");
+      return await request("/api/oauth/status?provider=" + encodeURIComponent(String(provider || "")));
+    },
+    logout: async function (provider) {
+      if (!hasScope("oauth")) return denied("oauth");
+      return await request("/api/oauth/logout", { method: "POST", body: { provider: String(provider || "") } });
+    },
+    refresh: async function (provider) {
+      if (!hasScope("oauth")) return denied("oauth");
+      return await request("/api/oauth/refresh", { method: "POST", body: { provider: String(provider || "") } });
+    },
+    providers: async function () {
+      if (!hasScope("oauth")) return denied("oauth");
+      const r = await request("/api/oauth/providers");
+      return (r && r.providers) || [];
+    },
+  };
+
+  /* ---------- 原始 TCP / UDP / TLS（socket） ---------- */
+  async function openSocketStream(kind, opts) {
+    if (!hasScope("socket")) return denied("socket");
+    opts = opts || {};
+    const handlers = {};
+    const ch = await openStream(kind, {
+      host: String(opts.host || ""), port: Number(opts.port || 0),
+      tls: !!opts.tls, insecureSkipVerify: !!opts.insecureSkipVerify,
+      serverName: opts.serverName || "", caPem: opts.caPem || "",
+      timeoutMs: opts.timeoutMs,
+    }, {
+      onData: function (data, binary) {
+        let payload = data;
+        if (binary && typeof data === "string") payload = toBytes(data);
+        if (handlers.onData) { try { handlers.onData(payload); } catch (_) {} }
+      },
+      onClose: function (msg) {
+        if (handlers.onClose) { try { handlers.onClose({ code: msg.code || 0, reason: msg.reason || "" }); } catch (_) {} }
+      },
+      onError: function (err) {
+        if (handlers.onError) { try { handlers.onError(err); } catch (_) {} }
+      },
+    });
+    handlers.onData = opts.onData;
+    handlers.onClose = opts.onClose;
+    handlers.onError = opts.onError;
+    let ended = false;
+    const api = {
+      id: ch.id,
+      onData: function (cb) { handlers.onData = cb; return api; },
+      onMessage: function (cb) { handlers.onData = cb; return api; },
+      onClose: function (cb) { handlers.onClose = cb; return api; },
+      onError: function (cb) { handlers.onError = cb; return api; },
+      write: function (v) {
+        if (typeof v === "string") ch.send(encoder.encode(v), false);
+        else ch.send(toBytes(v), true);
+      },
+      send: function (v) { api.write(v); },
+      end: function () { if (ended) return; ended = true; ch.close(); },
+      close: function () { api.end(); },
+    };
+    return api;
+  }
+  const socket = {
+    connect: async function (opts) { return await openSocketStream("socket.tcp", opts); },
+    udp: async function (opts) { return await openSocketStream("socket.udp", opts); },
+  };
+
   return {
     http: Object.freeze(http), sse: Object.freeze(sse), ws: Object.freeze(ws), ssh: Object.freeze(ssh), agent: Object.freeze(agent),
-    capabilities: Object.freeze({ http: true, sse: true, websocket: true, ssh: true, agent: true, sftp: true }),
+    secrets: Object.freeze(secrets), fs: Object.freeze(fs), oauth: Object.freeze(oauth), socket: Object.freeze(socket),
+    capabilities: Object.freeze({ http: true, sse: true, websocket: true, ssh: true, agent: true, sftp: true, secrets: true, filesystem: true, oauth: true, socket: true }),
     __agentToolReady: agentToolReady,
   };
 })()`

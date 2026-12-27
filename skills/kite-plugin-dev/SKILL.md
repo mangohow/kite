@@ -151,8 +151,12 @@ kite.onCommandAction("memo", async ({ itemId, action }) => {
 | 打开自己的窗口 | `POST /api/plugin/open-self` | 无需额外权限 |
 | 调用 Kite 配置的大模型 | `GET /api/llm/models`、`POST /api/llm/chat` | `llm` |
 | 文件搜索通道 | `/api/files/test` | `files` |
+| 加密凭据库 | `kite.secrets.set/get/list/remove` | `secrets` |
+| 授权目录读写与监听 | `kite.fs.pick/list/readText/writeText/upload/download/watch` | `filesystem` |
+| 通用 OAuth 2.0 / OIDC | `kite.oauth.authorize/status/logout`，HTTP 请求 `auth: "oauth:<provider>"` | `oauth` |
+| 原始 TCP / UDP / TLS | `kite.socket.connect/udp` | `socket` |
 
-完整字段、返回结构、错误语义见 `references/bridge-api.md`。需要外部 HTTP/SSE、WebSocket、SSH/SFTP 或 Agent 工具调用时，按需声明 `http` / `websocket` / `ssh` / `agent` 权限并使用 `kite.http` / `kite.sse` / `kite.ws` / `kite.ssh` / `kite.agent`（见 `references/bridge-api.md` 末尾与 `references/manifest.md`）。不要请求插件用不到的权限；如果确实需要 Kite 尚未提供的新能力，请向 Kite 团队反馈需求，由客户端提供对应的 API 与权限 scope，而不是让插件绕过 CSP 访问外网。
+完整字段、返回结构、错误语义见 `references/bridge-api.md`。需要外部 HTTP/SSE、WebSocket、SSH/SFTP 或 Agent 工具调用时，按需声明 `http` / `websocket` / `ssh` / `agent` 权限并使用 `kite.http` / `kite.sse` / `kite.ws` / `kite.ssh` / `kite.agent`（见 `references/bridge-api.md` 末尾与 `references/manifest.md`）。需要外部文件授权、OAuth、加密凭据或 TCP/UDP 时，按需声明 `filesystem` / `oauth` / `secrets` / `socket` 并使用对应 `kite.fs` / `kite.oauth` / `kite.secrets` / `kite.socket`。**Kite 不提供本地子进程能力**：插件不能启动任何本地命令或进程（远程命令请使用 `ssh`）。不要请求插件用不到的权限；如果确实需要 Kite 尚未提供的新能力，请向 Kite 团队反馈需求，由客户端提供对应的 API 与权限 scope，而不是让插件绕过 CSP 访问外网。
 
 ## 3. 本地调试
 

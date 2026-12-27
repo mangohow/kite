@@ -1,6 +1,6 @@
 # Kite Runtime 能力扩展设计
 
-> 状态：M0–M3 已实现（HTTP/SSE、WebSocket、SSH/SFTP、Agent + 工具调用 + 上下文压缩 + 设置页全局配置）；M4（filesystem / oauth / secrets / socket / process）待实现
+> 状态：M0–M4 已实现（HTTP/SSE、WebSocket、SSH/SFTP、Agent + 工具调用 + 上下文压缩 + 设置页全局配置，以及 filesystem 授权目录、oauth 通用 OAuth 2.0/OIDC、secrets 加密凭据库、socket TCP/UDP/TLS）；明确不提供 process（插件不能创建本地子进程）
 > 目标版本：0.18+
 >
 > 实现差异说明：
@@ -37,9 +37,10 @@
 | `filesystem` | `kite.fs` | 用户授权目录/文件的读写、列目录、监听变更 | P1 | 高 |
 | `oauth` | `kite.oauth` | 通配 OAuth 2.0 / OIDC PKCE 流程、令牌托管、请求自动注入 | P1 | 中 |
 | `secrets` | `kite.secrets` | 插件专属加密凭据库、`secretRef` 引用凭据 | P2 | 中 |
-| `process` | `kite.process` | 本地子进程、stdin/stdout/stderr、可选 PTY | P2 | 极高 |
 
 > 现有 `shell` 只打开外部链接，`auth` 是 Go 侧注册的 OAuth 服务，`llm` 是直接对话接口，均保留兼容。`agent` 内部使用 Kite 已配置的 `LLMProfile`，但插件调用 `/api/llm/*` 仍按原规则需要 `llm` scope。
+>
+> **不提供 `process`**：插件不能启动本地子进程。需要执行远程命令请通过 `ssh`，本地操作通过 `filesystem`、`http`、`socket` 等受控原语完成。
 
 ### 2.2 后续可评估但暂不纳入首批
 
@@ -77,7 +78,7 @@ HTTP 的请求/响应只适合半双工。SSH shell、WebSocket、TCP、进程 s
   - 控制帧：`open` / `opened` / `send` / `data` / `end` / `close` / `error` / `resize` / `ack` / `ping`。
   - 数据帧：文本帧承载 UTF-8，二进制帧承载 `ArrayBuffer`；大块数据由 runtime 分片，单帧上限 256KB。
   - 背压：JS 侧与 Go 侧均有高水位队列（如 8MB / 通道），超过时暂停读取上游 / 暂停发送；`bufferedAmount` 暴露给插件。
-- **能力路由**：`/api/stream` 作为受控入口，鉴权时先校验插件已授权，再在 `open` 时按 `kind` 校验对应 scope（`ssh` / `websocket` / `socket` / `process`）。不允许仅凭 `stream` 绕过具体权限。
+- **能力路由**：`/api/stream` 作为受控入口，鉴权时先校验插件已授权，再在 `open` 时按 `kind` 校验对应 scope（`ssh` / `websocket` / `socket` / `filesystem`）。不允许仅凭 `stream` 绕过具体权限。
 - **生命周期**：通道绑定 token/页面，页面关闭或插件禁用时自动关闭关联流；每通道有 idle timeout、最大生命周期与取消信号。
 - 半双工能力（普通 HTTP、SFTP 读写、Agent SSE 事件）直接用 HTTP/SSE 端点，不必经过流通道。
 
@@ -461,7 +462,6 @@ kite.agent.onToolCall("run_ssh_command", async ({ serverId, command }, ctx) => {
 
 | 能力 | 设计摘要 | 优先级 |
 |---|---|---|
-| `process` / PTY | 本地子进程 stdin/stdout/stderr 经双工通道；参数数组执行，`shell:true` 显式；启动前用户确认（每次/按命令白名单）；PTY 需跨平台 ConPTY/pty 实现，复杂度高 | P2 |
 | 剪贴板富媒体 | `clipboard` 扩展支持 `image/png`、文件列表、HTML；分别按类型授权/读取大小限制 | P2 |
 | 系统 shell 扩展 | 现有 `shell` 增加 `openPath` / `revealInFolder` / `openWith`（受路径 grant 或已知路径限制） | P1 |
 | `oauth` 多 provider 模板 | 常见 OAuth provider 预设（GitHub/Google/Notion/Slack 等）只是方便配置，不是权限边界 | P2 |
@@ -481,7 +481,6 @@ kite.agent.onToolCall("run_ssh_command", async ({ serverId, command }, ctx) => {
 | `oauth` | 强制 PKCE + state；令牌加密存储且不回传 | provider 配置、scoped token 注入 | 授权/刷新/登出 |
 | `secrets` | 仅本插件可见；密文落盘；日志脱敏 | key 列表元信息 | 读写 key 名 |
 | `agent` | 仅自有工具；工具参数校验；步数/输出上限；取消 | 手动压缩、审批模式 | 会话/run/工具名/错误（内容按需） |
-| `process` | 默认关闭；显式命令确认；无 shell 注入 | 命令白名单/PTY | 完整命令、退出码、时长 |
 
 通用限制：每个 scope 的并发与内存/字节额度、单请求超时、错误统一不透传内部路径；所有监听仅在 `127.0.0.1`；插件 token 绝不进入上游请求。
 
@@ -510,7 +509,8 @@ kite.agent.onToolCall("run_ssh_command", async ({ serverId, command }, ctx) => {
 
 ### M4 扩展包（P1/P2）
 - `filesystem`（grant + watcher）、`oauth` 通用 PKCE + 请求鉴权注入、`secrets` 凭据库；
-- 视需求实现 `socket`、`process`（需单独安全评审）。
+- `socket`（TCP / UDP / TLS 出站）；
+- **不提供 `process`**：插件不能启动本地子进程（安全边界，不允许任何 scope 绕过）。
 
 **依赖变更**（纯 Go，无 cgo）：
 - WebSocket：`github.com/coder/websocket`（或等价纯 Go 库）；
@@ -531,3 +531,4 @@ kite.agent.onToolCall("run_ssh_command", async ({ serverId, command }, ctx) => {
 3. SSH 默认严格校验主机指纹（known_hosts），首次未知主机由插件展示指纹后用户确认；`insecure` 仅显式选项。
 4. Agent 工具默认只允许本插件声明的工具；跨插件工具留待后续带用户确认的实现。
 5. 上下文压缩仅改变“发给模型的视图”，原始消息始终保留；摘要与工件可审计可回看。
+6. 不提供本地子进程能力：插件不能创建进程；`process` 不在权限体系与流通道中注册。

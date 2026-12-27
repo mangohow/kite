@@ -48,6 +48,9 @@ type httpFetchMeta struct {
 	TimeoutMs          int               `json:"timeoutMs,omitempty"`
 	MaxRedirects       int               `json:"maxRedirects,omitempty"`
 	InsecureSkipVerify bool              `json:"insecureSkipVerify,omitempty"`
+	// Auth 支持 "oauth:<provider>"：由 runtime 服务端解析并注入 Authorization: Bearer，
+	// 原始令牌不会下发到插件页面（仅声明 oauth 权限的插件可用）。
+	Auth string `json:"auth,omitempty"`
 }
 
 func registerHTTPRuntimeRoutes(mux *http.ServeMux) {
@@ -244,6 +247,11 @@ func handleHTTPProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	applyUpstreamHeaders(req, meta.Headers)
+	owner, _ := pluginOwner(r)
+	if _, err := pluginHTTPApplyOAuth(owner, &meta, u, req); err != nil {
+		writeErr(w, http.StatusForbidden, err)
+		return
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		if r.Context().Err() != nil {
@@ -311,29 +319,62 @@ func handleHTTPRequest(w http.ResponseWriter, r *http.Request) {
 	if method == "" {
 		method = http.MethodGet
 	}
-	var body io.Reader
+	var bodyBytes []byte
 	if in.BodyBase64 != "" {
 		raw, err := base64.StdEncoding.DecodeString(in.BodyBase64)
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, errors.New("bodyBase64 无效"))
 			return
 		}
-		body = bytes.NewReader(raw)
+		bodyBytes = raw
 	} else if in.BodyText != "" {
-		body = strings.NewReader(in.BodyText)
+		bodyBytes = []byte(in.BodyText)
 	} else if in.Body != "" {
-		body = strings.NewReader(in.Body)
+		bodyBytes = []byte(in.Body)
 	}
-	req, err := http.NewRequestWithContext(r.Context(), method, u.String(), body)
+	buildReq := func() (*http.Request, error) {
+		var body io.Reader
+		if bodyBytes != nil {
+			body = bytes.NewReader(bodyBytes)
+		}
+		req, err := http.NewRequestWithContext(r.Context(), method, u.String(), body)
+		if err != nil {
+			return nil, err
+		}
+		applyUpstreamHeaders(req, in.Headers)
+		return req, nil
+	}
+	req, err := buildReq()
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	applyUpstreamHeaders(req, in.Headers)
+	owner, _ := pluginOwner(r)
+	refresh, err := pluginHTTPApplyOAuth(owner, &in.httpFetchMeta, u, req)
+	if err != nil {
+		writeErr(w, http.StatusForbidden, err)
+		return
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, fmt.Errorf("请求失败：%w", err))
 		return
+	}
+	// 401 时用刷新后的令牌重试一次（仅 oauth 注入场景）。
+	if resp.StatusCode == http.StatusUnauthorized && refresh != nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+		_ = resp.Body.Close()
+		if newTok, rerr := refresh(); rerr == nil {
+			if req2, berr := buildReq(); berr == nil {
+				req2.Header.Set("Authorization", "Bearer "+newTok)
+				if resp2, derr := client.Do(req2); derr == nil {
+					resp = resp2
+				}
+			}
+		} else {
+			writeErr(w, http.StatusBadGateway, rerr)
+			return
+		}
 	}
 	defer resp.Body.Close()
 	maxBytes := in.MaxBytes
@@ -383,6 +424,7 @@ type httpDownloadInput struct {
 	MaxBytes           int64             `json:"maxBytes,omitempty"`
 	MaxRedirects       int               `json:"maxRedirects,omitempty"`
 	InsecureSkipVerify bool              `json:"insecureSkipVerify,omitempty"`
+	Auth               string            `json:"auth,omitempty"`
 }
 
 func handleHTTPDownload(w http.ResponseWriter, r *http.Request) {
@@ -429,6 +471,10 @@ func handleHTTPDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	applyUpstreamHeaders(req, in.Headers)
+	if _, err := pluginHTTPApplyOAuth(owner, &httpFetchMeta{Auth: in.Auth}, u, req); err != nil {
+		writeErr(w, http.StatusForbidden, err)
+		return
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, fmt.Errorf("请求失败：%w", err))

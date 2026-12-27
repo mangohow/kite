@@ -212,9 +212,18 @@ func resolveSecretRef(pluginID, ref string, inline string) string {
 	if ref == "" {
 		return inline
 	}
-	if strings.HasPrefix(ref, "settings:") {
-		key := strings.TrimSpace(strings.TrimPrefix(ref, "settings:"))
-		if v := resolvePluginSettingString(pluginID, key); v != "" {
+	for _, prefix := range []string{"settings:", "secrets:", "secret:", "vault:"} {
+		if !strings.HasPrefix(ref, prefix) {
+			continue
+		}
+		key := strings.TrimSpace(strings.TrimPrefix(ref, prefix))
+		if prefix == "settings:" {
+			if v := resolvePluginSettingString(pluginID, key); v != "" {
+				return v
+			}
+			return inline
+		}
+		if v, ok, err := pluginSecretGet(pluginID, key); err == nil && ok && v != "" {
 			return v
 		}
 		return inline

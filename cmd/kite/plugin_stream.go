@@ -46,6 +46,16 @@ type streamIn struct {
 	TimeoutMs int               `json:"timeoutMs,omitempty"`
 	Data      string            `json:"data,omitempty"`
 	Binary    bool              `json:"binary,omitempty"`
+	// 运行时扩展通道参数（fs.watch / socket.*）
+	GrantID            string `json:"grantId,omitempty"`
+	Path               string `json:"path,omitempty"`
+	Recursive          bool   `json:"recursive,omitempty"`
+	Host               string `json:"host,omitempty"`
+	Port               int    `json:"port,omitempty"`
+	TLS                bool   `json:"tls,omitempty"`
+	InsecureSkipVerify bool   `json:"insecureSkipVerify,omitempty"`
+	ServerName         string `json:"serverName,omitempty"`
+	CAPEM              string `json:"caPem,omitempty"`
 }
 
 type streamOut struct {
@@ -238,6 +248,12 @@ func (sc *streamConn) openChannel(msg streamIn) {
 		sc.openSSHExecChannel(msg)
 	case "ssh.shell":
 		sc.openSSHShellChannel(msg)
+	case "fs.watch":
+		sc.openFSWatchChannel(msg)
+	case "socket.tcp":
+		sc.openSocketTCPChannel(msg)
+	case "socket.udp":
+		sc.openSocketUDPChannel(msg)
 	default:
 		sc.emit(streamOut{Op: "error", ID: msg.ID, Message: "不支持的流类型：" + msg.Kind})
 	}
@@ -476,6 +492,10 @@ func streamScopeForKind(kind string) string {
 		return "websocket"
 	case "ssh.exec", "ssh.shell":
 		return "ssh"
+	case "fs.watch":
+		return "filesystem"
+	case "socket.tcp", "socket.udp":
+		return "socket"
 	default:
 		return kind
 	}

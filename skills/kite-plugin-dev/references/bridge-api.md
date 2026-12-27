@@ -167,3 +167,58 @@ await kite.agent.compress(session.id);
 - `kite.agent.run` 事件与返回：`run.started` / `message.delta` / `tool.call` / `tool.result` / `context.compressed` / `message.completed` / `run.completed` / `run.error`。
 - `kite.ssh.connect` 使用 `passwordRef` / `privateKeyRef` / `passphraseRef` 引用插件设置中的 `password` 字段（如 `"settings:sshPassword"`），不需要把明文写进页面代码。
 - HTTP 代理只允许 `http://` / `https://`；WebSocket 只允许 `ws://` / `wss://`；插件 token 不会被转发到上游。
+
+## 文件系统、OAuth、凭据库与原始 Socket（0.18+，M4）
+
+```js
+// 凭据库（scope: secrets）——值加密落盘，仅本插件可见
+await kite.secrets.set("apiToken", "sk-...");
+const token = await kite.secrets.get("apiToken");
+const keys = await kite.secrets.list();      // [{key, createdAt, updatedAt}]
+await kite.secrets.remove("apiToken");
+// SSH/SFTP 连接可用 passwordRef / privateKeyRef: "secrets:apiToken" 或 "vault:apiToken"
+
+// 文件系统（scope: filesystem）——必须先由用户通过系统对话框授权目录/文件
+const grants = await kite.fs.pick({ mode: "directory", access: "write", title: "选择项目目录" });
+const grantId = grants[0].grantId;
+const entries = await kite.fs.list(grantId, ".", { recursive: true }); // [{name,path,size,mode,isDir}]
+await kite.fs.writeText(grantId, "notes/todo.txt", "hello");            // 自动创建父目录
+const text = await kite.fs.readText(grantId, "notes/todo.txt");
+const bytes = await kite.fs.readBytes(grantId, "assets/logo.png");
+await kite.fs.upload(grantId, "assets/logo.png", bytes);                // 大文件流式上传（≤512MB）
+await kite.fs.download(grantId, "assets/logo.png");                     // Uint8Array
+await kite.fs.mkdir(grantId, "src", { recursive: true });
+await kite.fs.rename(grantId, "notes/todo.txt", "notes/done.txt");
+await kite.fs.remove(grantId, "notes/done.txt", { permanent: false });  // 默认移入宿主回收目录
+const watch = await kite.fs.watch(grantId, ".", { recursive: true, onEvent(ev) { ev.event; ev.path; } });
+watch.close();
+await kite.fs.revoke(grantId);                                           // 撤销授权并自动关闭 watcher
+// 只接受 grantId + 相对路径；绝对路径、.. 与符号链接逃逸会被拒绝；read 授权不能写入
+
+// 通用 OAuth 2.0 / OIDC（scope: oauth）——PKCE + 127.0.0.1 回环回调
+const auth = await kite.oauth.authorize({
+  provider: "github", authorizationUrl: "https://github.com/login/oauth/authorize",
+  tokenUrl: "https://github.com/login/oauth/access_token", userinfoUrl: "https://api.github.com/user",
+  clientId: "...", clientSecretRef: "settings:clientSecret",
+  scopes: ["repo", "read:user"], allowedHosts: ["api.github.com", "github.com"], pkce: true,
+}); // { provider, status, authorized, account, expiresAt, scopes } —— 不返回原始令牌
+const st = await kite.oauth.status("github");   // { authorized, expired, account, expiresAt }
+// 声明 oauth 权限后，HTTP 请求可直接注入令牌（不会发给未授权主机）：
+const me = await kite.http.fetch("https://api.github.com/user", { auth: "oauth:github" });
+await kite.oauth.refresh("github");             // 过期时 HTTP 请求也会自动刷新并重试 401 一次
+await kite.oauth.logout("github");
+
+// 原始 TCP / UDP / TLS（scope: socket）——仅出站，二进制帧为 Uint8Array
+const tcp = await kite.socket.connect({ host: "10.0.0.5", port: 9000 });
+tcp.onData((buf) => { /* Uint8Array */ });
+tcp.write(new Uint8Array([1, 2, 3])); tcp.write("text");
+tcp.end();
+const udp = await kite.socket.udp({ host: "1.1.1.1", port: 53 });
+udp.onMessage((buf) => {});
+udp.send("ping");
+```
+
+- 说明：Kite **不提供** `process` 权限或任何子进程 API，插件不能启动本地命令；远程命令请走 `kite.ssh`。
+- `kite.fs` 写入授权才能写/删/改名；`remove` 默认把文件移入宿主回收目录，`permanent: true` 才直接删除。
+- `kite.oauth.authorize` 的 `clientSecret` 可内联或使用 `clientSecretRef: "settings:<key>"`；令牌保存在宿主凭据库，页面只能查询状态。
+- `kite.socket` TCP 支持 `tls: true`、`serverName`、`insecureSkipVerify`、`caPem`；连接失败回调 `onError`。

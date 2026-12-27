@@ -40,8 +40,14 @@
 | `websocket` | 外部 WebSocket/WSS 连接与文本/二进制收发（`kite.ws`） |
 | `ssh` | SSH 会话、exec / 交互终端、SFTP 读写与列目录、known_hosts 主机校验（`kite.ssh`） |
 | `agent` | 多轮 Agent 会话、流式事件、工具调用；`plugin.json` 的 `agentTools` 声明可被模型调用的工具（`kite.agent`） |
+| `filesystem` | 用户通过系统对话框选择的文件/目录授权（grantId）：列目录、读写、上传下载、监听变更（`kite.fs`） |
+| `oauth` | 通用 OAuth 2.0 / OIDC（PKCE + 回环回调）：令牌由 Kite 保管，`kite.http` 用 `auth: "oauth:<provider>"` 自动注入（`kite.oauth`） |
+| `secrets` | 插件专属加密凭据库：保存 / 读取 / 删除密钥令牌（`kite.secrets`），也可被 `secrets:<key>` / `vault:<key>` 引用 |
+| `socket` | 原始 TCP / UDP / TLS 出站连接（`kite.socket`），每插件最多 16 个并发连接 |
 | `mysql` / `redis` / `docker` / `gitlab` | 使用 Kite 客户端提供的对应协议 API（一般出厂插件才需要） |
 
+> Kite **不提供本地子进程能力**：没有 `process` scope，插件不能启动任何本地进程或命令（需要远程执行命令请使用 `ssh`）。
+>
 > 仅 Kite 内置页面可用的接口 `/api/plugins/*`、`/api/market/*`、`/api/appearance`、`/api/update/*` 对插件 token 一律 403。`/api/plugin/open-self` 与 `/api/plugin/settings` 不需要额外 scope，只对插件自身 token 开放。
 
 ## settings[] 字段

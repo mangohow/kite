@@ -242,6 +242,10 @@
               <tr><td><code>websocket</code></td><td><code>/api/stream</code>（kind: ws）</td><td>连接外部 WebSocket / WSS，收发文本与二进制消息</td></tr>
               <tr><td><code>ssh</code></td><td><code>/api/ssh/*</code>、<code>/api/stream</code>（kind: ssh.*）</td><td>SSH 会话、命令执行、交互终端、SFTP 文件操作与主机指纹校验</td></tr>
               <tr><td><code>agent</code></td><td><code>/api/agent/*</code></td><td>多轮 Agent 会话、SSE 事件流与插件自定义工具调用</td></tr>
+              <tr><td><code>filesystem</code></td><td><code>/api/fs/*</code>、<code>/api/stream</code>（kind: fs.watch）</td><td>经用户对话框授权的目录/文件读写、列目录、上传下载与变更监听</td></tr>
+              <tr><td><code>oauth</code></td><td><code>/api/oauth/*</code></td><td>通用 OAuth 2.0 / OIDC（PKCE + 回环回调），令牌由客户端保管并自动注入 HTTP 请求</td></tr>
+              <tr><td><code>secrets</code></td><td><code>/api/secrets/*</code></td><td>插件专属加密凭据库：保存、读取与删除密钥令牌</td></tr>
+              <tr><td><code>socket</code></td><td><code>/api/stream</code>（kind: socket.tcp / socket.udp）</td><td>原始 TCP / UDP / TLS 出站连接（文本或二进制数据）</td></tr>
             </tbody>
           </table>
         </div>
@@ -469,7 +473,7 @@ kite.onScheduleTrigger(async ({ code, payload }) =&gt; {
         </ul>
 
         <h2 id="runtime">运行时扩展能力</h2>
-        <p>0.18 起运行时提供通用的连接与 AI 能力：插件按需声明 scope 后即可用静态页面实现 SSH 管理、外部 API / SSE、WebSocket 与 Agent 工具。所有能力都由 <code>window.kite</code> 桥接封装，并继续受权限授权与用户同意约束。</p>
+        <p>0.18 起运行时提供通用的连接与 AI 能力：插件按需声明 scope 后即可用静态页面实现 SSH 管理、外部 API / SSE、WebSocket、Agent 工具、授权目录读写、通用 OAuth 与原始 TCP/UDP 连接。所有能力都由 <code>window.kite</code> 桥接封装，并继续受权限授权与用户同意约束。Kite <strong>不提供本地子进程能力</strong>，插件不能启动任何本地命令或进程。</p>
         <div class="feature-grid">
           <div class="feature-item">
             <h4><span class="dot"></span>HTTP &amp; SSE（<code>http</code>）</h4>
@@ -487,6 +491,22 @@ kite.onScheduleTrigger(async ({ code, payload }) =&gt; {
             <h4><span class="dot"></span>Agent 与工具调用（<code>agent</code>）</h4>
             <p><code>plugin.json</code> 声明 <code>agentTools</code>，页面用 <code>kite.agent.onToolCall</code> 绑定处理器；<code>kite.agent.run</code> 返回 SSE 事件（模型增量、工具调用、压缩、完成），支持多轮会话、取消与自动上下文压缩。</p>
           </div>
+          <div class="feature-item">
+            <h4><span class="dot"></span>授权目录读写（<code>filesystem</code>）</h4>
+            <p><code>kite.fs.pick</code> 弹出系统对话框，用户选中目录或文件后生成 <code>grantId</code>；之后所有读写、<code>list</code>、<code>mkdir</code>、<code>rename</code>、<code>upload</code> / <code>download</code> 与 <code>watch</code> 都只接受相对路径。删除默认移入宿主回收目录，可撤销授权。</p>
+          </div>
+          <div class="feature-item">
+            <h4><span class="dot"></span>通用 OAuth 2.0 / OIDC（<code>oauth</code>）</h4>
+            <p><code>kite.oauth.authorize</code> 走 PKCE + 127.0.0.1 回环回调，令牌由客户端加密保管且不返回页面；<code>kite.http</code> 使用 <code>auth: "oauth:&lt;provider&gt;"</code> 由客户端注入 Bearer，过期自动刷新且只发往允许的主机。</p>
+          </div>
+          <div class="feature-item">
+            <h4><span class="dot"></span>加密凭据库（<code>secrets</code>）</h4>
+            <p><code>kite.secrets.set / get / remove / list</code> 提供插件专属的加密键值库，密文落盘且仅本插件可见；SSH/SFTP 连接可用 <code>secrets:&lt;key&gt;</code> 引用，不必把明文写进页面。</p>
+          </div>
+          <div class="feature-item">
+            <h4><span class="dot"></span>原始 TCP / UDP / TLS（<code>socket</code>）</h4>
+            <p><code>kite.socket.connect</code> 与 <code>kite.socket.udp</code> 提供出站双向流，支持 TLS（自定义 <code>serverName</code> / <code>caPem</code>）与二进制帧，每插件最多 16 个并发连接；仅出站，不允许监听端口。</p>
+          </div>
         </div>
         <div class="code-block">
           <div class="code-bar"><span>示例：Agent 工具 + SSH 执行</span></div>
@@ -502,7 +522,7 @@ kite.onScheduleTrigger(async ({ code, payload }) =&gt; {
   } finally { await kite.ssh.close(sess); }
 });</code></pre>
         </div>
-        <p>Agent 的上下文窗口、压缩触发比例、最大步数与工具结果上限在 Kite <strong>「设置 → Agent」</strong> 统一配置，修改后对所有插件生效；完整 API 示例可下载「AI 辅助插件开发」页的 <code>kite-plugin-dev</code> SKILL。</p>
+        <p>Agent 的上下文窗口、压缩触发比例、最大步数与工具结果上限在 Kite <strong>「设置 → Agent」</strong> 统一配置，修改后对所有插件生效；完整 API 示例可下载<a href="#ai-downloads">AI 辅助插件开发</a>中的 <code>kite-plugin-dev</code> SKILL。</p>
 
         <h2 id="publish">打包与发布到市场</h2>
         <p>发布一个插件只需要三步：本地生成并调试插件目录 → 用 <code>pluginpack</code> 打包成 zip → 上传到官网账号中心等待审核。整个流程不需要改动或重新安装 Kite 客户端。</p>

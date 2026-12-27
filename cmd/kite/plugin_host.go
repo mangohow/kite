@@ -998,7 +998,7 @@ func authorizeAPI(r *http.Request) error {
 	// 统一流通道 /api/stream：只允许声明了流式能力 scope 的插件建立；具体 kind 在 open 时再次鉴权。
 	if scope == "stream" && owner != "" {
 		for _, perm := range pl.Permissions {
-			if perm == "*" || perm == "websocket" || perm == "ssh" || perm == "socket" || perm == "process" || perm == "agent" {
+			if perm == "*" || perm == "websocket" || perm == "ssh" || perm == "socket" || perm == "agent" || perm == "filesystem" {
 				return nil
 			}
 		}
@@ -1017,12 +1017,16 @@ func authorizeAPI(r *http.Request) error {
 			return fmt.Errorf("插件 %s 只能调用 /api/llm/models 与 /api/llm/chat；大模型配置仅限 Kite 设置页", owner)
 		}
 	}
+	permScope := scope
+	if permScope == "fs" {
+		permScope = "filesystem"
+	}
 	for _, perm := range pl.Permissions {
-		if perm == scope || perm == "*" {
+		if perm == permScope || perm == "*" {
 			return nil
 		}
 	}
-	return fmt.Errorf("插件 %s 未声明 %s 权限", owner, scope)
+	return fmt.Errorf("插件 %s 未声明 %s 权限", owner, permScope)
 }
 
 // startPluginServer 启动仅监听本机的 HTTP 服务：
