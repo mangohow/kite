@@ -33,15 +33,13 @@
           <a href="market.html">插件应用市场</a>
           <a href="docs.html" class="active">使用文档</a>
           <a href="dev.html">开发者文档</a>
-          <a href="packaging.html">打包规范</a>
-          <a href="ai.html">AI 辅助开发</a>
         </nav>
         <div class="head-actions">
-          <div class="auth-slot" id="authSlot"></div>
           <a class="btn btn-primary btn-sm" href="index.html#download">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" /></svg>
             下载
           </a>
+          <div class="auth-slot" id="authSlot"></div>
         </div>
       </div>
     </header>
@@ -91,7 +89,7 @@
       <article class="prose">
         <div class="callout">
           <svg class="co-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8h.01M11 12h1v4h1" /></svg>
-          <p><strong>用 AI 写插件：</strong>下载 <a href="ai.html">AI 辅助插件开发</a> 页的 <code>kite-plugin-dev</code> SKILL 与 <code>pluginpack</code> 打包工具，按提示词模板让 AI 生成插件、打包并上传官网审核。</p>
+          <p><strong>用 AI 写插件：</strong>下载 <a href="dev.html#ai-dev">AI 辅助插件开发</a> 页的 <code>kite-plugin-dev</code> SKILL 与 <code>pluginpack</code> 打包工具，按提示词模板让 AI 生成插件、打包并上传官网审核。</p>
         </div>
 
         <h2 id="install">安装与首次启动</h2>
@@ -184,7 +182,7 @@
         <p>想发布自己的插件？请阅读<a href="dev.html#publish">开发者文档 · 打包与发布到市场</a>，或直接浏览<a href="market.html">插件应用市场页</a>。</p>
         <div class="callout">
           <svg class="co-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 8h.01M11 12h1v4h1" /></svg>
-          <p><strong>官方插件市场与账号体系：</strong>Kite 官网提供账号注册 / 登录、安装包下载与插件发布审核。普通用户在「账号中心」上传插件 zip 后进入待审核队列，管理员审核通过后才会签名并公开到市场；打包格式见<a href="packaging.html">插件打包规范</a>。</p>
+          <p><strong>官方插件市场与账号体系：</strong>Kite 官网提供账号注册 / 登录、安装包下载与插件发布审核。普通用户在「账号中心」上传插件 zip 后进入待审核队列，管理员审核通过后才会签名并公开到市场；打包格式见<a href="dev.html#packaging">插件打包规范</a>。</p>
         </div>
 
         <h2 id="notes">备忘录</h2>
@@ -379,8 +377,8 @@ JSON.stringify(this.tags, null, 2)</code></pre></div>
             <ul>
               <li><a href="docs.html">使用文档</a></li>
               <li><a href="dev.html">开发者文档</a></li>
-              <li><a href="packaging.html">插件打包规范</a></li>
-              <li><a href="ai.html">AI 辅助插件开发</a></li>
+              <li><a href="dev.html#packaging">插件打包规范</a></li>
+              <li><a href="dev.html#ai-dev">AI 辅助插件开发</a></li>
               <li><a href="dev.html#command-list">命令结果列表协议</a></li>
               <li><a href="dev.html#publish">发布插件到市场</a></li>
             </ul>

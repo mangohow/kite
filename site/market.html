@@ -33,15 +33,13 @@
           <a href="market.html" class="active">插件应用市场</a>
           <a href="docs.html">使用文档</a>
           <a href="dev.html">开发者文档</a>
-          <a href="packaging.html">打包规范</a>
-          <a href="ai.html">AI 辅助开发</a>
         </nav>
         <div class="head-actions">
-          <div class="auth-slot" id="authSlot"></div>
           <a class="btn btn-primary btn-sm" href="index.html#download">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" /></svg>
             下载
           </a>
+          <div class="auth-slot" id="authSlot"></div>
         </div>
       </div>
     </header>
@@ -76,7 +74,7 @@
             <input id="mktSearch" type="search" placeholder="搜索插件、权限或功能…" aria-label="搜索插件" autocomplete="off" />
           </label>
         </div>
-        <p style="margin: 0 0 18px; font-size: 13.5px; color: var(--muted)">当前显示 <strong id="mktCount" style="color: var(--text)">6</strong> 款插件 · 完整使用说明见 <a href="docs.html" style="color: var(--brand); font-weight: 600">使用文档</a> · 上传与打包见 <a href="packaging.html" style="color: var(--brand); font-weight: 600">打包规范</a></p>
+        <p style="margin: 0 0 18px; font-size: 13.5px; color: var(--muted)">当前显示 <strong id="mktCount" style="color: var(--text)">6</strong> 款插件 · 完整使用说明见 <a href="docs.html" style="color: var(--brand); font-weight: 600">使用文档</a> · 上传与打包见 <a href="dev.html#packaging" style="color: var(--brand); font-weight: 600">打包规范</a></p>
 
         <!-- 官网在线服务：社区提交并通过管理员审核的插件 -->
         <section id="liveSection" hidden>
@@ -340,11 +338,11 @@
             <div class="code-bar"><span>终端</span></div>
             <pre><code>kite plugin new my-plugin
 pluginpack-windows-amd64.exe -dir .\my-plugin -out .\dist
-# 输出 my-plugin-0.1.0.zip 与 SHA-256，可在 AI 辅助开发页下载打包工具
+# 输出 my-plugin-0.1.0.zip 与 SHA-256；打包工具见开发者文档 · AI 辅助插件开发
 
 # 登录官网 → 账号中心 → 上传插件 zip → 等待管理员审核并签名发布</code></pre>
           </div>
-          <p>更完整的字段说明、审核流程与版本规则，请见 <a href="packaging.html">插件打包规范</a>；自建静态市场需按 <code>registry.json</code> 格式自行完成 Ed25519 签名，客户端校验规则与官方市场一致。</p>
+          <p>更完整的字段说明、审核流程与版本规则，请见 <a href="dev.html#packaging">插件打包规范</a>；自建静态市场需按 <code>registry.json</code> 格式自行完成 Ed25519 签名，客户端校验规则与官方市场一致。</p>
 
           <div class="doc-next">
             <div>
@@ -384,8 +382,8 @@ pluginpack-windows-amd64.exe -dir .\my-plugin -out .\dist
             <ul>
               <li><a href="docs.html">使用文档</a></li>
               <li><a href="dev.html">开发者文档</a></li>
-              <li><a href="packaging.html">插件打包规范</a></li>
-              <li><a href="ai.html">AI 辅助插件开发</a></li>
+              <li><a href="dev.html#packaging">插件打包规范</a></li>
+              <li><a href="dev.html#ai-dev">AI 辅助插件开发</a></li>
               <li><a href="dev.html#command-list">命令结果列表协议</a></li>
               <li><a href="dev.html#publish">发布插件到市场</a></li>
             </ul>

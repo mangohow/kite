@@ -113,7 +113,7 @@
       "</ul>" +
       '<div class="mcard-foot">' +
         '<span class="author">' + esc(p.id) + " · Ed25519 已签名</span>" +
-        '<span class="live-links"><a href="' + esc(p.downloadUrl) + '" download>下载 zip</a><a href="packaging.html#submit">发布说明 →</a></span>' +
+        '<span class="live-links"><a href="' + esc(p.downloadUrl) + '" download>下载 zip</a><a href="dev.html#packaging-submit">发布说明 →</a></span>' +
       "</div>";
     if (permHtml) {
       var permsLi = article.querySelectorAll(".feat li")[1];

@@ -226,7 +226,7 @@
   });
 
   /* ---------- 文档目录高亮 ---------- */
-  var proseHeads = $$(".prose h2[id]");
+  var proseHeads = $$(".prose h2[id], .prose h3[id]");
   var tocLinks = $$(".toc a[href^='#']");
   if (proseHeads.length && tocLinks.length && "IntersectionObserver" in window) {
     var linkById = {};

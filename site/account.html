@@ -33,15 +33,13 @@
           <a href="market.html">插件应用市场</a>
           <a href="docs.html">使用文档</a>
           <a href="dev.html">开发者文档</a>
-          <a href="packaging.html">打包规范</a>
-          <a href="ai.html">AI 辅助开发</a>
         </nav>
         <div class="head-actions">
-          <div class="auth-slot" id="authSlot"></div>
           <a class="btn btn-primary btn-sm" href="index.html#download">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.2-4.2M12 15l4.2-4.2M5 19.5h14" /></svg>
             下载
           </a>
+          <div class="auth-slot" id="authSlot"></div>
         </div>
       </div>
     </header>
@@ -169,7 +167,7 @@
                 <h2>发布插件 / 上传新版本</h2>
                 <p>上传符合规范的 zip 包；首次上传会创建插件（id 归当前账号所有），后续版本递增 <code>plugin.json</code> 里的 version 后再上传。</p>
               </div>
-              <a class="btn btn-ghost btn-sm" href="packaging.html">查看打包规范</a>
+              <a class="btn btn-ghost btn-sm" href="dev.html#packaging">查看打包规范</a>
             </div>
             <form id="uploadForm" novalidate>
               <label class="dropzone" id="dropzone" for="pluginFile">
@@ -187,7 +185,7 @@
               </div>
               <div class="upload-actions">
                 <button class="btn btn-primary" id="btnUpload" type="submit">上传并提交审核</button>
-                <span class="note">提交后状态为「待审核」，管理员通过后才会签名并公开到插件市场；被拒绝时会显示原因，可修改后提升版本号重新上传。<a href="packaging.html">了解打包与审核规则 →</a></span>
+                <span class="note">提交后状态为「待审核」，管理员通过后才会签名并公开到插件市场；被拒绝时会显示原因，可修改后提升版本号重新上传。<a href="dev.html#packaging">了解打包与审核规则 →</a></span>
               </div>
               <p class="form-msg" id="uploadMsg"></p>
             </form>
@@ -236,9 +234,9 @@
             <ul>
               <li><a href="docs.html">使用文档</a></li>
               <li><a href="dev.html">开发者文档</a></li>
-              <li><a href="packaging.html">插件打包规范</a></li>
-              <li><a href="ai.html">AI 辅助插件开发</a></li>
-              <li><a href="packaging.html#submit">提交与审核流程</a></li>
+              <li><a href="dev.html#packaging">插件打包规范</a></li>
+              <li><a href="dev.html#ai-dev">AI 辅助插件开发</a></li>
+              <li><a href="dev.html#packaging-submit">提交与审核流程</a></li>
             </ul>
           </div>
           <div class="foot-col">
