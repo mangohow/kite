@@ -1,0 +1,34 @@
+{
+  "id": "ssh-manager",
+  "name": "SSH Manager",
+  "version": "0.1.0",
+  "description": "生产级 SSH 连接管理器：多标签终端（内置 VT100/xterm 模拟器）、分组连接库、跳板机、加密凭据库、SFTP 文件管理与流式传输队列、远程文本编辑与多套终端主题。",
+  "author": "Kite",
+  "icon": "icon.svg",
+  "category": "dev",
+  "minAppVersion": "0.17.0",
+  "permissions": [
+    "ssh",
+    "storage",
+    "secrets",
+    "filesystem",
+    "commands",
+    "clipboard"
+  ],
+  "commands": [
+    {
+      "id": "open",
+      "title": "SSH 连接管理",
+      "subtitle": "多标签终端 · SFTP 传输 · 跳板机 · 加密凭据",
+      "keywords": "ssh terminal sftp scp 终端 服务器 远程 连接 运维 文件 传输 跳板机"
+    }
+  ],
+  "registryCommands": [
+    {
+      "namespace": "ssh",
+      "label": "SSH 连接",
+      "hint": "输入连接名称 / 主机 / 用户搜索，回车打开并连接",
+      "keywords": ["ssh", "ssh连接", "服务器", "终端"]
+    }
+  ]
+}

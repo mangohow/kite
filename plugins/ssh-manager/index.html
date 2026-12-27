@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SSH Manager</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="app" class="app">
+      <!-- 顶部栏 -->
+      <header class="topbar">
+        <div class="brand">
+          <img class="brand-logo" src="icon.svg" alt="" width="32" height="32" />
+          <div class="brand-tx">
+            <b>Kite SSH</b>
+            <span>连接管理器</span>
+          </div>
+        </div>
+        <form class="quick-connect" id="quickForm" autocomplete="off">
+          <span class="qc-ico" data-ic="terminal" data-ic-size="15"></span>
+          <input
+            id="quickInput"
+            type="text"
+            spellcheck="false"
+            autocomplete="off"
+            aria-label="快速连接"
+            placeholder="快速连接  user@host:port   或粘贴 ssh 命令"
+          />
+          <span class="qc-kbd"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>K</kbd></span>
+          <button type="submit" class="qc-go" id="qcGo">连接</button>
+        </form>
+        <div class="top-actions">
+          <button type="button" class="btn primary" id="btnNewConn">
+            <span data-ic="plus"></span><span>新建连接</span>
+          </button>
+          <button type="button" class="icon-btn lg" id="btnSettings" title="设置"></button>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <!-- 左侧连接列表 -->
+        <aside class="sidebar" id="sidebar">
+          <div class="side-head">
+            <div class="side-title">
+              <span>连接</span>
+              <span class="count-pill" id="connCount">0</span>
+            </div>
+            <button type="button" class="icon-btn sm" id="btnSideNew" title="新建连接 (Ctrl+Shift+T)"></button>
+          </div>
+          <div class="side-search">
+            <span class="ss-ic" data-ic="search" data-ic-size="14"></span>
+            <input id="connSearch" type="text" placeholder="搜索名称 / 主机 / 用户…" spellcheck="false" autocomplete="off" />
+            <button type="button" class="ss-clear" id="connSearchClear" hidden title="清空搜索"></button>
+          </div>
+          <div class="conn-list" id="connList"></div>
+          <div class="side-foot">
+            <button type="button" class="side-link" id="btnTransfersSide" title="查看传输队列">
+              <span data-ic="transfer" data-ic-size="15"></span><span>传输队列</span>
+              <span class="badge" id="transferBadgeSide" hidden>0</span>
+            </button>
+            <button type="button" class="side-link" id="btnCollapseSide" title="折叠侧栏">
+              <span data-ic="chevronLeft" data-ic-size="15"></span><span>折叠</span>
+            </button>
+          </div>
+        </aside>
+        <button type="button" class="side-expand" id="btnExpandSide" title="展开连接列表" hidden></button>
+
+        <!-- 主工作区 -->
+        <main class="stage">
+          <div class="tabbar" id="tabbar">
+            <div class="tabs" id="tabs"></div>
+            <button type="button" class="tab-add" id="btnNewTab" title="新建连接 (Ctrl+Shift+T)"></button>
+            <div class="tabbar-fill"></div>
+            <div class="view-tools" id="viewTools">
+              <button type="button" class="tool-btn" id="btnToggleSftp" title="SFTP 文件面板 (Ctrl+Shift+E)">
+                <span data-ic="sftp" data-ic-size="15"></span><span>SFTP</span>
+              </button>
+              <button type="button" class="tool-btn icon-only" id="btnFindTerm" title="在终端中查找 (Ctrl+Shift+F)">
+                <span data-ic="search" data-ic-size="15"></span>
+              </button>
+              <button type="button" class="tool-btn" id="btnTransfersTop" title="传输队列">
+                <span data-ic="transfer" data-ic-size="15"></span><span>传输</span>
+                <span class="badge" id="transferBadgeTop" hidden>0</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="stage-body">
+            <section class="term-area" id="termArea">
+              <!-- 欢迎页 -->
+              <div class="welcome" id="welcome">
+                <div class="wl-glow"></div>
+                <div class="welcome-inner">
+                  <div class="wl-left">
+                    <span class="wl-eyebrow"><span data-ic="spark" data-ic-size="13"></span>SSH CONNECTION MANAGER</span>
+                    <h1>安全连接，<br /><em>随时开工。</em></h1>
+                    <p class="wl-desc">多标签终端 · SFTP 流式传输 · 跳板机 · 加密凭据库。<br />像终端一样快，像 IDE 一样顺手。</p>
+                    <div class="wl-actions">
+                      <button type="button" class="btn primary lg" id="btnWelcomeNew">
+                        <span data-ic="plus"></span><span>新建连接</span>
+                      </button>
+                      <button type="button" class="btn ghost lg" id="btnWelcomeQuick">
+                        <span data-ic="bolt"></span><span>快速连接</span>
+                      </button>
+                    </div>
+                    <div class="wl-recent" id="wlRecent"></div>
+                    <div class="wl-keys">
+                      <span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>T</kbd> 新建连接</span>
+                      <span><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>F</kbd> 终端查找</span>
+                      <span><kbd>Ctrl</kbd><kbd>Tab</kbd> 切换标签</span>
+                    </div>
+                  </div>
+                  <div class="wl-right">
+                    <div class="wl-art">
+                      <div class="art-bar">
+                        <span class="art-dots"><i class="r"></i><i class="y"></i><i class="g"></i></span>
+                        <span class="art-title">ops@prod-web-01: ~</span>
+                        <span class="art-tag">SSH</span>
+                      </div>
+                      <div class="art-body">
+                        <div><span class="c-grn">ops@prod-web-01</span><span class="c-dim">:</span><span class="c-blue">~</span><span class="c-dim">$</span> ssh deploy@10.0.12.8</div>
+                        <div class="c-dim">Welcome to Ubuntu 24.04.1 LTS (GNU/Linux 6.8.0 x86_64)</div>
+                        <div><span class="c-grn">deploy@10.0.12.8</span><span class="c-dim">:</span><span class="c-blue">~</span><span class="c-dim">$</span> systemctl status api --no-pager</div>
+                        <div><span class="c-grn">●</span> api.service - Kite API Server</div>
+                        <div class="c-dim">&nbsp;&nbsp;&nbsp;Loaded: loaded (/etc/systemd/system/api.service; enabled)</div>
+                        <div>&nbsp;&nbsp;&nbsp;Active: <span class="c-grn">active (running)</span> since Sat 2026-12-27 09:12:04 UTC</div>
+                        <div><span class="c-grn">deploy@10.0.12.8</span><span class="c-dim">:</span><span class="c-blue">~</span><span class="c-dim">$</span> <span class="art-cursor"></span></div>
+                      </div>
+                      <div class="art-foot">
+                        <span><i class="g"></i>已连接 · 跳板机 ×1</span>
+                        <span>120 × 32</span>
+                        <span>UTF-8</span>
+                      </div>
+                    </div>
+                    <div class="wl-badges">
+                      <span class="wl-badge"><span data-ic="lock" data-ic-size="14"></span>凭据加密存储</span>
+                      <span class="wl-badge"><span data-ic="transfer" data-ic-size="14"></span>流式上传下载</span>
+                      <span class="wl-badge"><span data-ic="spark" data-ic-size="14"></span>8 套终端主题</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 终端挂载区 -->
+              <div class="term-stack" id="termStack"></div>
+
+              <!-- 终端内查找 -->
+              <div class="term-find" id="termFind" hidden>
+                <span class="tf-ic" data-ic="search" data-ic-size="14"></span>
+                <input id="termFindInput" type="text" placeholder="在终端缓冲区中查找…" spellcheck="false" autocomplete="off" />
+                <span class="tf-count" id="termFindCount">0/0</span>
+                <button type="button" class="tf-btn" id="termFindPrev" title="上一个 (Shift+Enter)"></button>
+                <button type="button" class="tf-btn" id="termFindNext" title="下一个 (Enter)"></button>
+                <button type="button" class="tf-btn tf-case" id="termFindCase" title="区分大小写">Aa</button>
+                <button type="button" class="tf-btn" id="termFindClose" title="关闭 (Esc)"></button>
+              </div>
+
+              <!-- 连接状态横幅 -->
+              <div class="conn-banner" id="connBanner" hidden>
+                <span class="cb-ic" id="connBannerIcon"></span>
+                <div class="cb-tx">
+                  <b id="connBannerTitle"></b>
+                  <span id="connBannerMsg"></span>
+                </div>
+                <button type="button" class="btn sm primary" id="connBannerRetry">重新连接</button>
+                <button type="button" class="icon-btn sm" id="connBannerClose" title="关闭提示"></button>
+              </div>
+
+              <button type="button" class="scroll-bottom" id="scrollBottomBtn" hidden title="回到最新输出">
+                <span data-ic="arrowDown" data-ic-size="14"></span><span>回到底部</span>
+              </button>
+
+              <div class="term-drop" id="termDrop" hidden>
+                <div class="td-in"><span data-ic="upload" data-ic-size="20"></span><span>松开上传到当前 SFTP 目录</span></div>
+              </div>
+            </section>
+
+            <!-- SFTP 文件面板 -->
+            <aside class="sftp-panel" id="sftpPanel" hidden>
+              <div class="sftp-head">
+                <div class="sftp-title">
+                  <span class="sf-ic" data-ic="sftp" data-ic-size="17"></span>
+                  <div>
+                    <b>SFTP 文件</b>
+                    <small id="sftpHostLabel">—</small>
+                  </div>
+                </div>
+                <div class="sftp-head-actions">
+                  <button type="button" class="icon-btn sm" id="btnSftpRefresh" title="刷新 (F5)"></button>
+                  <button type="button" class="icon-btn sm" id="btnSftpClose" title="关闭面板 (Ctrl+Shift+E)"></button>
+                </div>
+              </div>
+              <div class="sftp-nav">
+                <button type="button" class="nav-btn" id="btnSftpBack" title="后退"></button>
+                <button type="button" class="nav-btn" id="btnSftpFwd" title="前进"></button>
+                <button type="button" class="nav-btn" id="btnSftpUp" title="上一级"></button>
+                <button type="button" class="nav-btn" id="btnSftpHome" title="主目录"></button>
+                <div class="sftp-crumbs" id="sftpCrumbs"></div>
+                <input class="sftp-path-input" id="sftpPathInput" type="text" spellcheck="false" autocomplete="off" hidden />
+              </div>
+              <div class="sftp-actions">
+                <button type="button" class="btn subtle sm" id="btnSftpUpload">
+                  <span data-ic="upload" data-ic-size="14"></span><span>上传文件</span>
+                </button>
+                <button type="button" class="btn subtle sm" id="btnSftpUploadDir">
+                  <span data-ic="folderOpen" data-ic-size="14"></span><span>上传文件夹</span>
+                </button>
+                <button type="button" class="btn subtle sm" id="btnSftpMkdir">
+                  <span data-ic="plus" data-ic-size="14"></span><span>新建</span>
+                </button>
+                <span class="spacer"></span>
+                <button type="button" class="icon-btn sm toggle-btn" id="btnSftpEditPath" title="手动输入远程路径"></button>
+                <button type="button" class="icon-btn sm toggle-btn" id="btnSftpHidden" title="显示隐藏文件"></button>
+              </div>
+              <div class="sftp-selbar" id="sftpSelBar" hidden>
+                <span class="sel-count" id="sftpSelInfo">已选 0 项</span>
+                <span class="spacer"></span>
+                <button type="button" class="btn subtle sm" id="btnSftpDownloadSel">
+                  <span data-ic="download" data-ic-size="14"></span><span>下载</span>
+                </button>
+                <button type="button" class="btn subtle sm danger-tx" id="btnSftpDeleteSel">
+                  <span data-ic="trash" data-ic-size="14"></span><span>删除</span>
+                </button>
+                <button type="button" class="btn ghost sm" id="btnSftpClearSel">取消</button>
+              </div>
+              <div class="sftp-filter-row">
+                <span data-ic="search" data-ic-size="13"></span>
+                <input id="sftpFilter" type="text" placeholder="筛选当前目录…" spellcheck="false" autocomplete="off" />
+                <button type="button" class="icon-btn xs" id="sftpFilterClear" hidden></button>
+              </div>
+              <div class="sftp-table">
+                <div class="sftp-cols">
+                  <span class="c-ck"></span>
+                  <span class="c-name" data-sort="name">名称<span class="sort-ic"></span></span>
+                  <span class="c-size" data-sort="size">大小<span class="sort-ic"></span></span>
+                  <span class="c-time" data-sort="mtime">修改时间<span class="sort-ic"></span></span>
+                </div>
+                <div class="sftp-rows" id="sftpRows"></div>
+                <div class="sftp-empty" id="sftpEmpty" hidden></div>
+              </div>
+              <div class="sftp-foot">
+                <span id="sftpCount">—</span>
+                <span class="spacer"></span>
+                <span class="sftp-hint">双击进入 / 编辑 · 可拖拽上传</span>
+              </div>
+              <div class="sftp-drop" id="sftpDrop" hidden><span>松开鼠标上传到当前目录</span></div>
+            </aside>
+          </div>
+
+          <!-- 底部状态栏 -->
+          <footer class="statusbar" id="statusbar">
+            <div class="sb-left" id="sbLeft">
+              <span class="sb-dot"></span><span class="sb-name">就绪</span>
+            </div>
+            <div class="sb-mid" id="sbMid"></div>
+            <div class="sb-right">
+              <span class="sb-item" id="sbDims">—</span>
+              <span class="sb-item sb-hidden-sm">UTF-8</span>
+              <span class="sb-item sb-hidden-sm">xterm-256color</span>
+              <button type="button" class="sb-item sb-btn" id="sbFont" title="点击调整终端字体">14px</button>
+            </div>
+          </footer>
+        </main>
+      </div>
+
+      <!-- 传输队列抽屉 -->
+      <div class="transfer-panel" id="transferPanel" hidden>
+        <div class="tp-head">
+          <span class="tp-ic" data-ic="transfer" data-ic-size="16"></span>
+          <b>传输队列</b>
+          <span class="tp-summary" id="tpSummary"></span>
+          <span class="spacer"></span>
+          <button type="button" class="link-btn" id="tpClear">清除已完成</button>
+          <button type="button" class="icon-btn sm" id="tpClose" title="收起"></button>
+        </div>
+        <div class="tp-list" id="tpList"></div>
+      </div>
+
+      <div id="toastHost" class="toast-host" aria-live="polite"></div>
+      <div id="modalRoot"></div>
+    </div>
+
+    <script src="themes.js"></script>
+    <script src="core.js"></script>
+    <script src="terminal.js"></script>
+    <script src="store.js"></script>
+    <script src="sftp.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

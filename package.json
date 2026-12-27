@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "e2e": "node scripts/e2e-smoke.mjs",
     "e2e:launcher": "node scripts/e2e-launcher.mjs",
-    "perf:baseline": "node scripts/perf-baseline.mjs"
+    "perf:baseline": "node scripts/perf-baseline.mjs",
+    "e2e:ssh": "node scripts/e2e-ssh-manager.mjs"
   },
   "dependencies": {
     "mygo-runtime": "^1.0.0-beta.13"
