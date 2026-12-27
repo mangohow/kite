@@ -53,8 +53,9 @@ type sshSession struct {
 	createdAt time.Time
 	lastUsed  time.Time
 	mu        sync.Mutex // 保护 sftp 客户端与生命周期
-	sftp      *sftp.Client
-	closed    bool
+	sftp         *sftp.Client
+	closed       bool
+	extraClients []*ssh.Client // 通过嵌套 jump 配置建立的跳板机客户端，随目标会话一起关闭
 }
 
 var (
@@ -242,8 +243,11 @@ type sshConnectInput struct {
 	Passphrase       string `json:"passphrase,omitempty"`
 	PassphraseRef    string `json:"passphraseRef,omitempty"`
 	HostKeyPolicy    string `json:"hostKeyPolicy,omitempty"`
-	TrustFingerprint string `json:"trustFingerprint,omitempty"`
-	TimeoutMs        int    `json:"timeoutMs,omitempty"`
+	TrustFingerprint string            `json:"trustFingerprint,omitempty"`
+	TimeoutMs        int               `json:"timeoutMs,omitempty"`
+	// JumpSessionID 复用同插件已建立的 SSH 会话作为跳板机；Jump 直接给出跳板机连接配置（两者互斥）。
+	JumpSessionID string           `json:"jumpSessionId,omitempty"`
+	Jump          *sshConnectInput `json:"jump,omitempty"`
 }
 
 func sshSessionCountForOwner(owner string) int {
@@ -282,13 +286,21 @@ func closeSSHSession(s *sshSession) {
 		_ = s.sftp.Close()
 		s.sftp = nil
 	}
+	extra := s.extraClients
+	s.extraClients = nil
 	s.mu.Unlock()
 	_ = s.client.Close()
+	for _, c := range extra {
+		if c != nil {
+			_ = c.Close()
+		}
+	}
 	sshMu.Lock()
 	if cur := sshSessions[s.id]; cur == s {
 		delete(sshSessions, s.id)
 	}
 	sshMu.Unlock()
+	stopSSHForwardsForSession(s.id)
 }
 
 func cleanupSSHSessions() {
@@ -365,26 +377,7 @@ func handleSSHConnect(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	host := strings.TrimSpace(in.Host)
-	if host == "" {
-		writeErr(w, http.StatusBadRequest, errors.New("缺少 host"))
-		return
-	}
-	port := in.Port
-	if port == 0 {
-		port = 22
-	}
-	if port < 1 || port > 65535 {
-		writeErr(w, http.StatusBadRequest, errors.New("port 需在 1–65535"))
-		return
-	}
-	username := strings.TrimSpace(in.Username)
-	if username == "" {
-		writeErr(w, http.StatusBadRequest, errors.New("缺少 username"))
-		return
-	}
-	auth, err := sshAuthMethods(owner, in)
-	if err != nil {
+	if err := sshValidateConnectInput(owner, &in, 0); err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
@@ -395,31 +388,8 @@ func handleSSHConnect(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusTooManyRequests, fmt.Errorf("SSH 会话数量已达上限（%d）", maxSSHSessionsPerP))
 		return
 	}
-	timeout := time.Duration(in.TimeoutMs) * time.Millisecond
-	if timeout <= 0 {
-		timeout = defaultSSHTimeout
-	}
-	if timeout > 60*time.Second {
-		timeout = 60 * time.Second
-	}
-	cb, presented := sshHostKeyCallback(in.HostKeyPolicy, in.TrustFingerprint)
-	addr := net.JoinHostPort(host, strconv.Itoa(port))
-	conn, err := net.DialTimeout("tcp", addr, timeout)
+	client, extraClients, presented, serverVersion, err := sshDialClient(owner, in, 0)
 	if err != nil {
-		writeErr(w, http.StatusBadGateway, fmt.Errorf("连接 %s 失败：%w", addr, err))
-		return
-	}
-	cfg := &ssh.ClientConfig{
-		User:            username,
-		Auth:            auth,
-		HostKeyCallback: cb,
-		Timeout:         timeout,
-	}
-	_ = conn.SetDeadline(time.Now().Add(timeout))
-	cc, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
-	_ = conn.SetDeadline(time.Time{})
-	if err != nil {
-		_ = conn.Close()
 		var hkErr *sshHostKeyUnknownError
 		if errors.As(err, &hkErr) {
 			writeJSON(w, http.StatusConflict, map[string]any{
@@ -433,13 +403,19 @@ func handleSSHConnect(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadGateway, fmt.Errorf("SSH 认证或握手失败：%w", err))
 		return
 	}
-	client := ssh.NewClient(cc, chans, reqs)
+	port := in.Port
+	if port == 0 {
+		port = 22
+	}
+	host := strings.TrimSpace(in.Host)
+	username := strings.TrimSpace(in.Username)
 	sess := &sshSession{
-		id:        "ssh_" + randomHex(8),
-		owner:     owner,
-		client:    client,
-		createdAt: time.Now(),
-		lastUsed:  time.Now(),
+		id:           "ssh_" + randomHex(8),
+		owner:        owner,
+		client:       client,
+		extraClients: extraClients,
+		createdAt:    time.Now(),
+		lastUsed:     time.Now(),
 	}
 	sshMu.Lock()
 	sshSessions[sess.id] = sess
@@ -451,7 +427,7 @@ func handleSSHConnect(w http.ResponseWriter, r *http.Request) {
 		"port":          port,
 		"username":      username,
 		"fingerprint":   fp,
-		"serverVersion": string(cc.ServerVersion()),
+		"serverVersion": serverVersion,
 		"hostKeyPolicy": in.HostKeyPolicy,
 	})
 }
@@ -1008,6 +984,7 @@ func registerSSHRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/ssh/sftp/remove", handleSSHSFTPRemove)
 	mux.HandleFunc("/api/ssh/sftp/download", handleSSHSFTPDownload)
 	mux.HandleFunc("/api/ssh/sftp/upload", handleSSHSFTPUpload)
+	registerSSHForwardRoutes(mux)
 }
 
 // 避免 syscall 在其它平台空白引用；Windows 错误判断保留（连接被重置/关闭）。

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -45,6 +47,11 @@ const (
 	agentToolTimeout               = 30 * time.Second
 	agentSummaryTimeout            = 60 * time.Second
 	agentModelTimeout              = 120 * time.Second
+	// 内置工具：分页读取被截断的工具结果工件（不经过插件页面）。
+	agentReadArtifactToolName = "runtime__read_artifact"
+	agentArtifactDefaultLimit = 8000
+	agentArtifactMaxLimit     = 20000
+	agentArtifactIDPattern    = `^[A-Za-z0-9_-]{1,64}$`
 )
 
 var agentToolNameRE = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,47}$`)
@@ -216,14 +223,38 @@ func agentModelToolName(pluginID, tool string) string {
 	return s
 }
 
+func agentReadArtifactToolSpec() map[string]any {
+	return map[string]any{
+		"type": "function",
+		"function": map[string]any{
+			"name":        agentReadArtifactToolName,
+			"description": "读取此前被截断的工具结果工件（完整输出）。参数：artifactId（必填），offset（字符偏移，默认 0），limit（最多返回字符数，默认 8000，上限 20000）。当工具结果提示已保存为工件时使用。",
+			"parameters": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"artifactId": map[string]any{"type": "string", "description": "工件 ID（工具结果提示中的 artifactId）"},
+					"offset":     map[string]any{"type": "integer", "description": "起始字符偏移，默认 0"},
+					"limit":      map[string]any{"type": "integer", "description": "最多返回字符数，默认 8000，上限 20000"},
+				},
+				"required": []string{"artifactId"},
+			},
+		},
+	}
+}
+
 func agentToolSpecs(p *PluginManifest) ([]map[string]any, map[string]AgentToolDef) {
 	out := make([]map[string]any, 0)
 	byModel := map[string]AgentToolDef{}
+	// 内置工件读取工具始终可用（优先于插件同名工具）。
+	out = append(out, agentReadArtifactToolSpec())
 	if p == nil {
 		return out, byModel
 	}
 	for _, t := range normalizeAgentToolDefs(p.AgentTools) {
 		name := agentModelToolName(p.ID, t.Name)
+		if name == agentReadArtifactToolName {
+			continue
+		}
 		params := t.InputSchema
 		if len(params) == 0 {
 			params = json.RawMessage(`{"type":"object"}`)
@@ -268,6 +299,13 @@ type agentCompletion struct {
 }
 
 func agentChatCompletion(ctx context.Context, profile LLMProfile, msgs []agentProviderMessage, tools []map[string]any, temperature float64, maxTokens int) (*agentCompletion, error) {
+	return agentChatCompletionStream(ctx, profile, msgs, tools, temperature, maxTokens, nil)
+}
+
+// agentChatCompletionStream 调用 OpenAI 兼容 /chat/completions；优先使用流式（stream:true），
+// 按 SSE delta 聚合 content 与 tool_calls 分片，并通过 onDelta 逐段回调文本增量。
+// 若上游忽略 stream 直接返回 JSON（或返回 SSE 但 Content-Type 不是 event-stream），自动兼容。
+func agentChatCompletionStream(ctx context.Context, profile LLMProfile, msgs []agentProviderMessage, tools []map[string]any, temperature float64, maxTokens int, onDelta func(string)) (*agentCompletion, error) {
 	base := strings.TrimSpace(profile.BaseURL)
 	if base == "" || strings.TrimSpace(profile.Model) == "" {
 		return nil, errors.New("大模型配置不完整：请在 Kite「设置 → 大模型」中完善接口地址与模型名")
@@ -276,7 +314,7 @@ func agentChatCompletion(ctx context.Context, profile LLMProfile, msgs []agentPr
 		"model":       profile.Model,
 		"messages":    msgs,
 		"temperature": temperature,
-		"stream":      false,
+		"stream":      true,
 	}
 	if maxTokens > 0 {
 		payload["max_tokens"] = maxTokens
@@ -296,6 +334,7 @@ func agentChatCompletion(ctx context.Context, profile LLMProfile, msgs []agentPr
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "text/event-stream, application/json")
 	if key := strings.TrimSpace(profile.APIKey); key != "" {
 		req.Header.Set("Authorization", "Bearer "+key)
 	}
@@ -307,13 +346,62 @@ func agentChatCompletion(ctx context.Context, profile LLMProfile, msgs []agentPr
 		return nil, fmt.Errorf("请求模型接口失败：%w", err)
 	}
 	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
-	if err != nil {
-		return nil, fmt.Errorf("读取模型响应失败：%w", err)
-	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return nil, fmt.Errorf("模型接口返回 %d：%s", resp.StatusCode, truncateStr(string(raw), 500))
 	}
+	ct := strings.ToLower(resp.Header.Get("Content-Type"))
+	if strings.Contains(ct, "text/event-stream") {
+		out, perr := agentParseSSEStream(resp.Body, onDelta)
+		if perr != nil && ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return out, perr
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("读取模型响应失败：%w", err)
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if bytes.HasPrefix(trimmed, []byte("data:")) || bytes.Contains(trimmed, []byte("\ndata:")) {
+		return agentParseSSEStream(bytes.NewReader(raw), onDelta)
+	}
+	out, err := parseAgentCompletionJSON(raw)
+	if err != nil {
+		return nil, err
+	}
+	if onDelta != nil && out.Content != "" {
+		onDelta(out.Content)
+	}
+	return out, nil
+}
+
+func decodeAgentContentJSON(raw json.RawMessage) string {
+	if len(raw) == 0 || string(raw) == "null" {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	var parts []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &parts) == nil {
+		var b strings.Builder
+		for _, p := range parts {
+			b.WriteString(p.Text)
+		}
+		return b.String()
+	}
+	return ""
+}
+
+func parseAgentCompletionJSON(raw []byte) (*agentCompletion, error) {
 	var parsed struct {
 		Choices []struct {
 			FinishReason string `json:"finish_reason"`
@@ -337,25 +425,133 @@ func agentChatCompletion(ctx context.Context, profile LLMProfile, msgs []agentPr
 		return nil, errors.New("模型没有返回 choices")
 	}
 	ch := parsed.Choices[0]
-	out := &agentCompletion{ToolCalls: ch.Message.ToolCalls, FinishReason: ch.FinishReason, Usage: parsed.Usage}
-	// content 可能是 string、null 或数组片段；兼容常见格式。
-	if len(ch.Message.Content) > 0 && string(ch.Message.Content) != "null" {
-		var s string
-		if json.Unmarshal(ch.Message.Content, &s) == nil {
-			out.Content = s
-		} else {
-			var parts []struct {
-				Type string `json:"type"`
-				Text string `json:"text"`
-			}
-			if json.Unmarshal(ch.Message.Content, &parts) == nil {
-				var b strings.Builder
-				for _, p := range parts {
-					b.WriteString(p.Text)
-				}
-				out.Content = b.String()
+	out := &agentCompletion{
+		Content:      decodeAgentContentJSON(ch.Message.Content),
+		ToolCalls:    ch.Message.ToolCalls,
+		FinishReason: ch.FinishReason,
+		Usage:        parsed.Usage,
+	}
+	return out, nil
+}
+
+type agentStreamToolAcc struct {
+	id   string
+	typ  string
+	name string
+	args string
+}
+
+func agentParseSSEStream(r io.Reader, onDelta func(string)) (*agentCompletion, error) {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 64*1024), 8*1024*1024)
+	out := &agentCompletion{}
+	var content strings.Builder
+	toolAcc := map[int]*agentStreamToolAcc{}
+	var order []int
+	sawData := false
+	streamErr := ""
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, ":") || !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if data == "" {
+			continue
+		}
+		if data == "[DONE]" {
+			break
+		}
+		var chunk struct {
+			Choices []struct {
+				FinishReason string `json:"finish_reason"`
+				Delta        struct {
+					Content   json.RawMessage `json:"content"`
+					ToolCalls []struct {
+						Index    int    `json:"index"`
+						ID       string `json:"id"`
+						Type     string `json:"type"`
+						Function struct {
+							Name      string `json:"name"`
+							Arguments string `json:"arguments"`
+						} `json:"function"`
+					} `json:"tool_calls"`
+				} `json:"delta"`
+			} `json:"choices"`
+			Usage map[string]any `json:"usage"`
+			Error *struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+			continue
+		}
+		if chunk.Error != nil && chunk.Error.Message != "" {
+			streamErr = chunk.Error.Message
+			break
+		}
+		if chunk.Usage != nil {
+			out.Usage = chunk.Usage
+		}
+		if len(chunk.Choices) == 0 {
+			continue
+		}
+		sawData = true
+		ch := chunk.Choices[0]
+		if ch.FinishReason != "" {
+			out.FinishReason = ch.FinishReason
+		}
+		if txt := decodeAgentContentJSON(ch.Delta.Content); txt != "" {
+			content.WriteString(txt)
+			if onDelta != nil {
+				onDelta(txt)
 			}
 		}
+		for _, tc := range ch.Delta.ToolCalls {
+			acc := toolAcc[tc.Index]
+			if acc == nil {
+				acc = &agentStreamToolAcc{}
+				toolAcc[tc.Index] = acc
+				order = append(order, tc.Index)
+			}
+			if tc.ID != "" && acc.id == "" {
+				acc.id = tc.ID
+			}
+			if tc.Type != "" && acc.typ == "" {
+				acc.typ = tc.Type
+			}
+			if tc.Function.Name != "" {
+				if acc.name == "" || !strings.HasSuffix(acc.name, tc.Function.Name) {
+					acc.name += tc.Function.Name
+				}
+			}
+			if tc.Function.Arguments != "" {
+				acc.args += tc.Function.Arguments
+			}
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("读取模型流式响应失败：%w", err)
+	}
+	if streamErr != "" {
+		return nil, errors.New(streamErr)
+	}
+	if !sawData && content.Len() == 0 && len(toolAcc) == 0 {
+		return nil, errors.New("模型流式响应没有有效数据")
+	}
+	out.Content = content.String()
+	for _, idx := range order {
+		acc := toolAcc[idx]
+		if acc == nil {
+			continue
+		}
+		tc := agentToolCall{ID: acc.id, Type: acc.typ}
+		if tc.Type == "" {
+			tc.Type = "function"
+		}
+		tc.Function.Name = acc.name
+		tc.Function.Arguments = acc.args
+		out.ToolCalls = append(out.ToolCalls, tc)
 	}
 	return out, nil
 }
@@ -496,7 +692,13 @@ func handleAgentTools(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := findPlugin(owner)
-	tools := []map[string]any{}
+	tools := []map[string]any{{
+		"name":        "read_artifact",
+		"modelName":   agentReadArtifactToolName,
+		"description": "读取被截断工具结果保存的工件（运行时内置，分页返回）。",
+		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{"artifactId": map[string]any{"type": "string"}, "offset": map[string]any{"type": "integer"}, "limit": map[string]any{"type": "integer"}}, "required": []string{"artifactId"}},
+		"builtin":     true,
+	}}
 	if p != nil {
 		for _, t := range normalizeAgentToolDefs(p.AgentTools) {
 			var schema any
@@ -840,7 +1042,12 @@ func handleAgentRunStream(w http.ResponseWriter, r *http.Request, owner string, 
 		if compInfo != nil {
 			sw.send("context.compressed", compInfo)
 		}
-		completion, err := agentChatCompletion(ctx, profile, view, toolSpecs, sess.Temperature, sess.MaxTokens)
+		completion, err := agentChatCompletionStream(ctx, profile, view, toolSpecs, sess.Temperature, sess.MaxTokens, func(delta string) {
+			if delta == "" {
+				return
+			}
+			sw.send("message.delta", map[string]any{"runId": runID, "text": delta})
+		})
 		if err != nil {
 			if ctx.Err() != nil {
 				status, errMsg = "cancelled", "已取消"
@@ -852,7 +1059,6 @@ func handleAgentRunStream(w http.ResponseWriter, r *http.Request, owner string, 
 			return
 		}
 		if strings.TrimSpace(completion.Content) != "" {
-			sw.send("message.delta", map[string]any{"runId": runID, "text": completion.Content})
 			finalContent = completion.Content
 		}
 		if len(completion.ToolCalls) == 0 {
@@ -890,10 +1096,11 @@ func handleAgentRunStream(w http.ResponseWriter, r *http.Request, owner string, 
 			sw.send("tool.call", map[string]any{
 				"runId": runID, "callId": callID, "name": tc.Function.Name, "arguments": tc.Function.Arguments,
 			})
-			def, known := toolByModel[tc.Function.Name]
 			resultText := ""
 			isErr := false
-			if !known {
+			if tc.Function.Name == agentReadArtifactToolName {
+				resultText, isErr = agentInvokeReadArtifact(owner, sess.ID, tc.Function.Arguments)
+			} else if def, known := toolByModel[tc.Function.Name]; !known {
 				isErr = true
 				resultText = "工具不存在或未在本插件 plugin.json 的 agentTools 中声明：" + tc.Function.Name
 			} else {
@@ -953,10 +1160,85 @@ func agentInvokeTool(ctx context.Context, owner, sessionID, callID, toolName, ar
 	}
 	if utf8.RuneCountInString(content) > maxChars {
 		full := content
-		content = truncateStr(content, maxChars) + fmt.Sprintf("\n[工具结果过长已截断，完整长度 %d 字符；已保存为工件 %s]", utf8.RuneCountInString(full), callID)
-		_ = agentWriteArtifact(owner, sessionID, callID, full)
+		if werr := agentWriteArtifact(owner, sessionID, callID, full); werr == nil {
+			content = truncateStr(content, maxChars) + fmt.Sprintf("\n[工具结果过长已截断：完整长度 %d 字符，已保存为工件 artifactId=%s；可调用工具 %s（参数 artifactId、offset、limit）分页读取]", utf8.RuneCountInString(full), callID, agentReadArtifactToolName)
+		} else {
+			content = truncateStr(content, maxChars) + fmt.Sprintf("\n[工具结果过长已截断：完整长度 %d 字符]", utf8.RuneCountInString(full))
+		}
 	}
 	return content, isErr
+}
+
+// agentInvokeReadArtifact 分页读取被截断工具结果保存的工件（session 内隔离，仅运行时内置工具可用）。
+func agentInvokeReadArtifact(owner, sessionID, argsRaw string) (string, bool) {
+	if strings.TrimSpace(argsRaw) == "" {
+		argsRaw = "{}"
+	}
+	var in struct {
+		ArtifactID string `json:"artifactId"`
+		Offset     int    `json:"offset"`
+		Limit      int    `json:"limit"`
+	}
+	var rawMap map[string]any
+	if err := json.Unmarshal([]byte(argsRaw), &rawMap); err != nil || rawMap == nil {
+		return "工具参数不是合法 JSON 对象", true
+	}
+	// 容忍模型把参数写成字符串形式的数字。
+	if v, ok := rawMap["artifactId"]; ok {
+		in.ArtifactID, _ = v.(string)
+	}
+	if v, ok := rawMap["offset"].(float64); ok {
+		in.Offset = int(v)
+	}
+	if v, ok := rawMap["limit"].(float64); ok {
+		in.Limit = int(v)
+	}
+	if v, ok := rawMap["offset"].(string); ok {
+		_, _ = fmt.Sscanf(strings.TrimSpace(v), "%d", &in.Offset)
+	}
+	if v, ok := rawMap["limit"].(string); ok {
+		_, _ = fmt.Sscanf(strings.TrimSpace(v), "%d", &in.Limit)
+	}
+	in.ArtifactID = strings.TrimSpace(in.ArtifactID)
+	artifactRE := regexp.MustCompile(agentArtifactIDPattern)
+	if !artifactRE.MatchString(in.ArtifactID) {
+		return "artifactId 无效（仅允许字母、数字、下划线与短横线，最长 64 位）", true
+	}
+	path := agentArtifactPath(owner, sessionID, in.ArtifactID)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "工件不存在或已被清理：" + in.ArtifactID, true
+	}
+	runes := []rune(string(raw))
+	total := len(runes)
+	offset := in.Offset
+	if offset < 0 {
+		offset = 0
+	}
+	if offset > total {
+		offset = total
+	}
+	limit := in.Limit
+	if limit <= 0 {
+		limit = agentArtifactDefaultLimit
+	}
+	if limit > agentArtifactMaxLimit {
+		limit = agentArtifactMaxLimit
+	}
+	end := offset + limit
+	if end > total {
+		end = total
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"artifactId": in.ArtifactID,
+		"offset":     offset,
+		"limit":      limit,
+		"returned":   end - offset,
+		"total":      total,
+		"eof":        end >= total,
+		"content":    string(runes[offset:end]),
+	})
+	return string(payload), false
 }
 
 func normalizeAgentToolResult(v any) (string, bool) {

@@ -248,6 +248,8 @@ func (sc *streamConn) openChannel(msg streamIn) {
 		sc.openSSHExecChannel(msg)
 	case "ssh.shell":
 		sc.openSSHShellChannel(msg)
+	case "ssh.forward":
+		sc.openSSHForwardChannel(msg)
 	case "fs.watch":
 		sc.openFSWatchChannel(msg)
 	case "socket.tcp":
@@ -490,7 +492,7 @@ func streamScopeForKind(kind string) string {
 	switch kind {
 	case "ws":
 		return "websocket"
-	case "ssh.exec", "ssh.shell":
+	case "ssh.exec", "ssh.shell", "ssh.forward":
 		return "ssh"
 	case "fs.watch":
 		return "filesystem"

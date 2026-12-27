@@ -485,11 +485,11 @@ kite.onScheduleTrigger(async ({ code, payload }) =&gt; {
           </div>
           <div class="feature-item">
             <h4><span class="dot"></span>SSH / SFTP（<code>ssh</code>）</h4>
-            <p><code>kite.ssh.connect</code>（密码 / 私钥 / <code>settings:</code> 凭据引用 + known_hosts 指纹校验）；<code>exec</code> 流式输出、<code>openShell</code> 交互终端（PTY）、<code>sftp</code> 列目录 / 读写 / 重命名 / 删除 / 上传下载。</p>
+            <p><code>kite.ssh.connect</code>（密码 / 私钥 / <code>settings:</code>、<code>secrets:</code> 凭据引用 + known_hosts 指纹校验，支持 <code>jump</code> / <code>jumpSessionId</code> 跳板机）；<code>exec</code> 流式输出、<code>openShell</code> 交互终端（PTY）、<code>sftp</code> 文件管理、<code>forward</code> 端口转发与 <code>localForward</code> 本地回环转发。</p>
           </div>
           <div class="feature-item">
             <h4><span class="dot"></span>Agent 与工具调用（<code>agent</code>）</h4>
-            <p><code>plugin.json</code> 声明 <code>agentTools</code>，页面用 <code>kite.agent.onToolCall</code> 绑定处理器；<code>kite.agent.run</code> 返回 SSE 事件（模型增量、工具调用、压缩、完成），支持多轮会话、取消与自动上下文压缩。</p>
+            <p><code>plugin.json</code> 声明 <code>agentTools</code>，页面用 <code>kite.agent.onToolCall</code> 绑定处理器；<code>kite.agent.run</code> 返回 SSE 事件（逐段模型增量、工具调用、压缩、完成），支持多轮会话、取消与自动上下文压缩；超长工具结果自动工件化并由内置 <code>runtime__read_artifact</code> 分页读取。</p>
           </div>
           <div class="feature-item">
             <h4><span class="dot"></span>授权目录读写（<code>filesystem</code>）</h4>

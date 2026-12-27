@@ -6,7 +6,7 @@
 > 实现差异说明：
 > - WebSocket 与 SSH exec/shell 通过统一 `/api/stream` 复用通道；SFTP 小文件走 JSON base64、大文件走 HTTP 流式下载/上传；
 > - Agent 工具执行复用隐藏页调度；Agent 全局配置存于 `kite` 设置页「Agent」页签（对应 AppConfig `agentContextWindow` / `agentCompressAt` / `agentMaxSteps` / `agentMaxToolResultChars`），对所有插件即时生效；
-> - SSH 端口转发 / 跳板机与 Agent 内置 runtime 工具暂未实现，留待后续迭代。
+> - SSH 端口转发（流通道直连 + 127.0.0.1 本地回环监听）与跳板机（jump 配置 / jumpSessionId）已实现；Agent 支持逐 token 流式增量输出与内置工件读取工具 `runtime__read_artifact`（仅读取本会话被截断的工具结果工件）。
 > 面向读者：Kite 维护者、插件开发者
 
 ## 1. 背景与目标
@@ -215,10 +215,13 @@ await kite.ssh.sftp.mkdir(sess.id, "/tmp/dir", { recursive: true });
 // 大文件走 HTTP 流式接口 /api/ssh/sftp/read|write?session=...&path=...
 // 或 kite.http 风格辅助：kite.ssh.sftp.download(sess.id, remotePath, pluginDataPath)
 
-// 端口转发通道（直连远端目标，通过流通道复用）
-const tunnel = await kite.ssh.forward(sess.id, { host: "127.0.0.1", port: 6379 });
-// 可选：runtime 在回环监听并返回本地地址（仅 127.0.0.1）
-// const local = await kite.ssh.localForward(sess.id, { listenPort: 0, host: "127.0.0.1", port: 6379 });
+// 端口转发通道（直连远端目标，通过流通道复用；也支持 (sess, host, port, opts) 参数）
+const tunnel = await kite.ssh.forward(sess, { host: "127.0.0.1", port: 6379 });
+tunnel.onData((buf) => {}); tunnel.write(new Uint8Array([...])); tunnel.end();
+// 本地回环监听转发（仅绑定 127.0.0.1，返回 { id, listen, target, stop() }）
+const local = await kite.ssh.localForward(sess, { host: "127.0.0.1", port: 6379, listenPort: 0 });
+const ls = await kite.ssh.localForwards();
+await local.stop();
 
 await kite.ssh.close(sess.id);
 ```
@@ -227,7 +230,7 @@ await kite.ssh.close(sess.id);
 
 - 认证方式：`password`、`privateKey`（OpenSSH / PEM，支持 `passphrase`）、多方法组合；`keyboard-interactive` 可先返回 challenge 给插件?（或首版仅支持 password + publickey + none，复杂交互后置）。
 - 主机密钥：默认读取 `%APPDATA%\kite\known_hosts`（首次可初始化）并严格校验；`ask` 策略下连接返回 `hostKeyUnknown` + `fingerprint`（SHA256），插件向用户展示后带 `trustFingerprint` 重试，runtime 才写入 known_hosts。`insecure` 仅显式选项并记录审计。
-- 支持跳板机（`jump: sessionConfig` 或 `jumpSessionId`，在跳板机上 `direct-tcpip` 到目标）——运维场景常见，建议 P1 内实现。
+- 支持跳板机（`jump: sessionConfig` 或 `jumpSessionId`，在跳板机上 `direct-tcpip` 到目标，最多 2 层嵌套跳板；嵌套跳板连接随目标会话一起关闭）。
 
 **传输与资源**
 
@@ -454,7 +457,7 @@ kite.agent.onToolCall("run_ssh_command", async ({ serverId, command }, ctx) => {
 
 ### 7.6 内置工具与隐私
 
-- 首版不默认给 Agent 任何 runtime 内置工具；只调用本插件声明的 `agentTools`。后续可评估提供 `runtime.now`、`runtime.http` 等内置工具，但必须按当前插件 scope 做二次鉴权并在会话配置中显式启用。
+- Agent 默认只提供内置工件读取工具 `runtime__read_artifact`（仅分页读取本会话被截断工具结果写入的工件，不能访问其他文件或网络）；其余工具只调用本插件声明的 `agentTools`。后续可评估提供 `runtime.now`、`runtime.http` 等内置工具，但必须按当前插件 scope 做二次鉴权并在会话配置中显式启用。
 - UI 提示：Agent 会话会把消息、工具描述与工具结果发送给所选模型提供方；插件应在首次使用前告知用户，runtime 的 `permissionInfo` 也应明确这一点。
 - 模型输出、工具参数、工具结果全部视为不可信数据：runtime 只做结构校验与权限裁决，不执行模型生成的任意代码；工具实现由插件自己负责。
 

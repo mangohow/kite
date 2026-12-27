@@ -195,12 +195,14 @@ func TestHTTPRuntimeScopeStreamProxyAndDownload(t *testing.T) {
 // ---------- SSH 测试服务器 ----------
 
 type testSSHServer struct {
-	addr       string
-	hostSigner ssh.Signer
-	mu         sync.Mutex
-	commands   []string
-	ln         net.Listener
-	baseDir    string
+	addr          string
+	hostSigner    ssh.Signer
+	mu            sync.Mutex
+	commands      []string
+	directTargets []string
+	innerTarget   string // direct-tcpip 访问 inner.test:22 时实际拨号的目标地址（测试跳板机路由）
+	ln            net.Listener
+	baseDir       string
 }
 
 func startTestSSHServer(t *testing.T) *testSSHServer {
@@ -249,15 +251,68 @@ func (s *testSSHServer) handleConn(netConn net.Conn, cfg *ssh.ServerConfig) {
 	defer sc.Close()
 	go ssh.DiscardRequests(reqs)
 	for nc := range chans {
-		if nc.ChannelType() != "session" {
-			_ = nc.Reject(ssh.UnknownChannelType, "only session")
-			continue
+		switch nc.ChannelType() {
+		case "direct-tcpip":
+			var payload struct {
+				Host       string
+				Port       uint32
+				OriginHost string
+				OriginPort uint32
+			}
+			if err := ssh.Unmarshal(nc.ExtraData(), &payload); err != nil {
+				_ = nc.Reject(ssh.ConnectionFailed, "bad payload")
+				continue
+			}
+			requested := net.JoinHostPort(payload.Host, fmt.Sprintf("%d", payload.Port))
+			s.mu.Lock()
+			s.directTargets = append(s.directTargets, requested)
+			inner := s.innerTarget
+			s.mu.Unlock()
+			target := requested
+			if payload.Host == "inner.test" && payload.Port == 22 && inner != "" {
+				target = inner
+			}
+			conn, derr := net.DialTimeout("tcp", target, 3*time.Second)
+			if derr != nil {
+				_ = nc.Reject(ssh.ConnectionFailed, "dial failed")
+				continue
+			}
+			ch, chReqs, aerr := nc.Accept()
+			if aerr != nil {
+				_ = conn.Close()
+				continue
+			}
+			go ssh.DiscardRequests(chReqs)
+			go func() {
+				done := make(chan struct{}, 2)
+				go func() {
+					_, _ = io.Copy(ch, conn)
+					if cw, ok := ch.(interface{ CloseWrite() error }); ok {
+						_ = cw.CloseWrite()
+					}
+					done <- struct{}{}
+				}()
+				go func() {
+					_, _ = io.Copy(conn, ch)
+					if cw, ok := conn.(interface{ CloseWrite() error }); ok {
+						_ = cw.CloseWrite()
+					}
+					done <- struct{}{}
+				}()
+				<-done
+				<-done
+				_ = ch.Close()
+				_ = conn.Close()
+			}()
+		case "session":
+			ch, requests, aerr := nc.Accept()
+			if aerr != nil {
+				continue
+			}
+			go s.handleSession(ch, requests)
+		default:
+			_ = nc.Reject(ssh.UnknownChannelType, "unsupported channel")
 		}
-		ch, requests, err := nc.Accept()
-		if err != nil {
-			continue
-		}
-		go s.handleSession(ch, requests)
 	}
 }
 

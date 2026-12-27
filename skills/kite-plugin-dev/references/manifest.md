@@ -38,7 +38,7 @@
 | `files` | `/api/files/test` 文件搜索通道自检 |
 | `http` | 外部 HTTP/HTTPS 请求、流式响应、SSE、下载到插件 `data/`（`kite.http` / `kite.sse`） |
 | `websocket` | 外部 WebSocket/WSS 连接与文本/二进制收发（`kite.ws`） |
-| `ssh` | SSH 会话、exec / 交互终端、SFTP 读写与列目录、known_hosts 主机校验（`kite.ssh`） |
+| `ssh` | SSH 会话、exec / 交互终端、SFTP 读写与列目录、known_hosts 主机校验、端口转发 / 127.0.0.1 本地转发与跳板机（`kite.ssh`） |
 | `agent` | 多轮 Agent 会话、流式事件、工具调用；`plugin.json` 的 `agentTools` 声明可被模型调用的工具（`kite.agent`） |
 | `filesystem` | 用户通过系统对话框选择的文件/目录授权（grantId）：列目录、读写、上传下载、监听变更（`kite.fs`） |
 | `oauth` | 通用 OAuth 2.0 / OIDC（PKCE + 回环回调）：令牌由 Kite 保管，`kite.http` 用 `auth: "oauth:<provider>"` 自动注入（`kite.oauth`） |

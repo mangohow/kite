@@ -150,7 +150,16 @@ await kite.ssh.sftp.writeText(sess, "/tmp/work/a.txt", "hello");
 const files = await kite.ssh.sftp.list(sess, "/tmp/work");
 const bytes = await kite.ssh.sftp.download(sess, "/tmp/work/a.txt"); // Uint8Array
 await kite.ssh.sftp.upload(sess, "/tmp/work/b.bin", bytes);
+// 端口转发：直连通道（流通道复用，双向二进制）与 127.0.0.1 本地回环转发
+const tun = await kite.ssh.forward(sess, { host: "127.0.0.1", port: 6379 });
+tun.onData((buf) => {}); tun.write(new Uint8Array([1, 2])); tun.end();
+const lf = await kite.ssh.localForward(sess, { host: "127.0.0.1", port: 6379, listenPort: 0 }); // { id, listen, target, stop() }
+await lf.stop();
+// 跳板机：connect 时传 jump: {host, port, username, ...} 或 jumpSessionId 复用已有会话
+const inner = await kite.ssh.connect({ host: "10.0.0.5", username: "ops", passwordRef: "settings:sshPassword", hostKeyPolicy: "ask",
+  jump: { host: "jump.example.com", port: 22, username: "ops", passwordRef: "settings:jumpPassword", hostKeyPolicy: "accept-new" } });
 await kite.ssh.close(sess);
+await kite.ssh.close(inner);
 
 // Agent（scope: agent）
 kite.agent.onToolCall("lookup", async (args, ctx) => ({ content: "结果文本" }));
@@ -164,6 +173,8 @@ await kite.agent.compress(session.id);
 ```
 
 - Agent 上下文窗口、压缩触发比例、最大步数、工具结果最大字符数在 Kite「设置 → Agent」统一配置，对所有插件生效（`GET/POST /api/agent/settings` 仅宿主 token 可用）。
+- Agent 采用流式请求：`message.delta` 按文本增量多次推送；若上游不返回 SSE 会自动兼容 JSON 响应。
+- 工具结果超过上限会被截断并保存为工件；运行时自动提供内置工具 `runtime__read_artifact`（参数 `artifactId` / `offset` / `limit`）供模型分页读取完整结果，插件无需实现。
 - `kite.agent.run` 事件与返回：`run.started` / `message.delta` / `tool.call` / `tool.result` / `context.compressed` / `message.completed` / `run.completed` / `run.error`。
 - `kite.ssh.connect` 使用 `passwordRef` / `privateKeyRef` / `passphraseRef` 引用插件设置中的 `password` 字段（如 `"settings:sshPassword"`），不需要把明文写进页面代码。
 - HTTP 代理只允许 `http://` / `https://`；WebSocket 只允许 `ws://` / `wss://`；插件 token 不会被转发到上游。

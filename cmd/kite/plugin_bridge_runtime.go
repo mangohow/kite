@@ -451,6 +451,68 @@ func runtimeBridgeJS() string {
     });
   };
 
+  /* ---------- SSH 端口转发 / 本地回环转发 ---------- */
+  ssh.forward = async function (session, host, port, opts) {
+    if (!hasScope("ssh")) return denied("ssh");
+    opts = opts || {};
+    if (typeof port === "object" && port !== null) {
+      opts = port;
+      port = opts.port;
+    }
+    const handlers = {};
+    const ch = await openStream("ssh.forward", {
+      sessionId: sshSessionId(session), host: String(host || ""), port: Number(port || 0),
+      timeoutMs: opts.timeoutMs,
+    }, {
+      onData: function (data, binary) {
+        let payload = data;
+        if (binary && typeof data === "string") payload = toBytes(data);
+        if (handlers.onData) { try { handlers.onData(payload); } catch (_) {} }
+      },
+      onClose: function (msg) {
+        if (handlers.onClose) { try { handlers.onClose({ code: msg.code || 0, reason: msg.reason || "" }); } catch (_) {} }
+      },
+      onError: function (err) {
+        if (handlers.onError) { try { handlers.onError(err); } catch (_) {} }
+      },
+    });
+    handlers.onData = opts.onData;
+    handlers.onClose = opts.onClose;
+    handlers.onError = opts.onError;
+    let ended = false;
+    const api = {
+      id: ch.id,
+      onData: function (cb) { handlers.onData = cb; return api; },
+      onClose: function (cb) { handlers.onClose = cb; return api; },
+      onError: function (cb) { handlers.onError = cb; return api; },
+      write: function (v) {
+        if (typeof v === "string") ch.send(encoder.encode(v), false);
+        else ch.send(toBytes(v), true);
+      },
+      send: function (v) { api.write(v); },
+      end: function () { if (ended) return; ended = true; ch.close(); },
+      close: function () { api.end(); },
+    };
+    return api;
+  };
+  ssh.localForward = async function (session, opts) {
+    if (!hasScope("ssh")) return denied("ssh");
+    opts = opts || {};
+    const r = await request("/api/ssh/local-forward/start", { method: "POST", body: {
+      sessionId: sshSessionId(session), host: String(opts.host || ""), port: Number(opts.port || 0),
+      listenPort: opts.listenPort ? Number(opts.listenPort) : 0,
+    } });
+    r.stop = async function () {
+      try { return await request("/api/ssh/local-forward/stop", { method: "POST", body: { id: r.id } }); } catch (_) { return null; }
+    };
+    return r;
+  };
+  ssh.localForwards = async function () {
+    if (!hasScope("ssh")) return denied("ssh");
+    const r = await request("/api/ssh/local-forward/list");
+    return (r && r.forwards) || [];
+  };
+
   /* ---------- Agent ---------- */
   window.__agentToolHandlers = window.__agentToolHandlers || {};
   window.__kite_dispatchAgentTool = async function (name, args, callId) {
@@ -828,7 +890,7 @@ func runtimeBridgeJS() string {
   return {
     http: Object.freeze(http), sse: Object.freeze(sse), ws: Object.freeze(ws), ssh: Object.freeze(ssh), agent: Object.freeze(agent),
     secrets: Object.freeze(secrets), fs: Object.freeze(fs), oauth: Object.freeze(oauth), socket: Object.freeze(socket),
-    capabilities: Object.freeze({ http: true, sse: true, websocket: true, ssh: true, agent: true, sftp: true, secrets: true, filesystem: true, oauth: true, socket: true }),
+    capabilities: Object.freeze({ http: true, sse: true, websocket: true, ssh: true, sshForward: true, sshLocalForward: true, agent: true, agentStreaming: true, agentArtifacts: true, sftp: true, secrets: true, filesystem: true, oauth: true, socket: true }),
     __agentToolReady: agentToolReady,
   };
 })()`
